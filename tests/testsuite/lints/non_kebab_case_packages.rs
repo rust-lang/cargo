@@ -44,7 +44,7 @@ non_kebab_case_packages = "warn"
         .run();
 }
 
-#[cargo_test(nightly, reason = "-Zscript is unstable")]
+#[cargo_test(nightly, reason = "`#[feature(frontmatter]` hasn't hit stable yet")]
 fn package_name_from_script_name() {
     let p = cargo_test_support::project()
         .file(
@@ -60,8 +60,6 @@ fn main() {}"#,
         .build();
 
     p.cargo("fetch --manifest-path foo_bar")
-        .arg("-Zscript")
-        .masquerade_as_nightly_cargo(&["script"])
         .with_stderr_data(str![[r#"
 [WARNING] `package.edition` is unspecified, defaulting to the latest edition (currently `[..]`)
 [HELP] to pin the edition, run `cargo fix --manifest-path [ROOT]/foo/foo_bar`

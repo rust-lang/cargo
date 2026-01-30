@@ -912,7 +912,6 @@ unstable_cli_options!(
     rustdoc_mergeable_info: bool = ("Use rustdoc mergeable cross-crate-info files"),
     rustdoc_scrape_examples: bool = ("Allows Rustdoc to scrape code examples from reverse-dependencies"),
     sbom: bool = ("Enable the `sbom` option in build config in .cargo/config.toml file"),
-    script: bool = ("Enable support for single-file, `.rs` packages"),
     section_timings: bool = ("Enable support for extended compilation sections in --timings output"),
     separate_nightlies: bool,
     shared_object_storage: bool = ("Enable shared object storage"),
@@ -1022,6 +1021,8 @@ const STABILIZED_TRIM_PATHS: &str = "The `trim-paths` profile option is now alwa
 
 const STABILIZED_MEM_STATS: &str =
     "Peak memory usage per unit is now always reported in `--timings` output.";
+
+const STABILIZED_SCRIPT: &str = "Cargo scripts are now always available";
 
 fn deserialize_comma_separated_list<'de, D>(
     deserializer: D,
@@ -1407,6 +1408,7 @@ impl CliUnstable {
             "min-publish-age" => stabilized_warn(k, "1.100", STABILIZED_MIN_PUBLISH_AGE),
             "trim-paths" => stabilized_warn(k, "1.101", STABILIZED_TRIM_PATHS),
             "mem-stats" => stabilized_warn(k, "1.103", STABILIZED_MEM_STATS),
+            "script" => stabilized_warn(k, "1.95", STABILIZED_SCRIPT),
 
             // Unstable features
             // Sorted alphabetically:
@@ -1468,7 +1470,6 @@ impl CliUnstable {
             "shared-object-storage" => self.shared_object_storage = parse_empty(k, v)?,
             "checksum-freshness" => self.checksum_freshness = parse_empty(k, v)?,
             "skip-rustdoc-fingerprint" => self.skip_rustdoc_fingerprint = parse_empty(k, v)?,
-            "script" => self.script = parse_empty(k, v)?,
             "target-applies-to-host" => self.target_applies_to_host = parse_empty(k, v)?,
             "panic-immediate-abort" => self.panic_immediate_abort = parse_empty(k, v)?,
             "term-graphics" => self.term_graphics = parse_empty(k, v)?,
