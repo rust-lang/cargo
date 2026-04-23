@@ -434,6 +434,21 @@ pub(crate) fn with_fetch_options(
     gctx: &GlobalContext,
     cb: &mut dyn FnMut(git2::FetchOptions<'_>) -> CargoResult<()>,
 ) -> CargoResult<()> {
+    with_remote_callbacks(git_config, url, gctx, |rcb| {
+        // Create a local anonymous remote in the repository to fetch the url
+        let mut opts = git2::FetchOptions::new();
+        opts.remote_callbacks(rcb);
+        cb(opts)
+    })
+}
+
+/// Like [`with_fetch_options`] but you can choose whether to retry or not.
+fn with_remote_callbacks<T>(
+    git_config: &git2::Config,
+    url: &str,
+    gctx: &GlobalContext,
+    mut cb: impl FnMut(git2::RemoteCallbacks<'_>) -> CargoResult<T>,
+) -> CargoResult<T> {
     let mut progress = Progress::new("Fetch", gctx);
     let ssh_config = gctx.net_config()?.ssh.as_ref();
     let config_known_hosts = ssh_config.and_then(|ssh| ssh.known_hosts.as_ref());
@@ -505,17 +520,12 @@ pub(crate) fn with_fetch_options(
                     .is_ok()
             });
 
-            // Create a local anonymous remote in the repository to fetch the
-            // url
-            let mut opts = git2::FetchOptions::new();
-            opts.remote_callbacks(rcb);
-            cb(opts)
+            cb(rcb)
         });
         if auth_result.is_err() {
             check_cb_result?;
         }
-        auth_result?;
-        Ok(())
+        auth_result
     })
 }
 
