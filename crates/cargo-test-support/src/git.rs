@@ -157,7 +157,6 @@ fn default_search_path() {
         t!(set_search_path(ConfigLevel::System, &path));
         t!(set_search_path(ConfigLevel::Global, &path));
         t!(set_search_path(ConfigLevel::XDG, &path));
-        t!(set_search_path(ConfigLevel::ProgramData, &path));
     })
 }
 
