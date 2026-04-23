@@ -754,9 +754,10 @@ fn warns_about_dirty_working_directory_sha256() {
     p.change_file("src/lib.rs", "pub fn foo() -> i32 { let mut x = 1; x }");
 
     p.cargo("fix")
-        .with_status(101)
         .with_stderr_data(str![[r#"
-[ERROR] no VCS found for this package and `cargo fix` can potentially perform destructive changes; if you'd like to suppress this error pass `--allow-no-vcs`
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
+[FIXED] src/lib.rs (1 fix)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

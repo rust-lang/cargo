@@ -89,6 +89,9 @@ fn fetch_with_libgit2() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
+[WARNING] spurious network error (3 tries remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
+[WARNING] spurious network error (2 tries remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
+[WARNING] spurious network error (1 try remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
 [ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
 
 Caused by:
@@ -101,7 +104,12 @@ Caused by:
   failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
 
 Caused by:
-  unknown object format 'sha256'; class=Repository (6)
+  network failure seems to have happened
+  if a proxy or similar is necessary `net.git-fetch-with-cli` may help here
+  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+
+Caused by:
+  the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
 
 "#]])
         .run();
