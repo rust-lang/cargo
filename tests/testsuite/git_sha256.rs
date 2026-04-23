@@ -35,26 +35,13 @@ fn fetch_with_git_cli() {
 
     p.cargo("check")
         .env("CARGO_NET_GIT_FETCH_WITH_CLI", "true")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -87,30 +74,15 @@ fn fetch_with_libgit2() {
 
     p.cargo("check")
         .env("CARGO_NET_GIT_FETCH_WITH_CLI", "false")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 [WARNING] spurious network error (3 tries remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
 [WARNING] spurious network error (2 tries remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
 [WARNING] spurious network error (1 try remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  network failure seems to have happened
-  if a proxy or similar is necessary `net.git-fetch-with-cli` may help here
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
-
-Caused by:
-  the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -144,22 +116,12 @@ fn fetch_with_gitoxide() {
     p.cargo("check -Zgitoxide=fetch")
         .env("CARGO_NET_GIT_FETCH_WITH_CLI", "false")
         .masquerade_as_nightly_cargo(&["gitoxide=fetch"])
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  Cannot fetch from a remote that uses sha256 while local repository uses sha1 for object hashes
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -192,26 +154,13 @@ fn with_cached_db() {
 
     // Populate the SHA256 db cache
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -221,26 +170,10 @@ Caused by:
     p.root().join("Cargo.lock").rm_rf();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to fetch into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -273,26 +206,13 @@ fn with_lockfile() {
 
     // Generate a lockfile with a SHA256 rev
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -303,26 +223,9 @@ Caused by:
     std::fs::remove_dir_all(&git_dir).unwrap();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -355,52 +258,43 @@ fn lockfile_and_cache_db() {
 
     // Generate a lockfile
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
 
+    // Verify lockfile contains a 64-char SHA256 revision
+    let lock = p.read_lockfile();
+    let rev_line = lock
+        .lines()
+        .find(|l| l.contains("dep1") && l.contains('#'))
+        .expect("lockfile must with a rev");
+    let rev = rev_line.rsplit('#').next().unwrap().trim_matches('"');
+    assert_eq!(rev.len(), 64, "expect SHA256 revision, got {rev:?}");
+
+    // Verify cache db is a SHA256 repository
+    let db_paths: Vec<_> = glob::glob(paths::cargo_home().join("git/db/dep1-*").to_str().unwrap())
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(
+        db_paths.len(),
+        1,
+        "expected exactly one db dir: {db_paths:?}"
+    );
+    let db = git2::Repository::open(&db_paths[0]).unwrap();
+    assert_eq!(db.object_format(), git2::ObjectFormat::Sha256);
+
     // Second build should not re-fetch
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
-[UPDATING] git repository `[ROOTURL]/dep1`
-fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to fetch into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -435,26 +329,13 @@ fn dep_with_rev() {
         .build();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1?rev=[..]
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1?rev=[..]#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -486,26 +367,13 @@ fn update_dep() {
         .build();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -517,51 +385,19 @@ Caused by:
 
     // Update and rebuild
     p.cargo("update")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to fetch into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[UPDATING] dep1 v1.0.0 ([ROOTURL]/dep1#[..]) -> #[..]
 
 "#]])
         .run();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
-[UPDATING] git repository `[ROOTURL]/dep1`
-fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to fetch into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -594,47 +430,21 @@ fn offline_with_cached_db() {
 
     // populates cache first
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
 
     // offline works
     p.cargo("check --frozen")
-        .with_status(101)
         .with_stderr_data(str![[r#"
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to lookup reference in preexisting repository, and can't check for updates in offline mode (--frozen)
-
-Caused by:
-  reference 'refs/remotes/origin/HEAD' not found; class=Reference (4); code=NotFound (-3)
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -673,28 +483,16 @@ fn sha256_and_sha1_deps_coexist() {
         .build();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(
             str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 [UPDATING] git repository `[ROOTURL]/dep256`
+[LOCKING] 2 packages to highest compatible versions
+[CHECKING] dep256 v1.0.0 ([ROOTURL]/dep256#[..])
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep256` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep256`
-
-Caused by:
-  unable to update [ROOTURL]/dep256
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep256-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep256
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
 
 "#]]
             .unordered(),
@@ -744,26 +542,11 @@ fn update_after_remote_switched_from_sha1_to_sha256() {
     });
 
     p.cargo("update")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to fetch into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[UPDATING] dep1 v1.0.0 ([ROOTURL]/dep1#[..]) -> #[..]
 
 "#]])
         .run();
@@ -795,26 +578,13 @@ fn update_after_remote_switched_from_sha256_to_sha1() {
         .build();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -827,7 +597,9 @@ Caused by:
     p.cargo("update")
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
+fatal: mismatched algorithms: client sha256; server sha1
 [LOCKING] 1 package to highest compatible version
+[UPDATING] dep1 v1.0.0 ([ROOTURL]/dep1#[..]) -> #[..]
 
 "#]])
         .run();
@@ -887,26 +659,11 @@ fn lockfile_with_cached_db_after_remote_switched_from_sha1_to_sha256() {
     p.change_file("Cargo.lock", &lock);
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1#[..]
-
-Caused by:
-  failed to fetch into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1006,26 +763,13 @@ fn lockfile_with_cached_db_after_remote_switched_from_sha256_to_sha1() {
         .build();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1037,10 +781,6 @@ Caused by:
 
     p.cargo("check")
         .with_stderr_data(str![[r#"
-[UPDATING] git repository `[ROOTURL]/dep1`
-[LOCKING] 1 package to highest compatible version
-[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
-[CHECKING] foo v0.0.0 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
@@ -1073,26 +813,13 @@ fn lockfile_without_cached_db_after_remote_switched_from_sha256_to_sha1() {
         .build();
 
     p.cargo("check")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
 fatal: mismatched algorithms: client sha1; server sha256
-[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
-
-Caused by:
-  failed to load source for dependency `dep1`
-
-Caused by:
-  unable to update [ROOTURL]/dep1
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/dep1
-
-  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
+[LOCKING] 1 package to highest compatible version
+[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1104,12 +831,26 @@ Caused by:
     std::fs::remove_dir_all(paths::cargo_home().join("git")).unwrap();
 
     p.cargo("check")
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-[LOCKING] 1 package to highest compatible version
-[CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
-[CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+fatal: mismatched algorithms: client sha256; server sha1
+[ERROR] failed to get `dep1` as a dependency of package `foo v0.0.0 ([ROOT]/foo)`
+
+Caused by:
+  failed to load source for dependency `dep1`
+
+Caused by:
+  unable to update [ROOTURL]/dep1#[..]
+
+Caused by:
+  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
+
+Caused by:
+  `git fetch` failed for [ROOTURL]/dep1
+
+  [HELP] re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
+  https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli
 
 "#]])
         .run();

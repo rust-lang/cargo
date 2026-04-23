@@ -235,6 +235,11 @@ impl GitDatabase {
         self.repo.revparse_single(&oid.to_string()).is_ok()
     }
 
+    /// Gets the object format for this database.
+    pub fn object_format(&self) -> git2::ObjectFormat {
+        self.repo.object_format()
+    }
+
     /// [`resolve_ref`]s this reference with this database.
     pub fn resolve(&self, r: &GitReference, gctx: &GlobalContext) -> CargoResult<gix::ObjectId> {
         resolve_ref(r, &self.repo, gctx)
@@ -1417,6 +1422,6 @@ pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
 /// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
 ///
 /// Temporary while migrating off libgit2; see #17824.
-fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+pub(crate) fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
     Ok(git2::Oid::from_bytes(id.as_slice())?)
 }
