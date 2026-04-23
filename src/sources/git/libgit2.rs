@@ -457,6 +457,20 @@ fn with_remote_callbacks<T>(
     })
 }
 
+/// Probes a remote for its object format without fetching objects.
+pub(super) fn probe_remote_object_format(
+    url: &str,
+    gctx: &GlobalContext,
+) -> CargoResult<git2::ObjectFormat> {
+    configure_git_transports(gctx);
+    let git_config = git2::Config::open_default()?;
+    with_remote_callbacks(&git_config, url, gctx, |callbacks| {
+        let mut remote = git2::Remote::create_detached(url)?;
+        let mut conn = remote.connect_auth(git2::Direction::Fetch, Some(callbacks), None)?;
+        Ok(conn.remote().object_format()?)
+    })
+}
+
 #[tracing::instrument(skip(repo, gctx))]
 pub(crate) fn fetch_with_libgit2(
     repo: &mut git2::Repository,
