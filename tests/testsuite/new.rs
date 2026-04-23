@@ -315,12 +315,12 @@ fn subpackage_no_git_sha256() {
     cargo_process("new foo/components/subcomponent").run();
 
     assert!(
-        paths::root()
+        !paths::root()
             .join("foo/components/subcomponent/.git")
             .exists()
     );
     assert!(
-        paths::root()
+        !paths::root()
             .join("foo/components/subcomponent/.gitignore")
             .exists()
     );
