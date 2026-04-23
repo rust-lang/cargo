@@ -117,6 +117,13 @@ impl std::str::FromStr for GitVersion {
     }
 }
 
+pub(super) fn should_fetch_with_cli(gctx: &GlobalContext) -> CargoResult<bool> {
+    Ok(gctx
+        .net_config()?
+        .git_fetch_with_cli
+        .unwrap_or_else(|| git_version().is_some()))
+}
+
 /// Attempts to use `git` CLI installed on the system to fetch a repository,
 /// when the config value [`net.git-fetch-with-cli`][1] is set.
 ///
