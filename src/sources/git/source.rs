@@ -2,7 +2,10 @@
 
 use std::cell::OnceCell;
 use std::cell::RefCell;
-use std::fmt::{self, Debug, Formatter};
+use std::fmt;
+use std::fmt::Debug;
+use std::fmt::Formatter;
+use std::path::Path;
 
 use anyhow::Context as _;
 use cargo_util::paths::exclude_from_backups_and_indexing;
@@ -11,8 +14,11 @@ use url::Url;
 
 use crate::sources::IndexSummary;
 use crate::sources::RecursivePathSource;
+use crate::sources::git::cli;
+use crate::sources::git::libgit2;
 use crate::sources::git::utils::GitDatabase;
 use crate::sources::git::utils::GitRemote;
+use crate::sources::git::utils::gix_to_git2_oid;
 use crate::sources::git::utils::rev_to_oid;
 use crate::sources::source::MaybePackage;
 use crate::sources::source::QueryKind;
@@ -180,16 +186,64 @@ impl<'gctx> GitSource<'gctx> {
         Ok(())
     }
 
+    /// Determines the Git object format for this remote.
+    ///
+    /// Guess in this order:
+    ///
+    /// * locked revision
+    /// * a previously fetched database
+    fn object_format_hint(&self) -> CargoResult<Option<git2::ObjectFormat>> {
+        if let Revision::Locked(oid) = &*self.locked_rev.borrow() {
+            return Ok(Some(gix_to_git2_oid(*oid)?.object_format()));
+        }
+
+        let git_db_path = self.gctx.git_db_path();
+        self.gctx
+            .assert_package_cache_locked(CacheLockMode::DownloadExclusive, &git_db_path);
+
+        let path = git_db_path.as_path_unlocked().join(&self.ident);
+        if path.exists()
+            && let Ok(db) = self.remote.db_at(&path)
+            && matches!(db.repo().is_empty(), Ok(false))
+        {
+            return Ok(Some(db.object_format()));
+        }
+
+        Ok(None)
+    }
+
+    fn probe_remote_object_format(&self, db_path: &Path) -> CargoResult<git2::ObjectFormat> {
+        let url = self.remote.url();
+
+        if cli::should_fetch_with_cli(self.gctx)? {
+            cli::probe_remote_object_format(url, db_path)
+        } else {
+            libgit2::probe_remote_object_format(url, self.gctx)
+        }
+    }
+
     /// Fetch and return a [`GitDatabase`] with the resolved revision
     /// for this source,
     ///
     /// This won't fetch anything if the required revision is
     /// already available locally.
     pub(crate) fn fetch_db(&self, is_submodule: bool) -> CargoResult<(GitDatabase, gix::ObjectId)> {
+        let format = self
+            .object_format_hint()?
+            .unwrap_or(git2::ObjectFormat::Sha1);
+
         let db_path = self.gctx.git_db_path().join(&self.ident);
         let db_path = db_path.into_path_unlocked();
 
-        let db = self.remote.db_at(&db_path).ok();
+        // A database in another object format usually means
+        // repo-to-fetch has changed its object format.
+        // This is a breaking change a repo made,
+        // so we consider the database non-existing and refetch.
+        let db = self
+            .remote
+            .db_at(&db_path)
+            .ok()
+            .filter(|db| db.object_format() == format);
 
         let (db, actual_rev) = match (&*self.locked_rev.borrow(), db) {
             // If we have a locked revision, and we have a preexisting database
@@ -238,16 +292,36 @@ impl<'gctx> GitSource<'gctx> {
 
                 trace!("updating git source `{:?}`", self.remote);
 
+                // If we don't have a lockfile, we can only guess the object format.
+                let format_is_guess = matches!(locked_rev, Revision::Deferred(_));
+
                 let locked_rev = locked_rev.clone().into();
                 let manifest_reference = self.source_id.borrow().git_reference().unwrap();
-                self.remote.checkout(
+                match self.remote.checkout(
                     &db_path,
                     db,
                     manifest_reference,
                     &locked_rev,
-                    git2::ObjectFormat::Sha1,
+                    format,
                     self.gctx,
-                )?
+                ) {
+                    Err(err) if format_is_guess => {
+                        // We ask the remote again to get what object format it really use,
+                        // and we refetch
+                        match self.probe_remote_object_format(&db_path) {
+                            Ok(remote_format) if remote_format != format => self.remote.checkout(
+                                &db_path,
+                                None,
+                                manifest_reference,
+                                &locked_rev,
+                                remote_format,
+                                self.gctx,
+                            )?,
+                            _ => return Err(err),
+                        }
+                    }
+                    result => result?,
+                }
             }
         };
         Ok((db, actual_rev))
