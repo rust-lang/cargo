@@ -265,10 +265,7 @@ fn get_base_commit<'a>(
                 .filter_map(|r| r.ok())
                 .filter(|(b, _)| {
                     b.name()
-                        .ok()
-                        .flatten()
-                        .unwrap_or_default()
-                        .ends_with(&format!("/{UPSTREAM_BRANCH}"))
+                        .is_ok_and(|name| name.ends_with(&format!("/{UPSTREAM_BRANCH}")))
                 })
                 .map(|(b, _)| b)
                 .collect::<Vec<_>>();
@@ -325,10 +322,10 @@ fn get_referenced_commit<'a>(
     let referenced_commit = if rev_id == stable_commit.id() {
         None
     } else if rev_id == beta_commit.id() {
-        tracing::trace!("stable branch from `{}`", stable.name().unwrap().unwrap());
+        tracing::trace!("stable branch from `{}`", stable.name()?);
         Some(stable_commit)
     } else {
-        tracing::trace!("beta branch from `{}`", beta.name().unwrap().unwrap());
+        tracing::trace!("beta branch from `{}`", beta.name()?);
         Some(beta_commit)
     };
 
@@ -346,7 +343,7 @@ fn beta_and_stable_branch(repo: &git2::Repository) -> CargoResult<[git2::Branch<
     let mut release_branches = Vec::new();
     for branch in repo.branches(Some(git2::BranchType::Remote))? {
         let (branch, _) = branch?;
-        let name = branch.name()?.unwrap();
+        let name = branch.name()?;
         let Some((_, version)) = name.split_once("/rust-") else {
             tracing::trace!("branch `{name}` is not in the format of `<remote>/rust-<semver>`");
             continue;

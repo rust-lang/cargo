@@ -756,10 +756,15 @@ fn warns_about_dirty_working_directory_sha256() {
     p.cargo("fix")
         .with_status(101)
         .with_stderr_data(str![[r#"
-[ERROR] no VCS found for this package and `cargo fix` can potentially perform destructive changes; if you'd like to suppress this error pass `--allow-no-vcs`
+[ERROR] the working directory of this package has uncommitted changes, and `cargo fix` can potentially perform destructive changes; if you'd like to suppress this error pass `--allow-dirty`, or commit the changes to these files:
+
+  * src/lib.rs (dirty)
+
+
 
 "#]])
         .run();
+    p.cargo("fix --allow-dirty").run();
 }
 
 #[cargo_test]
