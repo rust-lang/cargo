@@ -17,6 +17,7 @@ use crate::sources::git::cli::checkout_with_cli;
 use crate::sources::git::cli::fetch_with_cli;
 use crate::sources::git::cli::git_version;
 use crate::sources::git::cli::should_checkout_with_cli;
+use crate::sources::git::cli::should_fetch_with_cli;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::libgit2::checkout_with_libgit2;
 use crate::sources::git::libgit2::fetch_with_libgit2;
@@ -708,11 +709,7 @@ pub fn fetch(
     }
 
     debug!("doing a fetch for {remote_url}");
-    let result = if gctx
-        .net_config()?
-        .git_fetch_with_cli
-        .unwrap_or_else(|| git_version().is_some())
-    {
+    let result = if should_fetch_with_cli(gctx)? {
         fetch_with_cli(repo, remote_url, &refspecs, tags, shallow, gctx)
     } else {
         if gctx.net_config()?.git_fetch_with_cli.is_none() && git_version().is_none() {
