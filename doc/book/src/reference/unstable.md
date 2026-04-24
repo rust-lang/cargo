@@ -1495,6 +1495,7 @@ Valid operations are the following:
 * `shallow-index` - perform a shallow clone of the index.
 * `shallow-deps` - perform a shallow clone of git dependencies.
 * `checkout` - check out git dependencies with the `git` CLI
+* `sha256` - allow SHA256 git repositories
 
 **Details on shallow clones**
 
@@ -1505,6 +1506,12 @@ Valid operations are the following:
   - `~/.cargo/git/checkouts/*-shallow`
 * When the unstable feature is on, fetching/cloning a git repository is always a shallow fetch. This roughly equals to `git fetch --depth 1` everywhere.
 * Even with the presence of `Cargo.lock` or specifying a commit `{ rev = "…" }`, gitoxide and libgit2 are still smart enough to shallow fetch without unshallowing the existing repository.
+
+**Details on SHA256 git repositories**
+
+* To enable SHA256 git repositories, add `-Zgit=sha256`.
+* Cargo can fetch SHA256 repositories with the Git CLI or libgit2.
+  The gitoxide fetch backend does not support them yet.
 
 ## script
 
