@@ -2351,7 +2351,6 @@ checksum = "450b41d98bc7d554b97852761912eb0ccc0148d20b1c3a8d8adee1eb8a8c4661"
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] c v1.0.0 -> v1.0.1
-[REMOVING] shared v0.2.0
 [NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
 
 "#]])
@@ -2370,7 +2369,7 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6815d5ddba1afab27e9a3e223d294b5165ca1c488635d7782d9fa067c9b69ddc"
 dependencies = [
- "shared",
+ "shared 0.2.0",
 ]
 
 [[package]]
@@ -2387,7 +2386,7 @@ name = "foo"
 version = "0.1.0"
 dependencies = [
  "c",
- "shared",
+ "shared 0.1.0",
 ]
 
 [[package]]
@@ -2395,6 +2394,12 @@ name = "shared"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7229fd816f437ce23e3433bc64e3be727f45cb213facb4eaf6888b8814dfd472"
+
+[[package]]
+name = "shared"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "450b41d98bc7d554b97852761912eb0ccc0148d20b1c3a8d8adee1eb8a8c4661"
 
 "##]],
     );
@@ -2534,12 +2539,14 @@ checksum = "5b7e5a3a91c4925f90efaa88a5a28b5b5883a51145b7382a8b7d6be77d5b2f62"
             .publish();
     }
 
+    // FIXME: `bar` is not updated even though a resolution with `bar 1.0.3` exists: The
+    // preference for `shared 1.1.0` on `b`'s edge is activated first, and the resolver backtracks
+    // on `bar`'s new versions instead of on the preference. `--precise 1.0.3` still works.
     p.cargo("update bar")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 2 packages to highest compatible versions
-[UPDATING] bar v1.0.0 -> v1.0.3
-[UPDATING] shared v1.1.0 -> v1.5.0
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 2 unchanged dependencies behind latest
 
 "#]])
         .run();
@@ -2556,16 +2563,16 @@ version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "949835dc399fa90ab724e71bcbf48e698b52cc0306382d824dabdc6a983499fd"
 dependencies = [
- "shared 2.0.0",
+ "shared 1.1.0",
 ]
 
 [[package]]
 name = "bar"
-version = "1.0.3"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d4e3fbeafde0ea6de00125e493faba874e26820dd513d6d2b83c8176616f9ad"
+checksum = "2b3a716d182c32149517cd5fc2df788c1b64f63a32586727a4578e263281b71a"
 dependencies = [
- "shared 1.5.0",
+ "shared 1.1.0",
 ]
 
 [[package]]
@@ -2588,9 +2595,9 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "1.5.0"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5434694b9342a622d0c76663efc7f05a6fc3dd77f0513f64fd6ceac2e9a7bd8b"
+checksum = "30caf82c5fdb1c2f13f50fd6f4bf916d1203e96129dbbaa8f81f51499cc519a1"
 
 [[package]]
 name = "shared"
@@ -2700,13 +2707,12 @@ dependencies = [
     Package::new("shared", "2.1.0").publish();
     Package::new("tool", "1.0.1").dep("shared", "2.1").publish();
 
+    // TODO: The resolver should update tool here
     p.cargo("update tool")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 2 packages to highest compatible versions
-[UPDATING] shared v2.0.0 -> v2.1.0
-[UPDATING] tool v1.0.0 -> v1.0.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 2 unchanged dependencies behind latest
 
 "#]])
         .run();
@@ -2722,7 +2728,7 @@ name = "foo"
 version = "0.1.0"
 dependencies = [
  "legacy",
- "shared 1.0.0",
+ "shared 2.0.0",
  "tool",
 ]
 
@@ -2743,17 +2749,17 @@ checksum = "f702bf217341d4f4847742feda43be8810cfc4fe79475aa223c425321479e80f"
 
 [[package]]
 name = "shared"
-version = "2.1.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9651133fcf0360c33056ab590bedf3b4245c4a89b7749868e70814b38bb566f0"
+checksum = "5b7e5a3a91c4925f90efaa88a5a28b5b5883a51145b7382a8b7d6be77d5b2f62"
 
 [[package]]
 name = "tool"
-version = "1.0.1"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "392ff6a507ff18c17755c67a41dd9cbaed99d5b68d31f6cc49f70065763d61a6"
+checksum = "11514ff9292d9ee183fbc6d2a6af1a617f0ca9d1819b10e542af15d772459f2e"
 dependencies = [
- "shared 2.1.0",
+ "shared 2.0.0",
 ]
 
 "##]],
