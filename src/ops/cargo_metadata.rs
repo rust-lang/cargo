@@ -254,6 +254,7 @@ fn build_resolve_graph_r(
             };
 
             let lib_target = targets.iter().find(|t| t.is_lib());
+            let mut builtin_name = None;
 
             for dep in deps.iter() {
                 if let Some(target) = lib_target {
@@ -283,6 +284,21 @@ fn build_resolve_graph_r(
                             bin_name: None,
                         });
                     }
+                } else if dep_id.source_id().is_builtin() && dep.artifact().is_none() {
+                    // Builtin libraries are synthetic, without a target
+                    let name: InternedString = dep.name_in_toml();
+                    anyhow::ensure!(
+                        *builtin_name.get_or_insert(name) == name,
+                        "the crate `{pkg_id}` depends on crate `{dep_id}` multiple times with different names",
+                    );
+                    dep_kinds.push(DepKindInfo {
+                        kind: dep.kind(),
+                        target: dep.platform().cloned(),
+                        extern_name: None,
+                        artifact: None,
+                        compile_target: None,
+                        bin_name: None,
+                    });
                 }
 
                 // No need to proceed if there is no artifact dependency.
@@ -327,9 +343,9 @@ fn build_resolve_graph_r(
                     pkg_id,
                     dep_kinds,
                 },
-                // No lib target exists but contains artifact deps.
+                // A builtin library or artifact dependency without a lib target.
                 (None, 1..) => Dep {
-                    name: "".into(),
+                    name: builtin_name.unwrap_or_else(|| "".into()),
                     pkg: pkg_id.to_spec(),
                     pkg_id,
                     dep_kinds,

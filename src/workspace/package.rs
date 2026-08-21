@@ -36,9 +36,7 @@ use crate::workspace::{
 };
 use crate::workspace::{Summary, Workspace};
 
-/// Information about a package that is available somewhere in the file system.
-///
-/// A package is a `Cargo.toml` file plus all the files that are part of it.
+/// Information about a package, i.e. a `Cargo.toml` file plus all the files that are part of it.
 #[derive(Clone)]
 pub struct Package {
     inner: Rc<PackageInner>,
@@ -131,6 +129,10 @@ impl Package {
         &mut Rc::make_mut(&mut self.inner).manifest
     }
     /// Gets the path to the manifest.
+    ///
+    /// If this is a "builtin" [`Package`], cargo will create an in-memory representation of it. In
+    /// this case, the path will not exist on the filesystem. It is the caller's responsibility to
+    /// check this.
     pub fn manifest_path(&self) -> &Path {
         &self.inner.manifest_path
     }
@@ -777,6 +779,8 @@ impl<'gctx> PackageSet<'gctx> {
                     dep.artifact()
                         .map(|artifact| artifact.is_lib())
                         .unwrap_or(true)
+                        && !dep.source_id().is_builtin()
+                    // The synthetic builtin packages do not have any targets
                 }) {
                     ws.gctx().shell().warn(&format!(
                         "{} ignoring invalid dependency `{}` which is missing a lib target",
