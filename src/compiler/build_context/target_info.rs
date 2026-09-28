@@ -64,7 +64,7 @@ pub struct TargetInfo {
     pub rustflags: Rc<[String]>,
     /// Extra flags to pass to `rustdoc`, see [`extra_args`].
     pub rustdocflags: Rc<[String]>,
-    /// Should metadata be embedded in .rlib files?
+    /// Should metadata be embedded in dylib files?
     /// Corresponds to `-Zembed-metadata`.
     pub should_embed_metadata: bool,
 }
@@ -660,7 +660,13 @@ impl TargetInfo {
 
     /// Should rustc split the metadata of this target kind into a separate .rmeta file?
     pub fn splits_metadata(&self, kind: &TargetKind) -> bool {
-        !self.should_embed_metadata && kind.benefits_from_no_embed_metadata()
+        if !kind.benefits_from_no_embed_metadata() {
+            return false;
+        }
+        // dylibs are still uplifted as final artifacts,
+        // so keep their metadata unless `-Zembed-metadata=no` or on nightly.
+        let has_dylib = kind.rustc_crate_types().contains(&CrateType::Dylib);
+        !has_dylib || !self.should_embed_metadata
     }
 }
 
