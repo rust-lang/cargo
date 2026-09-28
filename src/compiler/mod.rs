@@ -1851,11 +1851,6 @@ pub fn extern_args(
     let mut result = Vec::new();
     let deps = build_runner.unit_deps(unit);
 
-    let no_embed_metadata = !build_runner
-        .bcx
-        .target_data
-        .info(unit.kind)
-        .should_embed_metadata;
     let public_dependency_enabled = is_public_dependency_enabled(build_runner, unit);
 
     // Closure to add one dependency to `result`.
@@ -1907,10 +1902,10 @@ pub fn extern_args(
                 if output.flavor == FileFlavor::Linkable {
                     pass(&output.path);
                 }
-                // If we use -Zembed-metadata=no, we also need to pass the path to the
+                // If the dependency uses -Cembed-metadata=no, we also need to pass the path to the
                 // corresponding .rmeta file to the linkable artifact, because the
                 // normal dependency (rlib) doesn't contain the full metadata.
-                else if no_embed_metadata && output.flavor == FileFlavor::Rmeta {
+                else if output.flavor == FileFlavor::Rmeta {
                     pass(&output.path);
                 }
             }
