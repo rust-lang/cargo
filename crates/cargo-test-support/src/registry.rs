@@ -56,7 +56,6 @@ use url::Url;
 
 use crate::git::repo;
 use crate::paths;
-use crate::publish::{create_index_line, write_to_index};
 
 /// Path to the local index for pseudo-crates.io.
 ///
@@ -124,7 +123,10 @@ fn generate_url(name: &str) -> Url {
 }
 
 mod http_server;
-pub use http_server::{HttpServer, HttpServerHandle, Request, RequestCallback, Response};
+pub use http_server::{
+    HttpServer, HttpServerHandle, Request, RequestCallback, Response, create_index_line,
+    write_to_index,
+};
 
 /// Prepare a local [`TestRegistry`] fixture
 ///
