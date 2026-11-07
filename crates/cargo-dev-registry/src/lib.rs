@@ -1,3 +1,10 @@
+//! Mock HTTP registry server for Cargo testing and development.
+
+#![allow(clippy::disallowed_methods)]
+#![allow(clippy::disallowed_types)]
+#![allow(clippy::print_stderr)]
+#![allow(clippy::print_stdout)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
