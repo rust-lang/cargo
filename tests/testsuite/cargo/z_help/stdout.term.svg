@@ -54,7 +54,7 @@
 </tspan>
     <tspan x="10px" y="352px"><tspan>    -Z gc                          Track cache usage and "garbage collect" unused files</tspan>
 </tspan>
-    <tspan x="10px" y="370px"><tspan>    -Z git                         Enable support for shallow git fetch operations</tspan>
+    <tspan x="10px" y="370px"><tspan>    -Z git                         Enable support for unstable git operations</tspan>
 </tspan>
     <tspan x="10px" y="388px"><tspan>    -Z gitoxide                    Use gitoxide for the given git interactions, or all of them if no argument is given</tspan>
 </tspan>

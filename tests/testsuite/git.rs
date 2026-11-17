@@ -5526,9 +5526,10 @@ fn checkout_backend() {
         .file("src/lib.rs", "")
         .build();
 
-    p.cargo("fetch")
+    p.cargo("fetch -Zgit=checkout")
+        .masquerade_as_nightly_cargo(&["git"])
         .env("CARGO_LOG", "git-checkout=debug")
-        .with_stderr_contains(r#"[..]git-checkout: backend="libgit2"[..]"#)
+        .with_stderr_contains(r#"[..]git-checkout: backend="git-cli"[..]"#)
         .run();
 }
 
@@ -5572,7 +5573,9 @@ fn checkout_ignores_user_git_config() {
     )
     .unwrap();
 
-    p.cargo("fetch").run();
+    p.cargo("fetch -Zgit=checkout")
+        .masquerade_as_nightly_cargo(&["git"])
+        .run();
 }
 
 #[cargo_test(requires = "git")]
@@ -5603,7 +5606,9 @@ fn checkout_applies_gitattributes() {
         .file("src/lib.rs", "")
         .build();
 
-    p.cargo("fetch").run();
+    p.cargo("fetch -Zgit=checkout")
+        .masquerade_as_nightly_cargo(&["git"])
+        .run();
 
     let mut co_paths = glob::glob(
         paths::home()
