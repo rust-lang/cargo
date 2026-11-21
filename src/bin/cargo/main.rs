@@ -271,7 +271,9 @@ fn execute_external_subcommand(gctx: &GlobalContext, cmd: &str, args: &[&OsStr])
             let err = if cmd.starts_with('+') {
                 anyhow::format_err!(
                     "no such command: `{cmd}`\n\n\
-                    help: invoke `cargo` through `rustup` to handle `+toolchain` directives{script_suggestion}",
+                    note: `+toolchain` overrides are handled by rustup\n\
+                    help: invoke `cargo` through the rustup proxy\n\
+                    help: alternatively, run `rustup run <toolchain> cargo <args>`{script_suggestion}",
                 )
             } else {
                 let suggestions = list_commands(gctx);

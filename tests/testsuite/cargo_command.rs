@@ -567,7 +567,9 @@ fn subcommand_leading_plus_output_contains() {
         .with_stderr_data(str![[r#"
 [ERROR] no such command: `+nightly`
 
-[HELP] invoke `cargo` through `rustup` to handle `+toolchain` directives
+[NOTE] `+toolchain` overrides are handled by rustup
+[HELP] invoke `cargo` through the rustup proxy
+[HELP] alternatively, run `rustup run <toolchain> cargo <args>`
 
 "#]])
         .run();
