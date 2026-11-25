@@ -29,7 +29,7 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
-        .arg_debug("check")
+        .arg_debug("Check artifacts in debug mode instead of dev mode")
         .arg_release("Check artifacts in release mode, with optimizations")
         .arg_profile("Check artifacts with the specified profile")
         .arg_target_tuple("Check for the target tuple")

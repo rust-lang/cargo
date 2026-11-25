@@ -27,7 +27,7 @@ pub fn cli() -> Command {
             flag("workspace", "Clean artifacts of the workspace members")
                 .help_heading(heading::PACKAGE_SELECTION),
         )
-        .arg_debug("clean")
+        .arg_debug("Clean only debug artifacts")
         .arg_release("Clean only release artifacts")
         .arg_profile("Clean only artifacts of the specified profile")
         .arg_target_tuple("Target tuple to clean output for")

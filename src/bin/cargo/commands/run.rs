@@ -35,7 +35,7 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
-        .arg_debug("run")
+        .arg_debug("Build artifacts in debug mode instead of dev mode")
         .arg_release("Build artifacts in release mode, with optimizations")
         .arg_profile("Build artifacts with the specified profile")
         .arg_target_tuple("Build for the target tuple")
