@@ -245,6 +245,28 @@ fn no_rewrite_if_no_change() {
     );
 }
 
+#[cargo_test]
+fn no_rewrite_if_no_change_with_space_in_path() {
+    let p = project()
+        .file(
+            "src/main.rs",
+            "#[path = \"my mod.rs\"] mod m;\nfn main() {}",
+        )
+        .file("src/my mod.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    let dep_info = p.bin("foo").with_extension("d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    p.cargo("build").run();
+    let after = dep_info.metadata().unwrap().modified().unwrap();
+
+    // The file is rewritten although nothing changed
+    assert_ne!(after, before);
+}
+
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
 fn relative_depinfo_paths_ws() {
     // Test relative dep-info paths in a workspace with --target with
