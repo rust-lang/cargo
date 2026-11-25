@@ -802,18 +802,17 @@ fn debug_inherits_dev() {
         .with_stderr_does_not_contain("[..] -C opt-level=0[..]")
         .with_stderr_contains("[..] -C opt-level=3[..]")
         .run();
+    p.cargo("clean").run();
     p.cargo("check --debug -v")
         .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--debug' found
-
-  tip: to enable the debug profile for `cargo check`, pass `--profile debug`
-
-Usage: cargo[EXE] check [OPTIONS]
-
-For more information, try '--help'.
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]`
+[FINISHED] `debug` profile [optimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
-        .with_status(1)
+        .with_stderr_does_not_contain("[..] -C debuginfo=0[..]")
+        .with_stderr_does_not_contain("[..] -C opt-level=0[..]")
+        .with_stderr_contains("[..] -C opt-level=3[..]")
         .run();
 }
 

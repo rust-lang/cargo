@@ -92,11 +92,7 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
-        .arg(
-            flag("debug", "Build in debug mode instead of release mode")
-                .group(group::PROFILE)
-                .help_heading(heading::COMPILATION_OPTIONS),
-        )
+        .arg_debug("Build in debug mode instead of release mode")
         .arg(
             flag("release", "")
                 .group(group::PROFILE)

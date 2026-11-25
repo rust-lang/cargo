@@ -28,7 +28,7 @@ pub fn cli() -> Command {
             "Build all targets",
         )
         .arg_features()
-        .arg_debug("build")
+        .arg_debug("Build artifacts in debug mode instead of dev mode")
         .arg_release("Build artifacts in release mode, with optimizations")
         .arg_profile("Build artifacts with the specified profile")
         .arg_parallel()

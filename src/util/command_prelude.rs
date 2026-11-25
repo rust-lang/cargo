@@ -294,15 +294,11 @@ pub trait CommandExt: Sized {
         )
     }
 
-    fn arg_debug(self, command: &'static str) -> Self {
-        let msg =
-            format!("to enable the debug profile for `cargo {command}`, pass `--profile debug`");
-        let value_parser = UnknownArgumentValueParser::suggest(msg);
+    fn arg_debug(self, debug: &'static str) -> Self {
         self._arg(
-            flag("debug", "")
-                .value_parser(value_parser)
+            flag("debug", debug)
                 .group(group::PROFILE)
-                .hide(true),
+                .help_heading(heading::COMPILATION_OPTIONS),
         )
     }
 
