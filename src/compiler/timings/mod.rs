@@ -233,8 +233,6 @@ impl<'gctx> Timings<'gctx> {
     }
 
     /// Record the peak memory usage (in bytes) of a unit's process.
-    ///
-    /// This should only be called when `-Zmem-stats` is enabled.
     pub fn unit_peak_memory(&mut self, build_runner: &BuildRunner<'_, '_>, id: JobId, bytes: u64) {
         let Some(logger) = build_runner.bcx.logger else {
             return;

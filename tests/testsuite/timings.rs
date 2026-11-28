@@ -136,7 +136,7 @@ fn report_generated_without_any_units() {
     assert!(html.contains("const UNIT_DATA = [];"));
 }
 
-/// Test that peak memory is reported when `--timings` and `-Zmem-stats` are used.
+/// Test that peak memory is reported when `--timings` is used.
 ///
 /// Peak memory reporting relies on OS-specific APIs.
 #[cfg(not(any(target_os = "solaris", target_os = "illumos")))] // `libc::wait4` is not available.
@@ -147,30 +147,13 @@ fn peak_memory_reported() {
         .file("src/lib.rs", "")
         .build();
 
-    p.cargo("build --timings -Zmem-stats")
-        .masquerade_as_nightly_cargo(&["mem-stats"])
-        .run();
+    p.cargo("build --timings").run();
 
     let html = p.read_file("target/cargo-timings/cargo-timing.html");
     // Assert that peak memory was captured and that the memory column is rendered.
     assert!(html.contains(r#""peak_memory": "#));
     assert!(!html.contains(r#""peak_memory": null"#));
     assert!(html.contains(r#"<th title="Peak memory (RSS)">Memory</th>"#));
-}
-
-/// Without `-Zmem-stats`, `--timings` should not display peak memory.
-#[cargo_test]
-fn peak_memory_not_reported_without_flag() {
-    let p = project()
-        .file("Cargo.toml", &basic_manifest("foo", "0.0.0"))
-        .file("src/lib.rs", "")
-        .build();
-
-    p.cargo("build --timings").run();
-
-    let html = p.read_file("target/cargo-timings/cargo-timing.html");
-    assert!(!html.contains("peak_memory"));
-    assert!(!html.contains("Peak memory (RSS)"));
 }
 
 /// Peak memory is reported even for a unit whose compilation fails
@@ -182,8 +165,7 @@ fn peak_memory_reported_on_failure() {
         .file("src/lib.rs", "this is not valid rust")
         .build();
 
-    p.cargo("build --timings -Zmem-stats")
-        .masquerade_as_nightly_cargo(&["mem-stats"])
+    p.cargo("build --timings")
         .with_status(101)
         .with_stderr_contains("[ERROR] could not compile `foo` [..]")
         .run();

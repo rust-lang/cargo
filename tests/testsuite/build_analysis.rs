@@ -102,6 +102,10 @@ fn log_msg_build_started() {
     );
 }
 
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
 #[cargo_test]
 fn log_msg_timing_info() {
     let p = project()
@@ -148,6 +152,13 @@ fn log_msg_timing_info() {
     "timestamp": "[..]T[..]Z"
   },
   {
+    "bytes": "{...}",
+    "index": 0,
+    "reason": "unit-peak-memory",
+    "run_id": "[..]T[..]Z-[..]",
+    "timestamp": "[..]T[..]Z"
+  },
+  {
     "elapsed": "{...}",
     "index": 0,
     "reason": "unit-finished",
@@ -172,6 +183,13 @@ fn log_msg_timing_info() {
     "timestamp": "[..]T[..]Z"
   },
   {
+    "bytes": "{...}",
+    "index": 1,
+    "reason": "unit-peak-memory",
+    "run_id": "[..]T[..]Z-[..]",
+    "timestamp": "[..]T[..]Z"
+  },
+  {
     "elapsed": "{...}",
     "index": 1,
     "reason": "unit-finished",
@@ -185,6 +203,10 @@ fn log_msg_timing_info() {
     );
 }
 
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
 #[cargo_test(nightly, reason = "rustc --json=timings is unstable")]
 fn log_msg_timing_info_section_timings() {
     let p = project()
@@ -248,6 +270,13 @@ fn log_msg_timing_info_section_timings() {
     "timestamp": "[..]T[..]Z"
   },
   {
+    "bytes": "{...}",
+    "index": 0,
+    "reason": "unit-peak-memory",
+    "run_id": "[..]T[..]Z-[..]",
+    "timestamp": "[..]T[..]Z"
+  },
+  {
     "elapsed": "{...}",
     "index": 0,
     "reason": "unit-finished",
@@ -285,6 +314,13 @@ fn log_msg_timing_info_section_timings() {
     "reason": "unit-section-finished",
     "run_id": "[..]T[..]Z-[..]",
     "section": "codegen",
+    "timestamp": "[..]T[..]Z"
+  },
+  {
+    "bytes": "{...}",
+    "index": 1,
+    "reason": "unit-peak-memory",
+    "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
   },
   {
