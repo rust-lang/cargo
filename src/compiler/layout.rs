@@ -325,14 +325,8 @@ impl BuildDirLayout {
 
         Ok(())
     }
-    /// Fetch the deps path.
-    pub fn deps(&self, pkg_dir: &str) -> PathBuf {
-        self.out_force_new_layout(pkg_dir)
-    }
-    /// Fetch the output path for build units. (new layout only)
-    ///
-    /// New features should consider using this so we can avoid their migrations.
-    pub fn out_force_new_layout(&self, pkg_dir: &str) -> PathBuf {
+    /// Fetch the output path for build units.
+    pub fn out(&self, pkg_dir: &str) -> PathBuf {
         let mut build_dir = self.build_unit(pkg_dir);
         // This function can be somewhat hot for packages with many dependencies, so reuse the
         // PathBuf allocation here.
@@ -353,10 +347,6 @@ impl BuildDirLayout {
     /// Fetch the build path.
     pub fn build(&self) -> &Path {
         &self.build
-    }
-    /// Fetch the build script path.
-    pub fn build_script(&self, pkg_dir: &str) -> PathBuf {
-        self.deps(pkg_dir)
     }
     /// Fetch the build script execution path.
     pub fn build_script_execution(&self, pkg_dir: &str) -> PathBuf {

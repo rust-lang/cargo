@@ -235,7 +235,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         } else if unit.artifact.is_true() {
             self.artifact_dir(unit)
         } else {
-            self.deps_dir(unit).to_path_buf()
+            self.out_dir(unit).to_path_buf()
         }
     }
 
@@ -282,25 +282,16 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     /// Returns the host `deps` directory path for a given build unit.
     pub fn host_deps(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
-        self.host.build_dir().deps(&dir)
+        self.host.build_dir().out(&dir)
     }
 
     /// Returns the directories where Rust crate dependencies are found for the
     /// specified unit.
-    pub fn deps_dir(&self, unit: &Unit) -> PathBuf {
-        let dir = self.pkg_dir(unit);
-        self.layout(unit.kind).build_dir().deps(&dir)
-    }
-
-    /// Returns the directories where Rust crate dependencies are found for the
-    /// specified unit. (new layout)
     ///
     /// New features should consider using this so we can avoid their migrations.
-    pub fn out_dir_new_layout(&self, unit: &Unit) -> PathBuf {
+    pub fn out_dir(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
-        self.layout(unit.kind)
-            .build_dir()
-            .out_force_new_layout(&dir)
+        self.layout(unit.kind).build_dir().out(&dir)
     }
 
     /// Directory where the fingerprint for the given unit should go.
@@ -366,9 +357,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         assert!(!unit.mode.is_run_custom_build());
         assert!(self.metas.contains_key(unit));
         let dir = self.pkg_dir(unit);
-        self.layout(CompileKind::Host)
-            .build_dir()
-            .build_script(&dir)
+        self.layout(CompileKind::Host).build_dir().out(&dir)
     }
 
     /// Returns the directory for compiled artifacts files.
@@ -535,10 +524,8 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                 let wants_json_doc = bcx.build_config.intent.wants_doc_json_output();
 
                 let path = if wants_json_doc {
-                    // Always use 'new' layout for '--output-format=json'.
                     let crate_name = unit.target.crate_name();
-                    self.out_dir_new_layout(unit)
-                        .join(format!("{crate_name}.json"))
+                    self.out_dir(unit).join(format!("{crate_name}.json"))
                 } else {
                     self.output_dir(unit)
                         .join(unit.target.crate_name())
@@ -564,10 +551,9 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                 }];
 
                 if bcx.gctx.cli_unstable().rustdoc_mergeable_info && !wants_json_doc {
-                    // `-Zrustdoc-mergeable-info` always uses the new layout.
                     outputs.push(OutputFile {
                         path: self
-                            .out_dir_new_layout(unit)
+                            .out_dir(unit)
                             .join(unit.target.crate_name())
                             .with_extension("json"),
                         hardlink: None,
@@ -598,7 +584,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                     unit.pkg.name(),
                     self.metadata(unit).unit_id()
                 );
-                let path = self.deps_dir(unit).join(file_name);
+                let path = self.out_dir(unit).join(file_name);
                 vec![OutputFile {
                     path,
                     hardlink: None,

@@ -904,7 +904,7 @@ fn prepare_rustdoc(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> CargoResu
         // Always use new layout for '--output-format=json'.
         // In fix for https://github.com/rust-lang/cargo/issues/16291
 
-        build_runner.files().out_dir_new_layout(unit)
+        build_runner.files().out_dir(unit)
     } else {
         build_runner.files().output_dir(unit)
     };
@@ -954,8 +954,7 @@ fn prepare_rustdoc(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> CargoResu
         // write out mergeable data to be imported
         rustdoc.arg("-Zunstable-options");
         let mut arg = OsString::from("--write-doc-meta-dir=");
-        // `-Zrustdoc-mergeable-info` always uses the new layout.
-        arg.push(build_runner.files().out_dir_new_layout(unit));
+        arg.push(build_runner.files().out_dir(unit));
         rustdoc.arg(arg);
     }
 
@@ -1662,7 +1661,7 @@ fn build_deps_args(
     // Add `OUT_DIR` environment variables for build scripts
     let first_custom_build_dep = deps.iter().find(|dep| dep.unit.mode.is_run_custom_build());
     if let Some(dep) = first_custom_build_dep {
-        let out_dir = build_runner.files().out_dir_new_layout(&dep.unit);
+        let out_dir = build_runner.files().out_dir(&dep.unit);
         cmd.env("OUT_DIR", &out_dir);
     }
 
@@ -1677,7 +1676,7 @@ fn build_deps_args(
     if is_multiple_build_scripts_enabled {
         for dep in deps {
             if dep.unit.mode.is_run_custom_build() {
-                let out_dir = build_runner.files().out_dir_new_layout(&dep.unit);
+                let out_dir = build_runner.files().out_dir(&dep.unit);
                 let target_name = dep.unit.target.name();
                 let out_dir_prefix = target_name.trim_prefix("build-script-");
                 let out_dir_name = format!("{out_dir_prefix}_OUT_DIR");
@@ -1814,7 +1813,7 @@ fn dep_paths_for_args(unit: &Unit, build_runner: &BuildRunner<'_, '_>) -> Vec<Pa
 
     let mut paths: Vec<PathBuf> = indirect
         .into_iter()
-        .map(|u| build_runner.files().deps_dir(&u))
+        .map(|u| build_runner.files().out_dir(&u))
         .collect();
 
     // We are in the hot path that needs to always run (even for rebuilds)
