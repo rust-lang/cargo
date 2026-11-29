@@ -229,11 +229,9 @@ fn cargo_compile_with_redundant_default_mode() {
         .file("src/foo.rs", &main_file(r#""i am foo""#, &[]))
         .build();
 
-    p.cargo("build --debug")
+    p.cargo("build --dev")
         .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--debug' found
-
-  tip: to enable the debug profile for `cargo build`, pass `--profile debug`
+[ERROR] unexpected argument '--dev' found
 
 Usage: cargo[EXE] build [OPTIONS]
 
