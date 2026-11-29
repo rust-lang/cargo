@@ -1039,9 +1039,10 @@ fn read_packages(
             return Ok(false);
         }
 
-        if has_manifest(dir) {
+        if let Ok(manifest_path) = find_project_manifest_exact(dir, "Cargo.toml") {
             read_nested_packages(
                 dir,
+                Some(manifest_path),
                 &mut all_packages,
                 source_id,
                 gctx,
@@ -1114,6 +1115,14 @@ fn nested_paths(manifest: &Manifest) -> Vec<PathBuf> {
 }
 
 fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> CargoResult<()> {
+    walk_inner(path, true, callback)
+}
+
+fn walk_inner(
+    path: &Path,
+    is_root: bool,
+    callback: &mut dyn FnMut(&Path) -> CargoResult<bool>,
+) -> CargoResult<()> {
     if !callback(path)? {
         trace!("not processing {}", path.display());
         return Ok(());
@@ -1121,9 +1130,18 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
 
     // Ignore any permission denied errors because temporary directories
     // can often have some weird permissions on them.
+    // Also ignore non-root directories that disappeared while walking,
+    // e.g. temporary directories removed concurrently in a shared checkout.
     let dirs = match fs::read_dir(path) {
         Ok(dirs) => dirs,
         Err(ref e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+        Err(ref e) if !is_root && e.kind() == io::ErrorKind::NotFound => {
+            debug!(
+                "skipping directory `{}` that disappeared while walking: {e}",
+                path.display()
+            );
+            return Ok(());
+        }
         Err(e) => {
             let cx = format!("failed to read directory `{}`", path.display());
             let e = anyhow::Error::from(e);
@@ -1133,9 +1151,30 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
     let mut dirs = dirs.collect::<Vec<_>>();
     dirs.sort_unstable_by_key(|d| d.as_ref().ok().map(|d| d.file_name()));
     for dir in dirs {
-        let dir = dir?;
-        if dir.file_type()?.is_dir() {
-            walk(&dir.path(), callback)?;
+        let dir = match dir {
+            Ok(dir) => dir,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                debug!(
+                    "skipping vanished directory entry in `{}`: {e}",
+                    path.display()
+                );
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let file_type = match dir.file_type() {
+            Ok(file_type) => file_type,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                debug!(
+                    "skipping vanished directory entry `{}`: {e}",
+                    dir.path().display()
+                );
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        if file_type.is_dir() {
+            walk_inner(&dir.path(), false, callback)?;
         }
     }
     Ok(())
@@ -1147,6 +1186,7 @@ fn has_manifest(path: &Path) -> bool {
 
 fn read_nested_packages(
     path: &Path,
+    manifest_path: Option<PathBuf>,
     all_packages: &mut HashMap<PackageId, Vec<Package>>,
     source_id: SourceId,
     gctx: &GlobalContext,
@@ -1157,7 +1197,10 @@ fn read_nested_packages(
         return Ok(());
     }
 
-    let manifest_path = find_project_manifest_exact(path, "Cargo.toml")?;
+    let manifest_path = match manifest_path {
+        Some(manifest_path) => manifest_path,
+        None => find_project_manifest_exact(path, "Cargo.toml")?,
+    };
 
     let manifest = match read_manifest(&manifest_path, source_id, gctx) {
         Err(err) => {
@@ -1200,7 +1243,7 @@ fn read_nested_packages(
         for p in nested.iter() {
             let path = paths::normalize_path(&path.join(p));
             let result =
-                read_nested_packages(&path, all_packages, source_id, gctx, visited, errors);
+                read_nested_packages(&path, None, all_packages, source_id, gctx, visited, errors);
             // Ignore broken manifests found on git repositories.
             //
             // A well formed manifest might still fail to load due to reasons
@@ -1223,4 +1266,132 @@ fn read_nested_packages(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walk_skips_vanished_subdirectory() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = tmp.path();
+        let a = root.join("a");
+        let b = root.join("b");
+        let c = root.join("c");
+        let c_nested = c.join("nested");
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        fs::create_dir_all(&c_nested).unwrap();
+
+        let mut visited = Vec::new();
+        walk(root, &mut |dir| {
+            visited.push(dir.to_path_buf());
+            if dir == a {
+                // Simulate another process removing a sibling directory after
+                // `read_dir(root)` has already listed it.
+                fs::remove_dir(&b).unwrap();
+            }
+            Ok(true)
+        })
+        .unwrap();
+
+        assert!(visited.contains(&root.to_path_buf()));
+        assert!(visited.contains(&a));
+        assert!(visited.contains(&c));
+        assert!(visited.contains(&c_nested));
+    }
+
+    #[test]
+    fn walk_skips_subdirectory_vanished_during_callback() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = tmp.path();
+        let a = root.join("a");
+        let a_first = a.join("first");
+        let a_second = a.join("second");
+        let z = root.join("z");
+        fs::create_dir_all(&a_first).unwrap();
+        fs::create_dir_all(&a_second).unwrap();
+        fs::create_dir_all(&z).unwrap();
+
+        let mut visited = Vec::new();
+        walk(root, &mut |dir| {
+            visited.push(dir.to_path_buf());
+            if dir == a_first {
+                // Simulate the current subdirectory and its sibling both
+                // disappearing before `walk` calls `fs::read_dir` on them.
+                fs::remove_dir(&a_first).unwrap();
+                fs::remove_dir(&a_second).unwrap();
+            }
+            Ok(true)
+        })
+        .unwrap();
+
+        assert!(visited.contains(&root.to_path_buf()));
+        assert!(visited.contains(&a));
+        assert!(visited.contains(&a_first));
+        assert!(visited.contains(&z));
+    }
+
+    #[test]
+    fn walk_errors_on_missing_root() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let missing = tmp.path().join("does-not-exist");
+
+        let err = walk(&missing, &mut |_| Ok(true)).unwrap_err();
+        assert!(
+            err.to_string().contains("failed to read directory"),
+            "unexpected error: {err:?}"
+        );
+        let io_err = err
+            .downcast_ref::<io::Error>()
+            .expect("expected io::Error root cause");
+        assert_eq!(io_err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn read_nested_packages_skips_vanished_manifest() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let vanished_dir = tmp.path().join("vanished");
+        let vanished_manifest = vanished_dir.join("Cargo.toml");
+        let source_id = SourceId::for_path(tmp.path()).unwrap();
+        let gctx = GlobalContext::default().unwrap();
+
+        let mut all_packages = HashMap::default();
+        let mut visited = HashSet::default();
+        let mut errors = Vec::new();
+
+        // Simulate `find_project_manifest_exact` succeeding just before the
+        // subdirectory and its `Cargo.toml` are removed.
+        read_nested_packages(
+            &vanished_dir,
+            Some(vanished_manifest),
+            &mut all_packages,
+            source_id,
+            &gctx,
+            &mut visited,
+            &mut errors,
+        )
+        .unwrap();
+        assert!(all_packages.is_empty());
+        assert_eq!(errors.len(), 1);
+
+        // A declared nested `path = ...` dependency with a missing manifest
+        // (`manifest_path: None`) must still return an error.
+        let missing_dep_dir = tmp.path().join("missing-dep");
+        let err = read_nested_packages(
+            &missing_dep_dir,
+            None,
+            &mut all_packages,
+            source_id,
+            &gctx,
+            &mut visited,
+            &mut errors,
+        )
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("Could not find `Cargo.toml`"),
+            "unexpected error: {err:?}"
+        );
+    }
 }
