@@ -218,11 +218,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
         for unit in units_with_build_script {
             for dep in &self.bcx.unit_graph[unit] {
                 if dep.unit.mode.is_run_custom_build() {
-                    let out_dir = if self.bcx.gctx.cli_unstable().build_dir_new_layout {
-                        self.files().out_dir_new_layout(&dep.unit)
-                    } else {
-                        self.files().build_script_out_dir(&dep.unit)
-                    };
+                    let out_dir = self.files().out_dir_new_layout(&dep.unit);
                     let script_meta = self.get_run_build_script_metadata(&dep.unit);
                     self.compilation
                         .extra_env
@@ -484,27 +480,19 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
                     .root_output
                     .insert(kind, artifact_dir.dest().to_path_buf());
             }
-            if self.bcx.gctx.cli_unstable().build_dir_new_layout {
-                for (unit, _) in self.bcx.unit_graph.iter() {
-                    if kind != unit.kind {
-                        continue;
-                    }
-                    let dep_dir = self.files().deps_dir(unit);
-                    paths::create_dir_all(&dep_dir)?;
-                    if unit.target.is_dylib() {
-                        self.compilation
-                            .deps_output
-                            .entry(kind)
-                            .or_default()
-                            .insert(dep_dir);
-                    }
+            for (unit, _) in self.bcx.unit_graph.iter() {
+                if kind != unit.kind {
+                    continue;
                 }
-            } else {
-                self.compilation
-                    .deps_output
-                    .entry(kind)
-                    .or_default()
-                    .insert(layout.build_dir().legacy_deps().to_path_buf());
+                let dep_dir = self.files().deps_dir(unit);
+                paths::create_dir_all(&dep_dir)?;
+                if unit.target.is_dylib() {
+                    self.compilation
+                        .deps_output
+                        .entry(kind)
+                        .or_default()
+                        .insert(dep_dir);
+                }
             }
         }
         Ok(())

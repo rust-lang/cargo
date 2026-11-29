@@ -127,7 +127,6 @@ use std::str::FromStr;
 use anyhow::{Error, bail};
 use cargo_util::ProcessBuilder;
 use serde::{Deserialize, Serialize};
-use tracing::debug;
 
 use crate::GlobalContext;
 use crate::resolver::ResolveBehavior;
@@ -820,7 +819,7 @@ macro_rules! unstable_cli_options {
         /// Cargo, like `rustc`, accepts a suite of `-Z` flags which are intended for
         /// gating unstable functionality to Cargo. These flags are only available on
         /// the nightly channel of Cargo.
-        #[derive(Debug, Deserialize)]
+        #[derive(Debug, Default, Deserialize)]
         #[serde(default, rename_all = "kebab-case")]
         pub struct CliUnstable {
             $(
@@ -834,19 +833,6 @@ macro_rules! unstable_cli_options {
             pub fn help() -> Vec<(&'static str, Option<&'static str>)> {
                 let fields = vec![$((stringify!($element), None$(.or(Some($help)))?)),*];
                 fields
-            }
-        }
-        impl Default for CliUnstable {
-            fn default() -> Self {
-                let mut unstable = Self {
-                    $(
-                        $element: Default::default()
-                    ),*
-                };
-
-                unstable.build_dir_new_layout = !is_new_build_dir_layout_opt_out();
-
-                return unstable;
             }
         }
 
@@ -886,7 +872,6 @@ unstable_cli_options!(
     binary_dep_depinfo: bool = ("Track changes to dependency artifacts"),
     bindeps: bool = ("Allow Cargo packages to depend on bin, cdylib, and staticlib crates, and use the artifacts built by those crates"),
     build_analysis: bool = ("Record and persist build metrics across runs, with commands to query past builds."),
-    build_dir_new_layout: bool = ("Use the new build-dir filesystem layout"),
     #[serde(deserialize_with = "deserialize_comma_separated_list")]
     build_std: Option<Vec<String>>  = ("Enable Cargo to compile the standard library itself as part of a crate graph compilation"),
     #[serde(deserialize_with = "deserialize_comma_separated_list")]
@@ -1275,8 +1260,6 @@ impl CliUnstable {
             self.add(flag, &mut warnings)?;
         }
 
-        self.implicitly_enable_features_if_needed();
-
         Ok(warnings)
     }
 
@@ -1566,13 +1549,6 @@ impl CliUnstable {
             );
         }
     }
-
-    fn implicitly_enable_features_if_needed(&mut self) {
-        if self.fine_grain_locking && !self.build_dir_new_layout {
-            debug!("-Zbuild-dir-new-layout implicitly enabled by -Zfine-grain-locking");
-            self.build_dir_new_layout = true;
-        }
-    }
 }
 
 /// Returns the current release channel ("stable", "beta", "nightly", "dev").
@@ -1626,14 +1602,6 @@ pub fn is_nightly_toolchain(rustc_version: &semver::Version) -> bool {
 )]
 pub fn is_stop_rlib_uplift_opt_out() -> bool {
     env::var("__CARGO_TEMPORARY_STOP_RLIB_UPLIFT_OPT_OUT").as_deref() == Ok("1")
-}
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Temporary opt out that is not part of the public interface"
-)]
-fn is_new_build_dir_layout_opt_out() -> bool {
-    std::env::var("__CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT").as_deref() == Ok("1")
 }
 
 /// Generate a link to Cargo documentation for the current release channel
