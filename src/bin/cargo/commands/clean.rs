@@ -170,7 +170,7 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         spec,
         targets: args.targets()?,
         requested_profile: args.get_profile_name(default_profile, ProfileChecking::Custom)?,
-        profile_specified: args.contains_id("profile") || args.flag("release"),
+        profile_specified: args.contains_id(group::PROFILE),
         doc: args.flag("doc"),
         dry_run: args.dry_run(),
         explicit_target_dir_arg: args.contains_id("target-dir"),
