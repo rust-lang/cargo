@@ -488,7 +488,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
                 paths::create_dir_all(&out_dir)?;
                 if unit.target.is_dylib() {
                     self.compilation
-                        .deps_output
+                        .dylibs_path
                         .entry(kind)
                         .or_default()
                         .insert(out_dir);

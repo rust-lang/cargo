@@ -96,9 +96,9 @@ pub struct Compilation<'gctx> {
     /// Root output directory (for the local package's artifacts)
     pub root_output: HashMap<CompileKind, PathBuf>,
 
-    /// Output directories for rust dependencies.
+    /// Directories for containing dylibs to be added the compilation search path
     /// May be for the host or for a specific target.
-    pub deps_output: HashMap<CompileKind, BTreeSet<PathBuf>>,
+    pub dylibs_path: HashMap<CompileKind, BTreeSet<PathBuf>>,
 
     /// The path to libstd for each target
     sysroot_target_libdir: HashMap<CompileKind, PathBuf>,
@@ -192,7 +192,7 @@ impl<'gctx> Compilation<'gctx> {
         Ok(Compilation {
             native_dirs: BTreeSet::new(),
             root_output: HashMap::default(),
-            deps_output: HashMap::default(),
+            dylibs_path: HashMap::default(),
             sysroot_target_libdir,
             tests: Vec::new(),
             binaries: Vec::new(),
@@ -386,7 +386,7 @@ impl<'gctx> Compilation<'gctx> {
                     &self.root_output[&CompileKind::Host],
                 ));
             }
-            if let Some(paths) = self.deps_output.get(&CompileKind::Host) {
+            if let Some(paths) = self.dylibs_path.get(&CompileKind::Host) {
                 search_path.extend(paths.clone());
             }
         } else {
@@ -397,7 +397,7 @@ impl<'gctx> Compilation<'gctx> {
                 ));
                 search_path.push(path.clone());
             }
-            if let Some(paths) = self.deps_output.get(&kind) {
+            if let Some(paths) = self.dylibs_path.get(&kind) {
                 search_path.extend(paths.clone());
             }
             // For build-std, we don't want to accidentally pull in any shared
