@@ -803,6 +803,19 @@ fn debug_inherits_dev() {
         .with_stderr_does_not_contain("[..] -C opt-level=0[..]")
         .with_stderr_contains("[..] -C opt-level=3[..]")
         .run();
+    p.cargo("check --debug -v")
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--debug' found
+
+  tip: to enable the debug profile for `cargo check`, pass `--profile debug`
+
+Usage: cargo[EXE] check [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .with_status(1)
+        .run();
 }
 
 #[cargo_test]
