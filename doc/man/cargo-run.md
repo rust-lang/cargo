@@ -97,6 +97,7 @@ Run the specified example.
 {{#options}}
 {{> options-jobs }}
 {{> options-keep-going }}
+{{> options-future-incompat }}
 {{/options}}
 
 {{> section-environment }}

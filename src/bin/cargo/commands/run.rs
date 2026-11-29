@@ -25,6 +25,7 @@ pub fn cli() -> Command {
                 .num_args(0..)
                 .trailing_var_arg(true),
         )
+        .arg_future_incompat_report()
         .arg_message_format()
         .arg_silent_suggestion()
         .arg_package("Package with the target to run")

@@ -326,6 +326,12 @@ first), whereas <code>cargo run -j1 --keep-going</code> would definitely run bot
 builds, even if the one run first fails.</p>
 </dd>
 
+<dt class="option-term" id="option-cargo-run---future-incompat-report"><a class="option-anchor" href="#option-cargo-run---future-incompat-report"><code>--future-incompat-report</code></a></dt>
+<dd class="option-desc"><p>Displays a future-incompat report for any future-incompatible warnings
+produced during execution of this command</p>
+<p>See <a href="cargo-report.html">cargo-report(1)</a></p>
+</dd>
+
 </dl>
 
 ## ENVIRONMENT
