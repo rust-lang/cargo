@@ -8,8 +8,8 @@
 //!
 //! Tests check if directories match some "layout" by using [`CargoPathExt::assert_build_dir_layout`]
 //!
-//! Note: This file is mirrored by build_dir_fine_grain_locking.rs and build_dir_legacy.rs which contain
-//! the same tests with `enabled and the old build-dir layout respectively.
+//! Note: This file is mirrored by build_dir_fine_grain_locking.rs which contains
+//! the same tests with fine grain locking enabled.
 //! New tests should be added to all when applicable.
 
 use std::path::PathBuf;
@@ -631,9 +631,8 @@ fn cargo_rustdoc_json_should_output_to_target_dir() {
         .build();
 
     p.cargo("rustdoc --output-format json")
-        .arg("-Zbuild-dir-new-layout")
         .arg("-Zunstable-options")
-        .masquerade_as_nightly_cargo(&["new build-dir layout", "rustdoc-output-format"])
+        .masquerade_as_nightly_cargo(&["rustdoc-output-format"])
         .enable_mac_dsym()
         .run();
 
@@ -672,9 +671,8 @@ fn cargo_doc_json_should_output_to_target_dir() {
         .build();
 
     p.cargo("doc --no-deps --output-format json")
-        .arg("-Zbuild-dir-new-layout")
         .arg("-Zunstable-options")
-        .masquerade_as_nightly_cargo(&["new build-dir layout", "rustdoc-output-format"])
+        .masquerade_as_nightly_cargo(&["rustdoc-output-format"])
         .enable_mac_dsym()
         .run();
 
@@ -1259,7 +1257,6 @@ fn template_should_handle_reject_unmatched_brackets() {
         .build();
 
     p.cargo("build")
-        .masquerade_as_nightly_cargo(&["new build-dir layout"])
         .with_status(101)
         .with_stderr_data(str![[r#"
 [ERROR] unexpected opening bracket `{` in build.build-dir path `foo/{bar`
@@ -1533,7 +1530,6 @@ fn should_work_with_cargo_default_lib_metadata() {
         .build();
 
     p.cargo("build")
-        .masquerade_as_nightly_cargo(&["new build-dir layout"])
         .env("__CARGO_DEFAULT_LIB_METADATA", "true")
         .enable_mac_dsym()
         .with_stderr_data(str![[r#"
@@ -1568,100 +1564,6 @@ fn should_work_with_cargo_default_lib_metadata() {
 [ROOT]/foo/build-dir/debug/build/foo/[HASH]/fingerprint/build-script-build-script-build.timestamp
 [ROOT]/foo/build-dir/debug/build/foo/[HASH]/out/build_script_build[EXE]
 [ROOT]/foo/build-dir/debug/build/foo/[HASH]/out/build_script_build.d
-
-"#]]);
-}
-
-#[cargo_test]
-fn new_layout_opt_out_nightly() {
-    let p = project()
-        .file("src/main.rs", r#"fn main() { println!("Hello, World!") }"#)
-        .file(
-            ".cargo/config.toml",
-            r#"
-            [build]
-            target-dir = "target-dir"
-            build-dir = "build-dir"
-            "#,
-        )
-        .build();
-
-    p.cargo("build")
-        .env("__CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT", "1")
-        .enable_mac_dsym()
-        .run();
-
-    assert_not_exists(&p.root().join("target"));
-
-    p.root().join("build-dir").assert_build_dir_layout(str![[r#"
-[ROOT]/foo/build-dir/.rustc_info.json
-[ROOT]/foo/build-dir/CACHEDIR.TAG
-[ROOT]/foo/build-dir/debug/.cargo-build-lock
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/bin-foo
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/bin-foo.json
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/dep-bin-foo
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/bin-foo.timestamp
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/output-bin-foo
-[ROOT]/foo/build-dir/debug/deps/foo[..][EXE]
-[ROOT]/foo/build-dir/debug/deps/foo[..].d
-
-"#]]);
-
-    p.root()
-        .join("target-dir")
-        .assert_build_dir_layout(str![[r#"
-[ROOT]/foo/target-dir/CACHEDIR.TAG
-[ROOT]/foo/target-dir/debug/.cargo-lock
-[ROOT]/foo/target-dir/debug/.cargo-artifact-lock
-[ROOT]/foo/target-dir/debug/foo[EXE]
-[ROOT]/foo/target-dir/debug/foo.d
-
-"#]]);
-}
-
-#[cargo_test]
-fn new_layout_opt_out_stable() {
-    let p = project()
-        .file("src/main.rs", r#"fn main() { println!("Hello, World!") }"#)
-        .file(
-            ".cargo/config.toml",
-            r#"
-            [build]
-            target-dir = "target-dir"
-            build-dir = "build-dir"
-            "#,
-        )
-        .build();
-
-    p.cargo("build")
-        .env("__CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT", "1")
-        .enable_mac_dsym()
-        .run();
-
-    assert_not_exists(&p.root().join("target"));
-
-    p.root().join("build-dir").assert_build_dir_layout(str![[r#"
-[ROOT]/foo/build-dir/.rustc_info.json
-[ROOT]/foo/build-dir/CACHEDIR.TAG
-[ROOT]/foo/build-dir/debug/.cargo-build-lock
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/bin-foo
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/bin-foo.json
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/dep-bin-foo
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/bin-foo.timestamp
-[ROOT]/foo/build-dir/debug/.fingerprint/foo-[HASH]/output-bin-foo
-[ROOT]/foo/build-dir/debug/deps/foo[..][EXE]
-[ROOT]/foo/build-dir/debug/deps/foo[..].d
-
-"#]]);
-
-    p.root()
-        .join("target-dir")
-        .assert_build_dir_layout(str![[r#"
-[ROOT]/foo/target-dir/CACHEDIR.TAG
-[ROOT]/foo/target-dir/debug/.cargo-lock
-[ROOT]/foo/target-dir/debug/.cargo-artifact-lock
-[ROOT]/foo/target-dir/debug/foo[EXE]
-[ROOT]/foo/target-dir/debug/foo.d
 
 "#]]);
 }

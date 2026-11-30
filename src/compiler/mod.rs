@@ -58,7 +58,7 @@ use cargo_util::collections::{HashMap, HashSet};
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::env;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::fs::{self, File};
 use std::io::{BufRead, BufWriter, Write};
@@ -323,7 +323,6 @@ fn rustc(
 
     let name = unit.pkg.name();
 
-    let outputs = build_runner.outputs(unit)?;
     let root = build_runner.files().output_dir(unit);
 
     // Prepare the native lib state (extra `-L` and `-l` flags).
@@ -365,8 +364,6 @@ fn rustc(
     let timestamp_file = build_runner.files().timestamp_file(unit);
     let script_metadatas = build_runner.find_build_script_metadatas(unit);
     let is_local = unit.is_local();
-    let artifact = unit.artifact;
-    let build_dir_new_layout = build_runner.bcx.gctx.cli_unstable().build_dir_new_layout;
     let sbom_files = build_runner.sbom_output_files(unit)?;
     let sbom = if !sbom_files.is_empty() {
         Some(build_sbom(build_runner, unit)?)
@@ -407,19 +404,12 @@ fn rustc(
     }
     let env_config = Arc::clone(build_runner.bcx.gctx.env_config()?);
     return Ok(Work::new(move |state| {
-        if build_dir_new_layout {
-            // Remove all files from the out dir to avoid overwriting a file that is hardlinked
-            // outside of build-dir.
-            if root.exists() {
-                paths::remove_dir_all(&root)?;
-            }
-            paths::create_dir_all(&root)?;
-        } else if artifact.is_true() {
-            // Artifacts are in a different location than typical units,
-            // hence we must assure the crate- and target-dependent
-            // directory is present.
-            paths::create_dir_all(&root)?;
+        // Remove all files from the out dir to avoid overwriting a file that is hardlinked
+        // outside of build-dir.
+        if root.exists() {
+            paths::remove_dir_all(&root)?;
         }
+        paths::create_dir_all(&root)?;
 
         // Only at runtime have we discovered what the extra -L and -l
         // arguments are for native libraries, so we process those here. We
@@ -443,33 +433,6 @@ fn rustc(
                 add_plugin_deps(&mut rustc, &script_outputs, &build_scripts, root_output)?;
             }
             add_custom_flags(&mut rustc, &script_outputs, script_metadatas)?;
-        }
-
-        if !build_dir_new_layout {
-            for output in outputs.iter() {
-                // If there is both an rmeta and rlib, rustc will prefer to use the
-                // rlib, even if it is older. Therefore, we must delete the rlib to
-                // force using the new rmeta.
-                if output.path.extension() == Some(OsStr::new("rmeta")) {
-                    let dst = root.join(&output.path).with_extension("rlib");
-                    if dst.exists() {
-                        paths::remove_file(&dst)?;
-                    }
-                }
-
-                // Some linkers do not remove the executable, but truncate and modify it.
-                // That results in the old hard-link being modified even after renamed.
-                // We delete the old artifact here to prevent this behavior from confusing users.
-                // See rust-lang/cargo#8348.
-                if output.hardlink.is_some() && output.path.exists() {
-                    _ = paths::remove_file(&output.path).map_err(|e| {
-                        tracing::debug!(
-                            "failed to delete previous output file `{:?}`: {e:?}",
-                            output.path
-                        );
-                    });
-                }
-            }
         }
 
         state.running(&rustc);
@@ -941,7 +904,7 @@ fn prepare_rustdoc(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> CargoResu
         // Always use new layout for '--output-format=json'.
         // In fix for https://github.com/rust-lang/cargo/issues/16291
 
-        build_runner.files().out_dir_new_layout(unit)
+        build_runner.files().out_dir(unit)
     } else {
         build_runner.files().output_dir(unit)
     };
@@ -991,8 +954,7 @@ fn prepare_rustdoc(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> CargoResu
         // write out mergeable data to be imported
         rustdoc.arg("-Zunstable-options");
         let mut arg = OsString::from("--write-doc-meta-dir=");
-        // `-Zrustdoc-mergeable-info` always uses the new layout.
-        arg.push(build_runner.files().out_dir_new_layout(unit));
+        arg.push(build_runner.files().out_dir(unit));
         rustdoc.arg(arg);
     }
 
@@ -1699,11 +1661,7 @@ fn build_deps_args(
     // Add `OUT_DIR` environment variables for build scripts
     let first_custom_build_dep = deps.iter().find(|dep| dep.unit.mode.is_run_custom_build());
     if let Some(dep) = first_custom_build_dep {
-        let out_dir = if bcx.gctx.cli_unstable().build_dir_new_layout {
-            build_runner.files().out_dir_new_layout(&dep.unit)
-        } else {
-            build_runner.files().build_script_out_dir(&dep.unit)
-        };
+        let out_dir = build_runner.files().out_dir(&dep.unit);
         cmd.env("OUT_DIR", &out_dir);
     }
 
@@ -1718,11 +1676,7 @@ fn build_deps_args(
     if is_multiple_build_scripts_enabled {
         for dep in deps {
             if dep.unit.mode.is_run_custom_build() {
-                let out_dir = if bcx.gctx.cli_unstable().build_dir_new_layout {
-                    build_runner.files().out_dir_new_layout(&dep.unit)
-                } else {
-                    build_runner.files().build_script_out_dir(&dep.unit)
-                };
+                let out_dir = build_runner.files().out_dir(&dep.unit);
                 let target_name = dep.unit.target.name();
                 let out_dir_prefix = target_name.trim_prefix("build-script-");
                 let out_dir_name = format!("{out_dir_prefix}_OUT_DIR");
@@ -1781,18 +1735,12 @@ pub fn lib_search_paths(
     unit: &Unit,
 ) -> CargoResult<Vec<OsString>> {
     let mut lib_search_paths = Vec::new();
-    if build_runner.bcx.gctx.cli_unstable().build_dir_new_layout {
-        // Add all dependency args to rustc process
-        let paths = dep_paths_for_args(unit, build_runner);
+    // Add all dependency args to rustc process
+    let paths = dep_paths_for_args(unit, build_runner);
 
-        for path in paths {
-            let mut deps = OsString::from("dependency=");
-            deps.push(path);
-            lib_search_paths.extend(["-L".into(), deps]);
-        }
-    } else {
+    for path in paths {
         let mut deps = OsString::from("dependency=");
-        deps.push(build_runner.files().deps_dir(unit));
+        deps.push(path);
         lib_search_paths.extend(["-L".into(), deps]);
     }
 
@@ -1865,7 +1813,7 @@ fn dep_paths_for_args(unit: &Unit, build_runner: &BuildRunner<'_, '_>) -> Vec<Pa
 
     let mut paths: Vec<PathBuf> = indirect
         .into_iter()
-        .map(|u| build_runner.files().deps_dir(&u))
+        .map(|u| build_runner.files().out_dir(&u))
         .collect();
 
     // We are in the hot path that needs to always run (even for rebuilds)

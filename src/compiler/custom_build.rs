@@ -340,22 +340,14 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
         .expect("running a script not depending on an actual script");
     let script_dir = build_runner.files().build_script_dir(build_script_unit);
 
-    let script_out_dir = if bcx.gctx.cli_unstable().build_dir_new_layout {
-        build_runner.files().out_dir_new_layout(unit)
-    } else {
-        build_runner.files().build_script_out_dir(unit)
-    };
+    let script_out_dir = build_runner.files().out_dir(unit);
 
     if let Some(deps) = unit.pkg.manifest().metabuild() {
         prepare_metabuild(build_runner, build_script_unit, deps)?;
     }
 
     // Building the command to execute
-    let bin_name = if bcx.gctx.cli_unstable().build_dir_new_layout {
-        unit.target.crate_name()
-    } else {
-        unit.target.name().to_string()
-    };
+    let bin_name = unit.target.crate_name();
     let to_exec = script_dir.join(bin_name);
 
     // Start preparing the process to execute, starting out with some
@@ -1391,11 +1383,7 @@ fn prev_build_output(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
 ) -> (Option<BuildOutput>, PathBuf) {
-    let script_out_dir = if build_runner.bcx.gctx.cli_unstable().build_dir_new_layout {
-        build_runner.files().out_dir_new_layout(unit)
-    } else {
-        build_runner.files().build_script_out_dir(unit)
-    };
+    let script_out_dir = build_runner.files().out_dir(unit);
     let run_files = BuildScriptRunFiles::for_unit(build_runner, unit);
 
     let prev_script_out_dir = paths::read_bytes(&run_files.root_output)
@@ -1468,11 +1456,7 @@ struct BuildScriptRunFiles {
 impl BuildScriptRunFiles {
     pub fn for_unit(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> Self {
         let root = build_runner.files().build_script_run_dir(unit);
-        let stdout = if build_runner.bcx.gctx.cli_unstable().build_dir_new_layout {
-            root.join("stdout")
-        } else {
-            root.join("output")
-        };
+        let stdout = root.join("stdout");
         let stderr = root.join("stderr");
         let root_output = root.join("root-output");
         Self {

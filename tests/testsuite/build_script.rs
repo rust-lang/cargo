@@ -7349,8 +7349,6 @@ fn build_script_dylib_search_path_excludes_target_dylibs() {
 
     p.cargo("build -v --target")
         .arg(&target)
-        .arg("-Zbuild-dir-new-layout")
-        .masquerade_as_nightly_cargo(&["new build-dir layout"])
         .enable_mac_dsym()
         .run();
 }

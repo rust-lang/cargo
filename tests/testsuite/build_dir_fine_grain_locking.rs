@@ -8,8 +8,8 @@
 //!
 //! Tests check if directories match some "layout" by using [`CargoPathExt::assert_build_dir_layout`]
 //!
-//! Note: This file is mirrored by build_dir.rs and build_dir_legacy.rs which contain the same tests with
-//! no unstable feature and the old build-dir layout respectively. New tests should be added to all when applicable.
+//! Note: This file is mirrored by build_dir.rs which contains the same tests with
+//! no unstable feature. New tests should be added to both when applicable.
 
 use std::path::PathBuf;
 
@@ -1281,7 +1281,7 @@ fn artifact_deps() {
 
     p.cargo("run")
         .arg("-Zbindeps")
-        .masquerade_as_nightly_cargo(&["bindeps", "build-dir-new-layout"])
+        .masquerade_as_nightly_cargo(&["bindeps"])
         .enable_mac_dsym()
         .with_stderr_data(str![[r#"
 [LOCKING] 1 package to highest compatible version
@@ -1316,58 +1316,6 @@ CARGO_BIN_FILE_BAR_bar=[ROOT]/foo/build-dir/debug/build/bar/[HASH]/artifact/bin/
 [ROOT]/foo/build-dir/debug/build/bar/[HASH]/artifact/bin/bar[..].d
 [ROOT]/foo/build-dir/debug/build/foo/[HASH]/out/foo[..][EXE]
 [ROOT]/foo/build-dir/debug/build/foo/[HASH]/out/foo[..].d
-
-"#]]);
-
-    p.root()
-        .join("target-dir")
-        .assert_build_dir_layout(str![[r#"
-[ROOT]/foo/target-dir/CACHEDIR.TAG
-[ROOT]/foo/target-dir/debug/.cargo-lock
-[ROOT]/foo/target-dir/debug/.cargo-artifact-lock
-[ROOT]/foo/target-dir/debug/foo[EXE]
-[ROOT]/foo/target-dir/debug/foo.d
-
-"#]]);
-}
-
-// Fine grain locking needs the new layout so __CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT
-// should lose and we should use the new layout anyways.
-#[cargo_test]
-fn new_layout_opt_out() {
-    let p = project()
-        .file("src/main.rs", r#"fn main() { println!("Hello, World!") }"#)
-        .file(
-            ".cargo/config.toml",
-            r#"
-            [build]
-            target-dir = "target-dir"
-            build-dir = "build-dir"
-            "#,
-        )
-        .build();
-
-    p.cargo("build")
-        .env("__CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT", "1")
-        .arg("-Zfine-grain-locking")
-        .masquerade_as_nightly_cargo(&["fine grain locking"])
-        .enable_mac_dsym()
-        .run();
-
-    assert_not_exists(&p.root().join("target"));
-
-    p.root().join("build-dir").assert_build_dir_layout(str![[r#"
-[ROOT]/foo/build-dir/.rustc_info.json
-[ROOT]/foo/build-dir/CACHEDIR.TAG
-[ROOT]/foo/build-dir/debug/.cargo-build-lock
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/fingerprint/bin-foo
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/fingerprint/bin-foo.json
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/fingerprint/dep-bin-foo
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/fingerprint/bin-foo.timestamp
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/out/foo[..][EXE]
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/out/foo[..].d
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/.lock
-[ROOT]/foo/build-dir/debug/build/foo/[HASH]/fingerprint/output-bin-foo
 
 "#]]);
 

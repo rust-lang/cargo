@@ -6755,18 +6755,6 @@ qux (cdylib) on search path: false
 
 "#]])
         .run();
-
-    // Legacy layout
-    p.cargo("-v run")
-        .enable_mac_dsym()
-        .env("__CARGO_TEMPORARY_BUILD_DIR_NEW_LAYOUT_OPT_OUT", "1")
-        .with_stdout_data(str![[r#"
-bar (dylib) on search path: true
-baz (rlib) on search path: true
-qux (cdylib) on search path: true
-
-"#]])
-        .run();
 }
 
 #[cargo_test]
@@ -7063,9 +7051,7 @@ fn should_not_overwrite_hardlinked_files() {
         .file("src/new.rs", "")
         .build();
 
-    p.cargo("build")
-        .masquerade_as_nightly_cargo(&["new build-dir layout"])
-        .run();
+    p.cargo("build").run();
 
     struct Backup {
         original: PathBuf,
@@ -7095,9 +7081,7 @@ fn should_not_overwrite_hardlinked_files() {
 
     p.change_file("src/lib.rs", "mod new;");
 
-    p.cargo("build")
-        .masquerade_as_nightly_cargo(&["new build-dir layout"])
-        .run();
+    p.cargo("build").run();
 
     let assert_backup_unmodified = |backup: Backup| {
         let updated = fs::read(&backup.original).unwrap();
