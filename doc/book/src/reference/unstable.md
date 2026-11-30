@@ -1488,13 +1488,14 @@ Valid operations are the following:
 With the 'git' unstable feature, both `gitoxide` and `git2` will perform shallow fetches of the crate
 index and git dependencies.
 
-While `-Zgit` enables all currently implemented features, one can individually select when to perform
-shallow fetches with the `-Zgit=operation[,operationN]` syntax.
+While `-Zgit` enables all currently implemented features, one can individually select
+operations with the `-Zgit=operation[,operationN]` syntax.
 
 Valid operations are the following:
 
 * `shallow-index` - perform a shallow clone of the index.
 * `shallow-deps` - perform a shallow clone of git dependencies.
+* `checkout` - check out git dependencies with the `git` CLI
 
 **Details on shallow clones**
 

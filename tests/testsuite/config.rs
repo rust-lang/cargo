@@ -1968,7 +1968,7 @@ fn git_features() {
 error in environment variable `CARGO_UNSTABLE_GIT`: could not load config key `unstable.git`
 
 Caused by:
-  unstable 'git' only takes `shallow-index` and `shallow-deps` as valid inputs
+  unstable 'git' only takes `shallow-index`, `shallow-deps`, `checkout` as valid inputs
 "#]],
     );
 
@@ -1980,6 +1980,7 @@ Caused by:
         Some(GitFeatures {
             shallow_index: false,
             shallow_deps: true,
+            checkout: false,
         }),
     ));
 
@@ -2024,6 +2025,7 @@ git = 'shallow-index'
         Some(GitFeatures {
             shallow_index: true,
             shallow_deps: false,
+            checkout: false,
         }),
     ));
 

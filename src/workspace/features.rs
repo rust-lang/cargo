@@ -886,7 +886,7 @@ unstable_cli_options!(
     fix_edition: Option<FixEdition> = ("Permanently unstable edition migration helper"),
     gc: bool = ("Track cache usage and \"garbage collect\" unused files"),
     #[serde(deserialize_with = "deserialize_git_features")]
-    git: Option<GitFeatures> = ("Enable support for shallow git fetch operations"),
+    git: Option<GitFeatures> = ("Enable support for unstable git operations"),
     #[serde(deserialize_with = "deserialize_gitoxide_features")]
     gitoxide: Option<GitoxideFeatures> = ("Use gitoxide for the given git interactions, or all of them if no argument is given"),
     hint_min_opt_level: bool = ("Enable the `hints.min-opt-level` manifest key"),
@@ -1044,6 +1044,8 @@ pub struct GitFeatures {
     pub shallow_index: bool,
     /// When cloning git dependencies, perform a shallow clone and maintain shallowness on subsequent fetches.
     pub shallow_deps: bool,
+    /// check out git dependencies with the `git` CLI
+    pub checkout: bool,
 }
 
 impl GitFeatures {
@@ -1051,14 +1053,15 @@ impl GitFeatures {
         GitFeatures {
             shallow_index: true,
             shallow_deps: true,
+            checkout: true,
         }
     }
 
     fn expecting() -> String {
-        let fields = ["`shallow-index`", "`shallow-deps`"];
+        let fields = ["`shallow-index`", "`shallow-deps`", "`checkout`"];
         format!(
             "unstable 'git' only takes {} as valid inputs",
-            fields.join(" and ")
+            fields.join(", ")
         )
     }
 }
@@ -1119,12 +1122,14 @@ fn parse_git(it: impl Iterator<Item = impl AsRef<str>>) -> CargoResult<Option<Gi
     let GitFeatures {
         shallow_index,
         shallow_deps,
+        checkout,
     } = &mut out;
 
     for e in it {
         match e.as_ref() {
             "shallow-index" => *shallow_index = true,
             "shallow-deps" => *shallow_deps = true,
+            "checkout" => *checkout = true,
             _ => {
                 bail!(GitFeatures::expecting())
             }
