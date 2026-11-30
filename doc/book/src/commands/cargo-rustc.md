@@ -190,6 +190,12 @@ target artifacts are placed in a separate directory. See the
 </dd>
 
 
+<dt class="option-term" id="option-cargo-rustc---debug"><a class="option-anchor" href="#option-cargo-rustc---debug"><code>--debug</code></a></dt>
+<dd class="option-desc"><p>Build artifacts with the <code>debug</code> profile, which enables full debug information by default.
+See also the <code>--profile</code> option for choosing a specific profile by name.</p>
+</dd>
+
+
 <dt class="option-term" id="option-cargo-rustc--r"><a class="option-anchor" href="#option-cargo-rustc--r"><code>-r</code></a></dt>
 <dt class="option-term" id="option-cargo-rustc---release"><a class="option-anchor" href="#option-cargo-rustc---release"><code>--release</code></a></dt>
 <dd class="option-desc"><p>Build optimized artifacts with the <code>release</code> profile.

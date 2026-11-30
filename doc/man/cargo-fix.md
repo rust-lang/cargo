@@ -120,6 +120,8 @@ When no target selection options are given, `cargo fix` will fix all targets
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{> options-profile-legacy-check }}

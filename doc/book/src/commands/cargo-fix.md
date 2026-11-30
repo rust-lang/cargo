@@ -285,6 +285,12 @@ target artifacts are placed in a separate directory. See the
 </dd>
 
 
+<dt class="option-term" id="option-cargo-fix---debug"><a class="option-anchor" href="#option-cargo-fix---debug"><code>--debug</code></a></dt>
+<dd class="option-desc"><p>Fix artifacts with the <code>debug</code> profile, which enables full debug information by default.
+See also the <code>--profile</code> option for choosing a specific profile by name.</p>
+</dd>
+
+
 <dt class="option-term" id="option-cargo-fix--r"><a class="option-anchor" href="#option-cargo-fix--r"><code>-r</code></a></dt>
 <dt class="option-term" id="option-cargo-fix---release"><a class="option-anchor" href="#option-cargo-fix---release"><code>--release</code></a></dt>
 <dd class="option-desc"><p>Fix optimized artifacts with the <code>release</code> profile.
