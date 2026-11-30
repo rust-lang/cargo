@@ -50,6 +50,8 @@ binary and library targets of the selected package.
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{#option "`--profile` _name_" }}
