@@ -19,8 +19,8 @@
 //!
 //! ```rust,no_run
 //! use cargo_test_support::prelude::*;
-//! use cargo_test_support::str;
 //! use cargo_test_support::project;
+//! use cargo_test_support::str;
 //!
 //! #[cargo_test]
 //! fn some_test() {
@@ -686,9 +686,9 @@ impl Execs {
     /// # Examples
     ///
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stdout_data(str![r#"
     /// Hello world!
@@ -697,9 +697,9 @@ impl Execs {
     ///
     /// Non-deterministic compiler output
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stdout_data(str![r#"
     /// [COMPILING] foo
@@ -709,9 +709,9 @@ impl Execs {
     ///
     /// jsonlines
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stdout_data(str![r#"
     /// [
@@ -745,9 +745,9 @@ impl Execs {
     /// # Examples
     ///
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stderr_data(str![r#"
     /// Hello world!
@@ -756,9 +756,9 @@ impl Execs {
     ///
     /// Non-deterministic compiler output
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stderr_data(str![r#"
     /// [COMPILING] foo
@@ -768,9 +768,9 @@ impl Execs {
     ///
     /// jsonlines
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stderr_data(str![r#"
     /// [

@@ -3,8 +3,8 @@
 //! # Example
 //!
 //! ```no_run
-//! use cargo_test_support::registry::Package;
 //! use cargo_test_support::project;
+//! use cargo_test_support::registry::Package;
 //! use cargo_test_support::str;
 //!
 //! // Publish package "a" depending on "b".
