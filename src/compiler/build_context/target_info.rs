@@ -630,11 +630,7 @@ impl TargetInfo {
             }
         }
         if !result.is_empty() {
-            if !self.should_embed_metadata
-                && crate_types
-                    .iter()
-                    .any(|ct| ct.benefits_from_no_embed_metadata())
-            {
+            if self.splits_metadata(target_kind) {
                 // Add .rmeta when we apply -Zembed-metadata=no to the unit.
                 result.push(FileType::new_rmeta());
             } else if !crate_types.iter().any(|ct| ct.requires_upstream_objects()) {
@@ -660,6 +656,11 @@ impl TargetInfo {
     /// crates it is going to build.
     pub fn maybe_support_std(&self) -> bool {
         matches!(self.supports_std, Some(true) | None)
+    }
+
+    /// Should rustc split the metadata of this target kind into a separate .rmeta file?
+    pub fn splits_metadata(&self, kind: &TargetKind) -> bool {
+        !self.should_embed_metadata && kind.benefits_from_no_embed_metadata()
     }
 }
 
