@@ -233,7 +233,7 @@ fn compile<'gctx>(
         // we've got everything constructed.
         fingerprint::prepare_init(build_runner, unit)?;
 
-        let job = if unit.mode.is_run_custom_build() {
+        let mut job = if unit.mode.is_run_custom_build() {
             custom_build::prepare(build_runner, unit)?
         } else if unit.mode.is_doc_test() {
             // We run these targets later, so this is just a no-op for now.
@@ -262,25 +262,25 @@ fn compile<'gctx>(
                 work.then(link_targets(build_runner, unit, true)?)
             });
 
-            // If -Zfine-grain-locking is enabled, we wrap the job with an upgrade to exclusive
-            // lock before starting, then downgrade to a shared lock after the job is finished.
-            if build_runner.bcx.gctx.cli_unstable().fine_grain_locking && job.freshness().is_dirty()
-            {
-                if let Some(lock) = lock {
-                    // Here we unlock the current shared lock to avoid deadlocking with other cargo
-                    // processes. Then we configure our compile job to take an exclusive lock
-                    // before starting. Once we are done compiling (including both rmeta and rlib)
-                    // we downgrade to a shared lock to allow other cargo's to read the build unit.
-                    // We will hold this shared lock for the remainder of compilation to prevent
-                    // other cargo from re-compiling while we are still using the unit.
-                    build_runner.lock_manager.unlock(&lock)?;
-                    job.before(prebuild_lock_exclusive(lock.clone()));
-                    job.after(downgrade_lock_to_shared(lock));
-                }
-            }
-
             job
         };
+
+        // If -Zfine-grain-locking is enabled, we wrap the job with an upgrade to exclusive
+        // lock before starting, then downgrade to a shared lock after the job is finished.
+        if build_runner.bcx.gctx.cli_unstable().fine_grain_locking && job.freshness().is_dirty() {
+            if let Some(lock) = lock {
+                // Here we unlock the current shared lock to avoid deadlocking with other cargo
+                // processes. Then we configure our compile job to take an exclusive lock
+                // before starting. Once we are done compiling (including both rmeta and rlib)
+                // we downgrade to a shared lock to allow other cargo's to read the build unit.
+                // We will hold this shared lock for the remainder of compilation to prevent
+                // other cargo from re-compiling while we are still using the unit.
+                build_runner.lock_manager.unlock(&lock)?;
+                job.before(prebuild_lock_exclusive(lock.clone()));
+                job.after(downgrade_lock_to_shared(lock));
+            }
+        }
+
         jobs.enqueue(build_runner, unit, job)?;
     }
 
