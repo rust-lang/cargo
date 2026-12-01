@@ -630,7 +630,7 @@ impl TargetInfo {
             }
         }
         if !result.is_empty() {
-            if !self.should_embed_metadata()
+            if !self.should_embed_metadata
                 && crate_types
                     .iter()
                     .any(|ct| ct.benefits_from_no_embed_metadata())
@@ -660,12 +660,6 @@ impl TargetInfo {
     /// crates it is going to build.
     pub fn maybe_support_std(&self) -> bool {
         matches!(self.supports_std, Some(true) | None)
-    }
-
-    /// Should crate metadata be embedded into .rlib files?
-    /// If not, they will only be stored in .rmeta files.
-    pub fn should_embed_metadata(&self) -> bool {
-        self.should_embed_metadata
     }
 }
 

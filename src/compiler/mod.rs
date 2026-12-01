@@ -1347,7 +1347,7 @@ fn build_base_args(
         .bcx
         .target_data
         .info(unit.kind)
-        .should_embed_metadata()
+        .should_embed_metadata
     {
         // Nightly rustc supports the -Zembed-metadata=no flag, which tells it to avoid including
         // full metadata in rlib/dylib artifacts, to save space on disk. In this case, metadata
@@ -1863,7 +1863,7 @@ pub fn extern_args(
         .bcx
         .target_data
         .info(unit.kind)
-        .should_embed_metadata();
+        .should_embed_metadata;
     let public_dependency_enabled = is_public_dependency_enabled(build_runner, unit);
 
     // Closure to add one dependency to `result`.
