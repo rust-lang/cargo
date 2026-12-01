@@ -6486,10 +6486,15 @@ fn embed_metadata_no() {
         .arg("-Zembed-metadata=no")
         .masquerade_as_nightly_cargo(&["-Z embed-metadata"])
         .arg("-v")
-        .with_stderr_contains("[RUNNING] `[..]-Z embed-metadata=no[..]`")
-        .with_stderr_contains(
-"[RUNNING] `[..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar-[HASH].rmeta[..]`",
-        )
+        .with_stderr_data(str![[r#"
+[LOCKING] 1 package to highest compatible version
+[COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
+[RUNNING] `rustc --crate-name bar [..]--crate-type lib --emit=dep-info,metadata,link -Z embed-metadata=no [..]`
+[COMPILING] foo v0.5.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar-[HASH].rlib --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar-[HASH].rmeta --force-warn=unused_crate_dependencies`
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
 }
 
@@ -6537,10 +6542,15 @@ fn embed_metadata_no_dylib_dep() {
         .arg("-Zembed-metadata=no")
         .masquerade_as_nightly_cargo(&["-Z embed-metadata"])
         .arg("-v")
-        .with_stderr_contains("[RUNNING] `[..]-Z embed-metadata=no[..]`")
-        .with_stderr_contains(
-    "[RUNNING] `[..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rmeta[..]`",
-        )
+        .with_stderr_data(str![[r#"
+[LOCKING] 1 package to highest compatible version
+[COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
+[RUNNING] `rustc --crate-name bar [..]--crate-type dylib --emit=dep-info,metadata,link -Z embed-metadata=no [..]`
+[COMPILING] foo v0.5.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/[..] --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rmeta --force-warn=unused_crate_dependencies`
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
 }
 
