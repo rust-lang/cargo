@@ -1419,14 +1419,14 @@ fn build_base_args(
             .info(unit.kind)
             .splits_metadata(unit.target.kind())
     {
-        // Nightly rustc supports the -Zembed-metadata=no flag, which tells it to avoid including
+        // The -Cembed-metadata=no flag tells rustc to avoid including
         // full metadata in rlib/dylib artifacts, to save space on disk. In this case, metadata
         // will only be stored in .rmeta files.
         // When we use this flag, we should also pass --emit=metadata to all artifacts that
         // contain useful metadata (rlib/dylib/proc macros), so that a .rmeta file is actually
         // generated. If we didn't do this, the full metadata would not get written anywhere.
         cmd.arg("--emit=dep-info,metadata,link");
-        cmd.args(&["-Z", "embed-metadata=no"]);
+        cmd.args(&["-C", "embed-metadata=no"]);
     } else if !unit.requires_upstream_objects() {
         // Otherwise we emit .rmeta files only for rlib outputs.
         // This metadata may be used in this session for a pipelined compilation, or it may
