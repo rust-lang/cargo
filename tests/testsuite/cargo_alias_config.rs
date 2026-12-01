@@ -486,3 +486,193 @@ fn alias_no_subcommand() {
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn layered_string_alias() {
+    let echo = echo_subcommand();
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [alias]
+                zza = "echo demarcation"
+                zzb = "echo in parent"
+            "#,
+        )
+        .file(
+            "child/.cargo/config.toml",
+            r#"
+                [alias]
+                zzb = "echo in child"
+            "#,
+        )
+        .build();
+
+    let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    paths.push(echo.target_debug_dir());
+    let path = env::join_paths(paths).unwrap();
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+echo in child
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in child
+
+"#]])
+        .run();
+
+    let var_key = "CARGO_ALIAS_ZZB";
+    let var_value = "echo in env";
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+echo in env
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in child
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn layered_list_alias() {
+    let echo = echo_subcommand();
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [alias]
+                zza = "echo demarcation"
+                zzb = ["echo", "in", "parent"]
+            "#,
+        )
+        .file(
+            "child/.cargo/config.toml",
+            r#"
+                [alias]
+                zzb = ["echo", "in", "child"]
+            "#,
+        )
+        .build();
+
+    let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    paths.push(echo.target_debug_dir());
+    let path = env::join_paths(paths).unwrap();
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+echo in parent echo in child
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in parent echo in child
+
+"#]])
+        .run();
+
+    let var_key = "CARGO_ALIAS_ZZB";
+    let var_value = "echo in env";
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+echo in parent echo in child echo in env
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in parent echo in child
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn env_alias() {
+    let echo = echo_subcommand();
+    let p = project()
+        .file("Cargo.toml", &basic_bin_manifest("foo"))
+        .file("src/main.rs", "fn main() {}")
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [alias]
+                zza = "echo demarcation"
+            "#,
+        )
+        .build();
+
+    let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    paths.push(echo.target_debug_dir());
+    let path = env::join_paths(paths).unwrap();
+
+    let var_key = "CARGO_ALIAS_ZZB";
+    let var_value = "echo in env";
+
+    p.cargo("zzb")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+echo in env
+
+"#]])
+        .run();
+
+    // Known issue in config that we can't enumerate env-only tables
+    p.cargo("--list")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+
+"#]])
+        .run();
+}
