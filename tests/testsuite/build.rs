@@ -6554,6 +6554,58 @@ fn embed_metadata_no_dylib_dep() {
         .run();
 }
 
+#[cargo_test(nightly, reason = "-Zembed-metadata default is nightly only")]
+fn embed_metadata_default_rlib_dylib_dep() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.5.0"
+                edition = "2015"
+
+                [dependencies.bar]
+                path = "bar"
+            "#,
+        )
+        .file("src/main.rs", &main_file(r#""{}", bar::gimme()"#, &[]))
+        .file(
+            "bar/Cargo.toml",
+            r#"
+                [package]
+                name = "bar"
+                version = "0.5.0"
+                edition = "2015"
+
+                [lib]
+                crate-type = ["rlib", "dylib"]
+            "#,
+        )
+        .file(
+            "bar/src/lib.rs",
+            r#"
+                pub fn gimme() -> &'static str {
+                    "test passed"
+                }
+            "#,
+        )
+        .build();
+
+    p.cargo("build -v")
+        .masquerade_as_nightly_cargo(&["-Z embed-metadata"])
+        .with_stderr_data(str![[r#"
+[LOCKING] 1 package to highest compatible version
+[COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
+[RUNNING] `rustc --crate-name bar [..]--crate-type rlib --crate-type dylib --emit=dep-info,metadata,link -Z embed-metadata=no [..]`
+[COMPILING] foo v0.5.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rlib --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/[..] --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rmeta --force-warn=unused_crate_dependencies`
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
 #[cargo_test(nightly, reason = "-Zembed-metadata is nightly only")]
 fn embed_metadata_no_invalidate() {
     // Invalidate all deps when -Zembed-metadata is toggled
