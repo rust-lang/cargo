@@ -6452,7 +6452,7 @@ fn renamed_uplifted_artifact_remains_unmodified_after_rebuild() {
     assert!(not_the_same, "renamed uplifted artifact must be unmodified");
 }
 
-#[cargo_test(nightly, reason = "-Zembed-metadata is nightly only")]
+#[cargo_test]
 fn embed_metadata_no() {
     let p = project()
         .file(
@@ -6487,10 +6487,10 @@ fn embed_metadata_no() {
         .with_stderr_data(str![[r#"
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
-[RUNNING] `rustc --crate-name bar [..]--crate-type lib --emit=dep-info,metadata,link -Z embed-metadata=no [..]`
+[RUNNING] `rustc --crate-name bar [..]--crate-type lib --emit=dep-info,metadata,link -C embed-metadata=no [..]`
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar-[HASH].rlib --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar-[HASH].rmeta --force-warn=unused_crate_dependencies`
-[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -6498,7 +6498,7 @@ fn embed_metadata_no() {
 
 // Make sure that cargo passes --extern=<dep>.rmeta even if <dep>
 // is compiled as a dylib.
-#[cargo_test(nightly, reason = "-Zembed-metadata is nightly only")]
+#[cargo_test]
 fn embed_metadata_no_dylib_dep() {
     let p = project()
         .file(
@@ -6543,10 +6543,10 @@ fn embed_metadata_no_dylib_dep() {
         .with_stderr_data(str![[r#"
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
-[RUNNING] `rustc --crate-name bar [..]--crate-type dylib --emit=dep-info,metadata,link -Z embed-metadata=no [..]`
+[RUNNING] `rustc --crate-name bar [..]--crate-type dylib --emit=dep-info,metadata,link -C embed-metadata=no [..]`
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/[..] --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rmeta --force-warn=unused_crate_dependencies`
-[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -6595,7 +6595,7 @@ fn embed_metadata_default_rlib_dylib_dep() {
         .with_stderr_data(str![[r#"
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
-[RUNNING] `rustc --crate-name bar [..]--crate-type rlib --crate-type dylib --emit=dep-info,metadata,link -Z embed-metadata=no [..]`
+[RUNNING] `rustc --crate-name bar [..]--crate-type rlib --crate-type dylib --emit=dep-info,metadata,link -C embed-metadata=no [..]`
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]--extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rlib --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/[..] --extern bar=[ROOT]/foo/target/debug/build/bar/[HASH]/out/libbar.rmeta --force-warn=unused_crate_dependencies`
 [FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
@@ -6604,7 +6604,7 @@ fn embed_metadata_default_rlib_dylib_dep() {
         .run();
 }
 
-#[cargo_test(nightly, reason = "-Zembed-metadata is nightly only")]
+#[cargo_test]
 fn embed_metadata_no_invalidate() {
     // Invalidate all deps when -Zembed-metadata is toggled
     let p = project()
@@ -6651,7 +6651,7 @@ fn embed_metadata_no_invalidate() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -6661,7 +6661,7 @@ fn embed_metadata_no_invalidate() {
         .with_stderr_data(str![[r#"
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
