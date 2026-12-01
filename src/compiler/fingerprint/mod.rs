@@ -1673,7 +1673,7 @@ fn calculate_normal(
         .bcx
         .target_data
         .info(unit.kind)
-        .should_embed_metadata()
+        .should_embed_metadata
         .not()
         .hash(&mut config);
 
