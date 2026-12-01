@@ -6572,9 +6572,20 @@ fn embed_metadata_no_invalidate() {
             "#,
         )
         .file("src/main.rs", &main_file(r#""{}", bar::gimme()"#, &[]))
-        .file("bar/Cargo.toml", &basic_lib_manifest("bar"))
         .file(
-            "bar/src/bar.rs",
+            "bar/Cargo.toml",
+            r#"
+                [package]
+                name = "bar"
+                version = "0.5.0"
+                edition = "2015"
+
+                [lib]
+                crate-type = ["dylib"]
+            "#,
+        )
+        .file(
+            "bar/src/lib.rs",
             r#"
                 pub fn gimme() -> &'static str {
                     "test passed"
