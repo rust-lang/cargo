@@ -13,20 +13,20 @@ use crate::utils::cargo_process;
 /// Mocked "now" for deterministic publish-age comparisons.
 const NOW: &str = "2006-08-08T00:00:00Z";
 
-fn publish_packages() {
+fn publish_age_dep() {
     // 14 days before `NOW`
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
     // 2 days before `NOW`
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
 }
 
 #[cargo_test]
 fn filters_too_new_versions() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -37,7 +37,7 @@ fn filters_too_new_versions() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -55,7 +55,7 @@ fn filters_too_new_versions() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.0.0 (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -68,16 +68,16 @@ fn filters_too_new_versions() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -86,7 +86,7 @@ dependencies = [
 
 #[cargo_test]
 fn incompatible_publish_age_allow() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -97,7 +97,7 @@ fn incompatible_publish_age_allow() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -118,7 +118,7 @@ fn incompatible_publish_age_allow() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
-[ADDING] bar v1.1.0 (published 2 days ago, minimum age 7 days)
+[ADDING] age-dep v1.1.0 (published 2 days ago, minimum age 7 days)
 
 "#]])
         .run();
@@ -131,16 +131,16 @@ fn incompatible_publish_age_allow() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -149,7 +149,7 @@ dependencies = [
 
 #[cargo_test]
 fn incompatible_publish_age_deny() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -160,7 +160,7 @@ fn incompatible_publish_age_deny() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -181,7 +181,7 @@ fn incompatible_publish_age_deny() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.0.0 (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -194,16 +194,16 @@ fn incompatible_publish_age_deny() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -212,19 +212,19 @@ dependencies = [
 
 #[cargo_test]
 fn no_candidates_error() {
-    Package::new("bar", "0.2.0")
+    Package::new("age-dep", "0.2.0")
         .pubtime("2006-07-06T00:00:00Z") // ver-req not match, old enough
         .publish();
-    Package::new("bar", "0.3.0")
+    Package::new("age-dep", "0.3.0")
         .pubtime("2006-08-05T00:00:00Z") // ver-req not match, too-new
         .publish();
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
-    Package::new("bar", "1.2.0")
+    Package::new("age-dep", "1.2.0")
         .pubtime("2006-08-07T00:00:00Z")
         .publish();
-    Package::new("bar", "1.3.0")
+    Package::new("age-dep", "1.3.0")
         .pubtime("2006-08-08T00:00:20Z") // a future version (clock drift)
         .publish();
 
@@ -237,7 +237,7 @@ fn no_candidates_error() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -255,7 +255,7 @@ fn no_candidates_error() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "^1"`
+[ERROR] failed to select a version for the requirement `age-dep = "^1"`
   version 1.1.0 is too new (published 2 days ago, minimum age 7 days)
   version 1.2.0 is too new (published 24 hours ago, minimum age 7 days)
   version 1.3.0 is too new (published moments ago, minimum age 7 days)
@@ -270,7 +270,7 @@ required by package `foo v0.0.0 ([ROOT]/foo)`
 
 #[cargo_test]
 fn report_unchanged_too_new_version() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -281,7 +281,7 @@ fn report_unchanged_too_new_version() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -309,7 +309,7 @@ fn report_unchanged_too_new_version() {
 From [ROOTURL]/registry
  = [up to date]      HEAD       -> origin/HEAD
 [LOCKING] 0 packages to highest compatible versions
-[UNCHANGED] bar v1.1.0 (published 2 days ago, minimum age 7 days)
+[UNCHANGED] age-dep v1.1.0 (published 2 days ago, minimum age 7 days)
 [NOTE] to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
 
 "#]])
@@ -318,12 +318,12 @@ From [ROOTURL]/registry
 
 #[cargo_test]
 fn report_rust_version_note_over_too_new_note() {
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .rust_version("1.60.0")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
     // 2 days before `NOW`, and needs a newer Rust than the workspace.
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .rust_version("1.65535.0")
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
@@ -338,7 +338,7 @@ fn report_rust_version_note_over_too_new_note() {
                 rust-version = "1.60.0"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -360,7 +360,7 @@ fn report_rust_version_note_over_too_new_note() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
-[ADDING] bar v1.1.0 (requires Rust 1.65535.0)
+[ADDING] age-dep v1.1.0 (requires Rust 1.65535.0)
 
 "#]])
         .run();
@@ -368,7 +368,7 @@ fn report_rust_version_note_over_too_new_note() {
 
 #[cargo_test]
 fn locked_versions_preserved() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -379,7 +379,7 @@ fn locked_versions_preserved() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
 
                 [lints.cargo]
                 default = "allow"
@@ -400,16 +400,16 @@ fn locked_versions_preserved() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 "#,
         )
@@ -421,8 +421,8 @@ dependencies = [
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [DOWNLOADING] crates ...
-[DOWNLOADED] bar v1.1.0 (registry `dummy-registry`)
-[CHECKING] bar v1.1.0
+[DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
+[CHECKING] age-dep v1.1.0
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
@@ -437,16 +437,16 @@ dependencies = [
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -457,11 +457,11 @@ dependencies = [
 fn patched_versions_preserved() {
     registry::alt_init();
     // Old on crates.io, but patched away.
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
     // Too new on the alternative registry
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .alternative(true)
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
@@ -475,10 +475,10 @@ fn patched_versions_preserved() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
 
                 [patch.crates-io]
-                bar = { version = "1.1.0", registry = "alternative" }
+                age-dep = { version = "1.1.0", registry = "alternative" }
             "#,
         )
         .file(
@@ -497,7 +497,7 @@ fn patched_versions_preserved() {
 [UPDATING] `alternative` index
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.1.0 (registry `alternative`) (published 2 days ago, minimum age 7 days)
+[ADDING] age-dep v1.1.0 (registry `alternative`) (published 2 days ago, minimum age 7 days)
 
 "#]])
         .run();
@@ -510,16 +510,16 @@ fn patched_versions_preserved() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+[ROOTURL]/alternative-registry"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -528,8 +528,8 @@ dependencies = [
 
 #[cargo_test]
 fn versions_without_pubtime_unaffected() {
-    Package::new("bar", "1.0.0").publish();
-    Package::new("bar", "1.1.0").publish();
+    Package::new("no-pubtime", "1.0.0").publish();
+    Package::new("no-pubtime", "1.1.0").publish();
 
     let p = project()
         .file(
@@ -540,7 +540,7 @@ fn versions_without_pubtime_unaffected() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                no-pubtime = "1"
             "#,
         )
         .file(
@@ -570,17 +570,17 @@ fn versions_without_pubtime_unaffected() {
 version = 4
 
 [[package]]
-name = "bar"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
-
-[[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "no-pubtime",
 ]
+
+[[package]]
+name = "no-pubtime"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "979e14247acab9ac3fd4ba9d3dd4ffc664b2e8b7facd6353d256177ed47e73df"
 
 "##]],
     );
@@ -619,16 +619,16 @@ fn cargo_install_ignores_min_publish_age() {
 
 #[cargo_test]
 fn cargo_install_allows_too_new_deps() {
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
     Package::new("foo", "1.0.0")
-        .dep("bar", "1")
+        .dep("age-dep", "1")
         .file("src/lib.rs", "")
-        .file("src/main.rs", "extern crate bar; fn main() {}")
+        .file("src/main.rs", "extern crate age_dep; fn main() {}")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
 
@@ -641,8 +641,8 @@ fn cargo_install_allows_too_new_deps() {
 [DOWNLOADED] foo v1.0.0 (registry `dummy-registry`)
 [INSTALLING] foo v1.0.0
 [DOWNLOADING] crates ...
-[DOWNLOADED] bar v1.1.0 (registry `dummy-registry`)
-[COMPILING] bar v1.1.0
+[DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
+[COMPILING] age-dep v1.1.0
 [COMPILING] foo v1.0.0
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
 [INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
@@ -657,7 +657,7 @@ fn cargo_install_allows_too_new_deps() {
 
 #[cargo_test]
 fn cargo_install_path_allows_too_new_deps() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -668,7 +668,7 @@ fn cargo_install_path_allows_too_new_deps() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -678,7 +678,7 @@ fn cargo_install_path_allows_too_new_deps() {
                 global-min-publish-age = "7 days"
             "#,
         )
-        .file("src/main.rs", "extern crate bar; fn main() {}")
+        .file("src/main.rs", "extern crate age_dep; fn main() {}")
         .build();
 
     p.cargo("install --path .")
@@ -687,8 +687,8 @@ fn cargo_install_path_allows_too_new_deps() {
 [INSTALLING] foo v0.0.0 ([ROOT]/foo)
 [UPDATING] `dummy-registry` index
 [DOWNLOADING] crates ...
-[DOWNLOADED] bar v1.0.0 (registry `dummy-registry`)
-[COMPILING] bar v1.0.0
+[DOWNLOADED] age-dep v1.0.0 (registry `dummy-registry`)
+[COMPILING] age-dep v1.0.0
 [COMPILING] foo v0.0.0 ([ROOT]/foo)
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
 [INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
@@ -703,16 +703,16 @@ fn cargo_install_path_allows_too_new_deps() {
 
 #[cargo_test]
 fn cargo_install_locked_allows_too_new_dep() {
-    publish_packages();
+    publish_age_dep();
     Package::new("foo", "1.0.0")
-        .dep("bar", "1")
+        .dep("age-dep", "1")
         .file("src/lib.rs", "")
-        .file("src/main.rs", "extern crate bar; fn main() {}")
+        .file("src/main.rs", "extern crate age_dep; fn main() {}")
         .file(
             "Cargo.lock",
             r#"
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 
@@ -720,7 +720,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 name = "foo"
 version = "1.0.0"
 dependencies = [
- "bar 1.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "age-dep 1.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 "#,
         )
@@ -736,8 +736,8 @@ dependencies = [
 [DOWNLOADED] foo v1.0.0 (registry `dummy-registry`)
 [INSTALLING] foo v1.0.0
 [DOWNLOADING] crates ...
-[DOWNLOADED] bar v1.1.0 (registry `dummy-registry`)
-[COMPILING] bar v1.1.0
+[DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
+[COMPILING] age-dep v1.1.0
 [COMPILING] foo v1.0.0
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
 [INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
@@ -752,7 +752,7 @@ dependencies = [
 
 #[cargo_test]
 fn update_precise_to_too_new() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -763,7 +763,7 @@ fn update_precise_to_too_new() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -781,7 +781,7 @@ fn update_precise_to_too_new() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.0.0 (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -794,27 +794,27 @@ fn update_precise_to_too_new() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
     );
 
-    p.cargo("update bar --precise 1.1.0")
+    p.cargo("update age-dep --precise 1.1.0")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "^1"`
+[ERROR] failed to select a version for the requirement `age-dep = "^1"`
   version 1.1.0 is too new (published 2 days ago, minimum age 7 days)
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.0 ([ROOT]/foo)`
@@ -831,16 +831,16 @@ required by package `foo v0.0.0 ([ROOT]/foo)`
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -849,9 +849,9 @@ dependencies = [
 
 #[cargo_test]
 fn update_precise_with_allow() {
-    publish_packages();
+    publish_age_dep();
     // 1 day before `NOW`, also too new.
-    Package::new("bar", "1.2.0")
+    Package::new("age-dep", "1.2.0")
         .pubtime("2006-08-07T00:00:00Z")
         .publish();
 
@@ -864,7 +864,7 @@ fn update_precise_with_allow() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -882,7 +882,7 @@ fn update_precise_with_allow() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.0.0 (available: v1.2.0, published 24 hours ago)
+[ADDING] age-dep v1.0.0 (available: v1.2.0, published 24 hours ago)
 
 "#]])
         .run();
@@ -895,27 +895,27 @@ fn update_precise_with_allow() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
     );
 
-    p.cargo("update bar --precise 1.1.0")
+    p.cargo("update age-dep --precise 1.1.0")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[UPDATING] bar v1.0.0 -> v1.1.0 (published 2 days ago, minimum age 7 days)
+[UPDATING] age-dep v1.0.0 -> v1.1.0 (published 2 days ago, minimum age 7 days)
 
 "#]])
         .run();
@@ -928,16 +928,16 @@ dependencies = [
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -946,7 +946,7 @@ dependencies = [
 
 #[cargo_test]
 fn update_precise_with_allow_then_update_all() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -957,7 +957,7 @@ fn update_precise_with_allow_then_update_all() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -974,12 +974,12 @@ fn update_precise_with_allow_then_update_all() {
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .run();
 
-    p.cargo("update bar --precise 1.1.0")
+    p.cargo("update age-dep --precise 1.1.0")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[UPDATING] bar v1.0.0 -> v1.1.0 (published 2 days ago, minimum age 7 days)
+[UPDATING] age-dep v1.0.0 -> v1.1.0 (published 2 days ago, minimum age 7 days)
 
 "#]])
         .run();
@@ -992,16 +992,16 @@ fn update_precise_with_allow_then_update_all() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1012,7 +1012,7 @@ dependencies = [
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] bar v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
+[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -1025,16 +1025,16 @@ dependencies = [
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1043,9 +1043,9 @@ dependencies = [
 
 #[cargo_test]
 fn update_precise_with_allow_then_update_other() {
-    publish_packages();
+    publish_age_dep();
     // 14 days before `NOW`
-    Package::new("baz", "1.0.0")
+    Package::new("other-dep", "1.0.0")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
 
@@ -1058,8 +1058,8 @@ fn update_precise_with_allow_then_update_other() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
-                baz = "1"
+                age-dep = "1"
+                other-dep = "1"
             "#,
         )
         .file(
@@ -1076,27 +1076,27 @@ fn update_precise_with_allow_then_update_other() {
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .run();
 
-    p.cargo("update bar --precise 1.1.0")
+    p.cargo("update age-dep --precise 1.1.0")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[UPDATING] bar v1.0.0 -> v1.1.0 (published 2 days ago, minimum age 7 days)
+[UPDATING] age-dep v1.0.0 -> v1.1.0 (published 2 days ago, minimum age 7 days)
 
 "#]])
         .run();
 
     // 10 days before `NOW`
-    Package::new("baz", "1.0.1")
+    Package::new("other-dep", "1.0.1")
         .pubtime("2006-07-29T00:00:00Z")
         .publish();
 
-    p.cargo("update baz")
+    p.cargo("update other-dep")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[UPDATING] baz v1.0.0 -> v1.0.1
+[UPDATING] other-dep v1.0.0 -> v1.0.1
 
 "#]])
         .run();
@@ -1109,24 +1109,24 @@ fn update_precise_with_allow_then_update_other() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
-
-[[package]]
-name = "baz"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1889c9eb7d808ff23a6d1da382655006b840e0c35531ccb83e75e22df9d14cf8"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
- "baz",
+ "age-dep",
+ "other-dep",
 ]
+
+[[package]]
+name = "other-dep"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b2253a3945f1af20c26f567191fa88622ce2161d9f574810d658e8a7c7329d9"
 
 "##]],
     );
@@ -1134,7 +1134,7 @@ dependencies = [
 
 #[cargo_test]
 fn publish_age_zero() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -1145,7 +1145,7 @@ fn publish_age_zero() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -1175,16 +1175,16 @@ fn publish_age_zero() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1193,7 +1193,7 @@ dependencies = [
 
 #[cargo_test]
 fn publish_age_invalid() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -1204,7 +1204,7 @@ fn publish_age_invalid() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -1229,7 +1229,7 @@ fn publish_age_invalid() {
 
 #[cargo_test]
 fn registries_crates_io() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -1240,7 +1240,7 @@ fn registries_crates_io() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -1258,7 +1258,7 @@ fn registries_crates_io() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of min-publish-age
-[ADDING] bar v1.0.0 (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -1271,16 +1271,16 @@ fn registries_crates_io() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1289,7 +1289,7 @@ dependencies = [
 
 #[cargo_test]
 fn registries_crates_io_overrides_global() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -1300,7 +1300,7 @@ fn registries_crates_io_overrides_global() {
                 edition = "2021"
 
                 [dependencies]
-                bar = "1"
+                age-dep = "1"
             "#,
         )
         .file(
@@ -1333,16 +1333,16 @@ fn registries_crates_io_overrides_global() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1352,11 +1352,11 @@ dependencies = [
 #[cargo_test]
 fn registries_alt() {
     registry::alt_init();
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .alternative(true)
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .alternative(true)
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
@@ -1370,7 +1370,7 @@ fn registries_alt() {
                 edition = "2021"
 
                 [dependencies]
-                bar = { version = "1", registry = "alternative" }
+                age-dep = { version = "1", registry = "alternative" }
             "#,
         )
         .file(
@@ -1388,7 +1388,7 @@ fn registries_alt() {
         .with_stderr_data(str![[r#"
 [UPDATING] `alternative` index
 [LOCKING] 1 package to highest compatible version as of min-publish-age
-[ADDING] bar v1.0.0 (registry `alternative`) (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (registry `alternative`) (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -1401,16 +1401,16 @@ fn registries_alt() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+[ROOTURL]/alternative-registry"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1420,11 +1420,11 @@ dependencies = [
 #[cargo_test]
 fn registries_alt_overrides_global() {
     registry::alt_init();
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .alternative(true)
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .alternative(true)
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
@@ -1438,7 +1438,7 @@ fn registries_alt_overrides_global() {
                 edition = "2021"
 
                 [dependencies]
-                bar = { version = "1", registry = "alternative" }
+                age-dep = { version = "1", registry = "alternative" }
             "#,
         )
         .file(
@@ -1471,16 +1471,16 @@ fn registries_alt_overrides_global() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.1.0"
 source = "registry+[ROOTURL]/alternative-registry"
-checksum = "2216902cacb5611f65e00da63d917a6b9f4dbb10ddc39ee24c853322ab44b041"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1490,11 +1490,11 @@ dependencies = [
 #[cargo_test]
 fn registries_alt_respects_global() {
     registry::alt_init();
-    Package::new("bar", "1.0.0")
+    Package::new("age-dep", "1.0.0")
         .alternative(true)
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .alternative(true)
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
@@ -1508,7 +1508,7 @@ fn registries_alt_respects_global() {
                 edition = "2021"
 
                 [dependencies]
-                bar = { version = "1", registry = "alternative" }
+                age-dep = { version = "1", registry = "alternative" }
             "#,
         )
         .file(
@@ -1526,7 +1526,7 @@ fn registries_alt_respects_global() {
         .with_stderr_data(str![[r#"
 [UPDATING] `alternative` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.0.0 (registry `alternative`) (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (registry `alternative`) (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -1539,16 +1539,16 @@ fn registries_alt_respects_global() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+[ROOTURL]/alternative-registry"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
@@ -1561,19 +1561,19 @@ dependencies = [
 /// that a old published crate can depend on future published crate.
 #[cargo_test]
 fn resolve_with_backtracking() {
-    // foo@1.1.0 (old) depends on bar@2.0 (too new) -> backtrack to foo@1.0.0
-    Package::new("bar", "1.0.0")
+    // parent@1.1.0 (old) depends on age-dep@2.0 (too new) -> backtrack to parent@1.0.0
+    Package::new("age-dep", "1.0.0")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
-    Package::new("bar", "2.0.0")
+    Package::new("age-dep", "2.0.0")
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
-    Package::new("dep", "1.0.0")
-        .dep("bar", "1")
+    Package::new("parent", "1.0.0")
+        .dep("age-dep", "1")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
-    Package::new("dep", "1.1.0")
-        .dep("bar", "2")
+    Package::new("parent", "1.1.0")
+        .dep("age-dep", "2")
         .pubtime("2006-07-25T00:00:00Z")
         .publish();
 
@@ -1586,7 +1586,7 @@ fn resolve_with_backtracking() {
                 edition = "2021"
 
                 [dependencies]
-                dep = "1"
+                parent = "1"
             "#,
         )
         .file(
@@ -1604,7 +1604,7 @@ fn resolve_with_backtracking() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 2 packages to highest compatible versions as of 7 days ago
-[ADDING] dep v1.0.0 (available: v1.1.0)
+[ADDING] parent v1.0.0 (available: v1.1.0)
 
 "#]])
         .run();
@@ -1617,25 +1617,25 @@ fn resolve_with_backtracking() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
-
-[[package]]
-name = "dep"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f7ae4b3f8c82164502d95cdee595a98e7855c7134987510b31e2d9004bcdbc8"
-dependencies = [
- "bar",
-]
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "dep",
+ "parent",
+]
+
+[[package]]
+name = "parent"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2cbcc193103d816b1048e1f687da9b1581983b706527e65194bcf936b9c7f5b"
+dependencies = [
+ "age-dep",
 ]
 
 "##]],
@@ -1644,7 +1644,7 @@ dependencies = [
 
 #[cargo_test]
 fn cargo_add_skips_too_new() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -1665,13 +1665,13 @@ fn cargo_add_skips_too_new() {
         .file("src/lib.rs", "")
         .build();
 
-    p.cargo("add bar")
+    p.cargo("add age-dep")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ADDING] bar v1.0.0 to dependencies
+[ADDING] age-dep v1.0.0 to dependencies
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[ADDING] bar v1.0.0 (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -1685,7 +1685,7 @@ fn cargo_add_skips_too_new() {
                 edition = "2021"
 
 [dependencies]
-bar = "1.0.0"
+age-dep = "1.0.0"
             
 "#]],
     );
@@ -1693,13 +1693,13 @@ bar = "1.0.0"
 
 #[cargo_test]
 fn cargo_add_all_versions_too_new() {
-    Package::new("bar", "1.1.0")
+    Package::new("age-dep", "1.1.0")
         .pubtime("2006-08-06T00:00:00Z")
         .publish();
-    Package::new("bar", "1.2.0")
+    Package::new("age-dep", "1.2.0")
         .pubtime("2006-08-07T00:00:00Z")
         .publish();
-    Package::new("bar", "1.3.0")
+    Package::new("age-dep", "1.3.0")
         .pubtime("2006-08-08T00:00:20Z") // a future version (clock drift)
         .publish();
 
@@ -1722,12 +1722,12 @@ fn cargo_add_all_versions_too_new() {
         .file("src/lib.rs", "")
         .build();
 
-    p.cargo("add bar")
+    p.cargo("add age-dep")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] all versions of crate `bar` are too new per `min-publish-age`
+[ERROR] all versions of crate `age-dep` are too new per `min-publish-age`
   version 1.1.0 is too new (published 2 days ago, minimum age 7 days)
   version 1.2.0 is too new (published 24 hours ago, minimum age 7 days)
   version 1.3.0 is too new (published moments ago, minimum age 7 days)
@@ -1739,7 +1739,7 @@ fn cargo_add_all_versions_too_new() {
 
 #[cargo_test]
 fn generate_lockfile_with_publish_time_and_min_publish_age() {
-    publish_packages();
+    publish_age_dep();
 
     let p = project()
         .file(
@@ -1749,7 +1749,7 @@ fn generate_lockfile_with_publish_time_and_min_publish_age() {
                 name = "foo"
 
                 [dependencies]
-                bar = "1.0"
+                age-dep = "1.0"
             "#,
         )
         .file(
@@ -1768,7 +1768,7 @@ fn generate_lockfile_with_publish_time_and_min_publish_age() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days before 2006-08-08T00:00:00Z
-[ADDING] bar v1.0.0 (available: v1.1.0, published 2 days ago)
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
 
 "#]])
         .run();
@@ -1781,16 +1781,16 @@ fn generate_lockfile_with_publish_time_and_min_publish_age() {
 version = 4
 
 [[package]]
-name = "bar"
+name = "age-dep"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75120345f1869de1197d82823818e8151ad3325d58f084044181fc4457c087c4"
+checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
 
 [[package]]
 name = "foo"
 version = "0.0.0"
 dependencies = [
- "bar",
+ "age-dep",
 ]
 
 "##]],
