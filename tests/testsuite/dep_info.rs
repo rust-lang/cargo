@@ -266,6 +266,28 @@ fn no_rewrite_if_no_change_with_space_in_path() {
     assert_ne!(mtime, old);
 }
 
+#[cargo_test]
+fn no_rewrite_if_no_change_with_many_files() {
+    let mut p = project();
+    let mut main = String::new();
+    for i in 0..16 {
+        main.push_str(&format!("mod m{i};\n"));
+        p = p.file(&format!("src/m{i}.rs"), "");
+    }
+    main.push_str("fn main() {}\n");
+    let p = p.file("src/main.rs", &main).build();
+
+    p.cargo("build").run();
+    let dep_info = p.root().join("target/debug/foo.d");
+    let old = FileTime::from_unix_time(1_000_000_000, 0);
+    filetime::set_file_mtime(&dep_info, old).unwrap();
+    p.cargo("build").run();
+    let mtime = FileTime::from_last_modification_time(&dep_info.metadata().unwrap());
+
+    // The file is rewritten although nothing changed
+    assert_ne!(mtime, old);
+}
+
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
 fn relative_depinfo_paths_ws() {
     // Test relative dep-info paths in a workspace with --target with
