@@ -263,8 +263,8 @@ fn git_checkout<'a>(
 }
 
 /// Remap all paths pointing to `build.build-dir`,
-/// i.e., `[BUILD_DIR]/debug/deps/foo-[HASH].dwo` would be remapped to
-/// `/cargo/build-dir/debug/deps/foo-[HASH].dwo`
+/// i.e., `[BUILD_DIR]/debug/build/foo/[HASH]/out/foo-[HASH].dwo` would be remapped to
+/// `/cargo/build-dir/debug/build/foo/[HASH]/out/foo-[HASH].dwo`
 /// (note the `/cargo/build-dir` prefix).
 ///
 /// This covers scenarios like:

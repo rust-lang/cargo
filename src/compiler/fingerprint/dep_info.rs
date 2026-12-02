@@ -52,7 +52,7 @@ pub struct RustcDepInfo {
 pub enum DepInfoPathType {
     /// src/, e.g. src/lib.rs
     PackageRootRelative,
-    /// {build-dir}/debug/deps/lib...
+    /// `{build-dir}/debug/build/<package>/<hash>/out/lib...`
     /// or an absolute path /.../sysroot/...
     BuildRootRelative,
     /// Relative to the workspace root (but not in the package root)

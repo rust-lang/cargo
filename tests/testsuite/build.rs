@@ -3016,13 +3016,11 @@ fn example_bin_same_name() {
     p.cargo("build --examples").run();
 
     assert!(!p.bin("foo").is_file());
-    // We expect a file of the form bin/foo-{metadata_hash}
     assert!(p.bin("examples/foo").is_file());
 
     p.cargo("build --examples").run();
 
     assert!(!p.bin("foo").is_file());
-    // We expect a file of the form bin/foo-{metadata_hash}
     assert!(p.bin("examples/foo").is_file());
 }
 
@@ -6935,7 +6933,7 @@ fn should_not_include_direct_deps_paths_in_rustc_args() {
         .build();
 
     // Graph: foo -> my-direct-dep -> my-indirect-dep
-    // We want to make sure `-L .../my-indirect-dep` is passed but not `-L .../my-direct-dep`
+    // We want to make sure `-L` is passed for my-indirect-dep's output directory but not my-direct-dep's.
     p.cargo("-v build")
         .with_stderr_data(str![[r#"
 [LOCKING] 2 packages to highest compatible versions
@@ -7027,7 +7025,7 @@ fn should_include_deps_paths_of_lib_crate_type_with_proc_macro_true() {
 
     // Graph: foo -> my-direct-dep -> my-indirect-dep
     // Explicit `crate-type` wins over `proc-macro = true` when invoking rustc,
-    // so `my-direct-dep` is an ordinary rlib and `-L .../my-indirect-dep` is needed.
+    // so `my-direct-dep` is an ordinary rlib and `-L` is needed for my-indirect-dep's output directory.
     p.cargo("-v build")
         .with_stderr_data(str![[r#"
 [LOCKING] 2 packages to highest compatible versions

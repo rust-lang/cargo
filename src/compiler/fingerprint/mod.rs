@@ -8,8 +8,8 @@
 //!
 //! There are several mechanisms that influence a Unit's freshness:
 //!
-//! - The [`Fingerprint`] is a hash, saved to the filesystem in the
-//!   `.fingerprint` directory, that tracks information about the Unit. If the
+//! - The [`Fingerprint`] is a hash, saved to the filesystem in the Unit's
+//!   `fingerprint` directory, that tracks information about the Unit. If the
 //!   fingerprint is missing (such as the first time the unit is being
 //!   compiled), then the unit is dirty. If any of the fingerprint fields
 //!   change (like the name of the source file), then the Unit is considered
@@ -115,9 +115,8 @@
 //!       are hashed after remapping when `trim-paths` is enabled.
 //!
 //! When deciding what should go in the Metadata vs the Fingerprint, consider
-//! that some files (like dylibs) do not have a hash in their filename. Thus,
-//! if a value changes, only the fingerprint will detect the change (consider,
-//! for example, swapping between different features). Fields that are only in
+//! that some files (like dylibs) do not have a hash in their filename. Their
+//! unit directory still changes when switching features. Fields that are only in
 //! Metadata generally aren't relevant to the fingerprint because they
 //! fundamentally change the output (like target vs host changes the directory
 //! where it is emitted).
@@ -125,8 +124,8 @@
 //! ## Fingerprint files
 //!
 //! Fingerprint information is stored in the
-//! `target/{debug,release}/.fingerprint/` directory. Each Unit is stored in a
-//! separate directory. Each Unit directory contains:
+//! `<build-dir>/[<target>/]<profile>/build/<package>/<hash>/fingerprint/`
+//! directory. Each fingerprint directory contains:
 //!
 //! - A file with a 16 hex-digit hash. This is the Fingerprint hash, used for
 //!   quick loading and comparison.
@@ -179,7 +178,7 @@
 //! if the crate will need to be rebuilt. Example:
 //!
 //! ```makefile
-//! /path/to/target/debug/deps/cargo-b6219d178925203d: src/bin/main.rs src/bin/cargo/cli.rs # … etc.
+//! /path/to/target/debug/build/foo/b6219d178925203d/out/foo: src/bin/main.rs src/bin/foo/cli.rs # … etc.
 //! ```
 //!
 //! #### Fingerprint dep-info files
@@ -278,9 +277,9 @@
 //! In the new-style, each `rerun-if` directive is translated to the
 //! corresponding [`LocalFingerprint`] variant. The [`RerunIfChanged`] variant
 //! compares the mtime of the given filenames against the mtime of the
-//! "output" file.
+//! `run/stdout` file.
 //!
-//! Similar to normal units, the build script "output" file mtime is rewound
+//! Similar to normal units, the build script `run/stdout` file mtime is rewound
 //! to the time just before the build script is executed to handle mid-build
 //! modifications.
 //!
@@ -326,7 +325,7 @@
 //! tracks the individual "rerun-if" items listed by the build script.
 //!
 //! The "rerun-if" statements from a *previous* build are stored in the build
-//! output directory in a file called `output`. Cargo parses this file when
+//! script's run unit directory in `run/stdout`. Cargo parses this file when
 //! the Unit for that build script is prepared for the [`JobQueue`]. The
 //! Fingerprint code can then use that information to compute the Fingerprint
 //! and compare against the old fingerprint hash.
