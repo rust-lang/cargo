@@ -199,7 +199,7 @@ fn print_list(gctx: &GlobalContext, is_verbose: bool) {
                 drop_println!(
                     gctx,
                     "    {literal}{name:<20}{literal:#} alias: {}",
-                    target.iter().join(" ")
+                    target.as_slice().iter().join(" ")
                 );
             }
         }
@@ -808,6 +808,7 @@ fn get_command_candidates(gctx: &GlobalContext) -> Vec<clap_complete::Completion
             let help_text = match cmd_info {
                 CommandInfo::Alias { target } => {
                     let cmd_str = target
+                        .as_slice()
                         .iter()
                         .map(String::as_str)
                         .collect::<Vec<_>>()
