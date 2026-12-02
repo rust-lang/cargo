@@ -117,7 +117,7 @@
 //!     - At the lowest level, [`ops::load_pkg_lockfile`] and [`ops::write_pkg_lockfile`] are used
 //!     - See [`resolver::encode`] for versioning of `Cargo.lock`
 //!   - `target/`: Used for build artifacts and abstracted with [`compiler::layout`]. `Layout` handles locking the target directory and providing paths to parts inside. There is a separate `Layout` for each build `target`.
-//!     - `target/debug/.fingerprint`: Tracker whether nor not a crate needs to be rebuilt.  See [`compiler::fingerprint`]
+//!     - `target/debug/build/<package>/<hash>/fingerprint/`: Tracks whether or not a crate needs to be rebuilt.  See [`compiler::fingerprint`]
 //! - `$CARGO_HOME/`:
 //!   - `registry/`: Package registry cache which is managed in [`sources::registry`].  Be careful
 //!     as the lock [`util::GlobalContext::acquire_package_cache_lock`] must be manually acquired.

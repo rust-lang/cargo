@@ -666,8 +666,8 @@ fn link_targets(
 
     Ok(Work::new(move |state| {
         // If we're a "root crate", e.g., the target of this compilation, then we
-        // hard link our outputs out of the `deps` directory into the directory
-        // above. This means that `cargo build` will produce binaries in
+        // hard link selected outputs from the unit's `out` directory into the artifact
+        // directory. This means that `cargo build` will produce binaries in
         // `target/debug` which one probably expects.
         let mut destinations = vec![];
         for output in outputs.iter() {

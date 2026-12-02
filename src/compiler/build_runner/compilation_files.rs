@@ -211,7 +211,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     }
 
     /// Gets the short hash based only on the `PackageId`.
-    /// Used for the metadata when `c_extra_filename` returns `None`.
+    /// Used for the directory hash when `Metadata::pkg_dir` returns `None`.
     fn target_short_hash(&self, unit: &Unit) -> String {
         let hashable = unit.pkg.package_id().stable_hash(self.ws.root(), false);
         util::short_hash(&(METADATA_VERSION, hashable))
@@ -221,7 +221,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     /// initially created.
     pub fn output_dir(&self, unit: &Unit) -> PathBuf {
         // Docscrape units need to have doc/ set as the out_dir so sources for reverse-dependencies
-        // will be put into doc/ and not into deps/ where the *.examples files are stored.
+        // will be put into doc/ and not into the unit's out/ where the *.examples files are stored.
         if unit.mode.is_doc() || unit.mode.is_doc_scrape() {
             self.layout(unit.kind)
                 .artifact_dir()
@@ -279,16 +279,13 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         self.host.build_dir().root()
     }
 
-    /// Returns the host `deps` directory path for a given build unit.
+    /// Returns the host `out` directory path for a given build unit.
     pub fn host_deps(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
         self.host.build_dir().out(&dir)
     }
 
-    /// Returns the directories where Rust crate dependencies are found for the
-    /// specified unit.
-    ///
-    /// New features should consider using this so we can avoid their migrations.
+    /// Returns the `out` directory for the specified unit.
     pub fn out_dir(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
         self.layout(unit.kind).build_dir().out(&dir)
@@ -351,7 +348,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     }
 
     /// Returns the directory where a compiled build script is stored.
-    /// `/path/to/target/{debug,release}/build/PKG-HASH`
+    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH/out`
     pub fn build_script_dir(&self, unit: &Unit) -> PathBuf {
         assert!(unit.target.is_custom_build());
         assert!(!unit.mode.is_run_custom_build());
@@ -361,7 +358,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     }
 
     /// Returns the directory for compiled artifacts files.
-    /// `/path/to/target/{debug,release}/deps/artifact/KIND/PKG-HASH`
+    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH/artifact/KIND`
     fn artifact_dir(&self, unit: &Unit) -> PathBuf {
         assert!(self.metas.contains_key(unit));
         assert!(unit.artifact.is_true());
@@ -386,7 +383,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
 
     /// Returns the directory where information about running a build script
     /// is stored.
-    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH`
+    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH/run`
     pub fn build_script_run_dir(&self, unit: &Unit) -> PathBuf {
         assert!(unit.target.is_custom_build());
         assert!(unit.mode.is_run_custom_build());
@@ -532,7 +529,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                         .join("index.html")
                 };
 
-                // Uplift if output is json, from 'new' layout location for backward compatibility
+                // Uplift JSON output from the unit's out/ to doc/ for backward compatibility.
                 // See #16773.
                 let hardlink = if wants_json_doc {
                     Some(

@@ -266,15 +266,8 @@ impl UnitInterner {
     ) -> Unit {
         let target = match (is_std, target.kind()) {
             // This is a horrible hack to support build-std. `libstd` declares
-            // itself with both rlib and dylib. We don't want the dylib for a
-            // few reasons:
-            //
-            // - dylibs don't have a hash in the filename. If you do something
-            //   (like switch rustc versions), it will stomp on the dylib
-            //   file, invalidating the entire cache (because std is a dep of
-            //   everything).
-            // - We don't want to publicize the presence of dylib for the
-            //   standard library.
+            // itself with both rlib and dylib. We don't want to publicize
+            // the presence of a dylib for the standard library.
             //
             // At some point in the future, it would be nice to have a
             // first-class way of overriding or specifying crate-types.

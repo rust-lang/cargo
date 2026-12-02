@@ -646,11 +646,11 @@ fn update_dependency_mtime_does_not_rebuild() {
 fn fingerprint_cleaner(mut dir: PathBuf, timestamp: filetime::FileTime) {
     // Cargo is experimenting with letting outside projects develop some
     // limited forms of GC for target_dir. This is one of the forms.
-    // Specifically, Cargo is updating the mtime of a file in
-    // target/profile/.fingerprint each time it uses the fingerprint.
-    // So a cleaner can remove files associated with a fingerprint
-    // if all the files in the fingerprint's folder are older then a time stamp without
-    // effecting any builds that happened since that time stamp.
+    // Specifically, with -Zmtime-on-use, Cargo is updating the mtime of a file in
+    // <profile>/build/<package>/<hash>/fingerprint each time it uses the fingerprint.
+    // So a cleaner can remove the unit directory if all the files in the
+    // fingerprint's folder are older than a time stamp without affecting any
+    // builds that happened since that time stamp.
     let mut cleaned = false;
     dir.push("build");
     let outdated = |f: io::Result<fs::DirEntry>| {
@@ -665,8 +665,6 @@ fn fingerprint_cleaner(mut dir: PathBuf, timestamp: filetime::FileTime) {
             if fs::read_dir(fingerprint).unwrap().all(outdated) {
                 fs::remove_dir_all(hash_dir.path()).unwrap();
                 println!("remove: {:?}", hash_dir.path());
-                // a real cleaner would remove the big files in deps and build as well
-                // but fingerprint is sufficient for our tests
                 cleaned = true;
             }
         }
