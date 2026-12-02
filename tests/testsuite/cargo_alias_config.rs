@@ -25,7 +25,7 @@ fn alias_incorrect_config_type() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [ERROR] invalid configuration for key `alias.b-cargo-test`
-expected a list, but found a integer for `alias.b-cargo-test` in [ROOT]/foo/.cargo/config.toml
+expected a string or array of strings, but found a integer for `alias.b-cargo-test` in [ROOT]/foo/.cargo/config.toml
 
 "#]])
         .run();
@@ -81,10 +81,7 @@ fn alias_malformed_config_list() {
     p.cargo("b-cargo-test -v")
         .with_status(101)
         .with_stderr_data(str![[r#"
-[ERROR] error in [ROOT]/foo/.cargo/config.toml: failed to parse config at `alias.b-cargo-test[0]`
-
-Caused by:
-  invalid type: integer `1`, expected a string
+[ERROR] error in [ROOT]/foo/.cargo/config.toml: `alias.b-cargo-test` expected string, but found a integer
 
 "#]])
         .run();
@@ -588,7 +585,7 @@ fn layered_list_alias() {
         .cwd("child")
         .env("PATH", &path)
         .with_stdout_data(str![[r#"
-echo in parent echo in child
+echo in child
 
 "#]])
         .run();
@@ -600,7 +597,7 @@ echo in parent echo in child
 Installed Commands:
 ...
     zza                  alias: echo demarcation
-    zzb                  alias: echo in parent echo in child
+    zzb                  alias: echo in child
 
 "#]])
         .run();
@@ -613,7 +610,7 @@ Installed Commands:
         .env("PATH", &path)
         .env(var_key, var_value)
         .with_stdout_data(str![[r#"
-echo in parent echo in child echo in env
+echo in env
 
 "#]])
         .run();
@@ -626,7 +623,7 @@ echo in parent echo in child echo in env
 Installed Commands:
 ...
     zza                  alias: echo demarcation
-    zzb                  alias: echo in parent echo in child
+    zzb                  alias: echo in child
 
 "#]])
         .run();
