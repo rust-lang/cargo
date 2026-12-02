@@ -600,7 +600,10 @@ impl Summaries {
                         }
                     };
                     let version = summary.package_id().version().clone();
-                    cache.versions.push((version.clone(), line));
+                    // Trim any whitespace around the line, serde_json silently ignores surrounding whitespace, but not
+                    // trimming it means that eg. an entry from a registry that uses CRLF line endings will have the \r
+                    // emitted into each cache entry version
+                    cache.versions.push((version.clone(), line.trim_ascii()));
                     ret.versions.push((version, RefCell::new(summary.into())));
                 }
                 if let Some(index_version) = index_version {
