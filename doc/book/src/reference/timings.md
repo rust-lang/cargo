@@ -64,4 +64,10 @@ Tips for addressing compile times:
   your attention on improving that one crate to improve parallelism.
 
 The last table lists the total time and "codegen" time spent on each unit,
-as well as the features that were enabled during each unit's compilation.
+its peak memory usage (resident set size),
+and the features that were enabled during each unit's compilation.
+
+> [!NOTE]
+> Peak memory is currently a lower bound.
+> On Unix, it is the largest RSS of a single process in the unit's process tree.
+> On Windows, it covers only the unit's own process.
