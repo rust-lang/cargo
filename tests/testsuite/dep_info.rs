@@ -290,6 +290,53 @@ fn no_rewrite_if_no_change_with_many_files() {
     assert_ne!(after, before);
 }
 
+#[cargo_test]
+fn no_rewrite_if_no_change_read_only() {
+    let p = project().file("src/main.rs", "fn main() {}").build();
+
+    p.cargo("build").run();
+    let dep_info = p.bin("foo").with_extension("d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    let _read_only = paths::ReadOnly::new(&dep_info);
+    p.cargo("build").run();
+    let metadata = dep_info.metadata().unwrap();
+
+    assert_eq!(metadata.modified().unwrap(), before);
+    assert!(metadata.permissions().readonly());
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn no_rewrite_if_outputs_share_dep_info() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [lib]
+                crate-type = ["staticlib", "cdylib"]
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    let dep_info = p.target_debug_dir().join("libfoo.d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    p.cargo("build").run();
+    let after = dep_info.metadata().unwrap().modified().unwrap();
+
+    assert_eq!(after, before);
+}
+
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
 fn relative_depinfo_paths_ws() {
     // Test relative dep-info paths in a workspace with --target with
