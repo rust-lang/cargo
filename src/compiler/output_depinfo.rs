@@ -13,11 +13,13 @@ use cargo_util::paths;
 use tracing::debug;
 
 /// Basically just normalizes a given path and converts it to a string.
+///
+/// Spaces are not escaped here, see [`escape_filename`].
 fn render_filename<P: AsRef<Path>>(path: P, basedir: Option<&str>) -> CargoResult<String> {
     fn wrap_path(path: &Path) -> CargoResult<String> {
         path.to_str()
+            .map(str::to_owned)
             .ok_or_else(|| internal(format!("path `{:?}` not utf-8", path)))
-            .map(|f| f.replace(" ", "\\ "))
     }
 
     let path = path.as_ref();
@@ -31,6 +33,22 @@ fn render_filename<P: AsRef<Path>>(path: P, basedir: Option<&str>) -> CargoResul
     } else {
         wrap_path(path)
     }
+}
+
+/// Escapes spaces in a rendered path for the dep-info format.
+fn escape_filename(path: &str) -> String {
+    path.replace(' ', "\\ ")
+}
+
+/// Checks whether the dep-info file at `path` already lists exactly `deps`.
+///
+/// The previous file is parsed into a map, so the paths are compared as a set
+/// rather than in order. Only read access is needed.
+fn is_dep_info_unchanged(path: &Path, deps: &HashSet<&Path>) -> bool {
+    let Ok(previous) = fingerprint::parse_rustc_dep_info(path) else {
+        return false;
+    };
+    previous.files.len() == deps.len() && deps.iter().all(|dep| previous.files.contains_key(*dep))
 }
 
 /// Collects all dependencies of the `unit` for the output dep info file.
@@ -153,6 +171,7 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         .iter()
         .map(|f| render_filename(f, basedir))
         .collect::<CargoResult<Vec<_>>>()?;
+    let dep_set: HashSet<&Path> = deps.iter().map(Path::new).collect();
 
     for output in build_runner.outputs(unit)?.iter().filter(|o| {
         !matches!(
@@ -163,26 +182,18 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         if let Some(ref link_dst) = output.hardlink {
             let output_path = link_dst.with_extension("d");
             if success {
-                let target_fn = render_filename(link_dst, basedir)?;
-
                 // If nothing changed don't recreate the file which could alter
                 // its mtime
-                if let Ok(previous) = fingerprint::parse_rustc_dep_info(&output_path) {
-                    if previous
-                        .files
-                        .iter()
-                        .map(|(path, _checksum)| path)
-                        .eq(deps.iter().map(Path::new))
-                    {
-                        continue;
-                    }
+                if is_dep_info_unchanged(&output_path, &dep_set) {
+                    continue;
                 }
 
                 // Otherwise write it all out
+                let target_fn = render_filename(link_dst, basedir)?;
                 let mut outfile = BufWriter::new(paths::create(output_path)?);
-                write!(outfile, "{}:", target_fn)?;
+                write!(outfile, "{}:", escape_filename(&target_fn))?;
                 for dep in &deps {
-                    write!(outfile, " {}", dep)?;
+                    write!(outfile, " {}", escape_filename(dep))?;
                 }
                 writeln!(outfile)?;
 
