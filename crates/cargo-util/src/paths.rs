@@ -641,37 +641,7 @@ fn _link_or_copy(src: &Path, dst: &Path) -> Result<()> {
         };
         symlink(src, dst)
     } else {
-        if cfg!(target_os = "macos") {
-            // There seems to be a race condition with APFS when hard-linking
-            // binaries. Gatekeeper does not have signing or hash information
-            // stored in kernel when running the process. Therefore killing it.
-            // This problem does not appear when copying files as kernel has
-            // time to process it. Note that: fs::copy on macos is using
-            // CopyOnWrite (syscall fclonefileat) which should be as fast as
-            // hardlinking. See these issues for the details:
-            //
-            // * https://github.com/rust-lang/cargo/issues/7821
-            // * https://github.com/rust-lang/cargo/issues/10060
-            fs::copy(src, dst).map_or_else(
-                |e| {
-                    if e.raw_os_error()
-                        .map_or(false, |os_err| os_err == 35 /* libc::EAGAIN */)
-                    {
-                        tracing::info!("copy failed {e:?}. falling back to fs::hard_link");
-
-                        // Working around an issue copying too fast with zfs (probably related to
-                        // https://github.com/openzfsonosx/zfs/issues/809)
-                        // See https://github.com/rust-lang/cargo/issues/13838
-                        fs::hard_link(src, dst)
-                    } else {
-                        Err(e)
-                    }
-                },
-                |_| Ok(()),
-            )
-        } else {
-            fs::hard_link(src, dst)
-        }
+        fs::hard_link(src, dst)
     };
     link_result
         .or_else(|err| {
