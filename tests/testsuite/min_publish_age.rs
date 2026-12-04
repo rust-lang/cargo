@@ -382,6 +382,7 @@ fn report_unchanged_too_new_also_latest_version() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[NOTE] pass `--verbose` to see 1 unchanged dependencies too new per `min-publish-age`
 
 "#]])
         .run();
@@ -1216,6 +1217,7 @@ dependencies = [
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions as of 7 days ago
 [NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependencies too new per `min-publish-age`
 
 "#]])
         .run();
@@ -1311,6 +1313,7 @@ fn update_precise_with_allow_then_update_other() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
 [UPDATING] other-dep v1.0.0 -> v1.0.1
+[NOTE] pass `--verbose` to see 1 unchanged dependencies too new per `min-publish-age`
 
 "#]])
         .run();
@@ -1400,6 +1403,7 @@ fn update_transitive_dependency_with_exact_requirement() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[NOTE] pass `--verbose` to see 1 unchanged dependencies too new per `min-publish-age`
 
 "#]])
         .run();
