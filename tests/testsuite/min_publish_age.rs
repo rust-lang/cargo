@@ -314,6 +314,34 @@ From [ROOTURL]/registry
 
 "#]])
         .run();
+
+    // Already allowed in lockfile should not be changed even explicit deny.
+    p.cargo("update age-dep --verbose")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "deny")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[RUNNING] `git [..] fetch [..]`
+From [ROOTURL]/registry
+ = [up to date]      HEAD       -> origin/HEAD
+[LOCKING] 1 package to highest compatible version as of 7 days ago
+[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
+[NOTE] to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
+
+"#]])
+        .run();
+
+    // ...though generate-lockfile will generate a brand new lockfile
+    p.cargo("generate-lockfile")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "deny")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version as of 7 days ago
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
