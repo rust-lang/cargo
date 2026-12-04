@@ -325,8 +325,8 @@ From [ROOTURL]/registry
 [RUNNING] `git [..] fetch [..]`
 From [ROOTURL]/registry
  = [up to date]      HEAD       -> origin/HEAD
-[LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[UNCHANGED] age-dep v1.1.0 (published 2 days ago, minimum age 7 days)
 [NOTE] to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
 
 "#]])
@@ -381,8 +381,7 @@ fn report_unchanged_too_new_also_latest_version() {
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
 
 "#]])
         .run();
@@ -646,7 +645,6 @@ fn locked_version_with_unused_patch_changed() {
 
     p.cargo("check")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [WARNING] patch `age-dep v3.0.0 ([ROOT]/foo/age-dep)` was not used in the crate graph
@@ -654,15 +652,11 @@ fn locked_version_with_unused_patch_changed() {
       with the dependency requirements. If the patch has a different version from
       what is locked in the Cargo.lock file, run `cargo update` to use the new
       version. This may also occur with an optional dependency that is not enabled.
-[LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
 [DOWNLOADING] crates ...
-[DOWNLOADED] age-dep v1.0.0 (registry `dummy-registry`)
-[CHECKING] age-dep v1.0.0
+[DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
+[CHECKING] age-dep v1.1.0
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-error[E0425]: cannot find function `new_in_1_1` in crate `age_dep`
-...
-[ERROR] could not compile `foo` (lib) due to 1 previous error
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1220,8 +1214,8 @@ dependencies = [
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.3.0, published 24 hours ago)
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
 
 "#]])
         .run();
@@ -1235,9 +1229,9 @@ version = 4
 
 [[package]]
 name = "age-dep"
-version = "1.0.0"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
@@ -1255,7 +1249,7 @@ dependencies = [
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[UPDATING] age-dep v1.0.0 -> v1.2.0 (available: v1.3.0, published 3 days ago)
+[UPDATING] age-dep v1.1.0 -> v1.2.0 (available: v1.3.0, published 3 days ago)
 
 "#]])
         .run();
@@ -1403,16 +1397,9 @@ fn update_transitive_dependency_with_exact_requirement() {
     // so there is no other version to select.
     p.cargo("update age-dep")
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `age-dep = "=1.1.0"`
-  version 1.1.0 is too new (published 2 days ago, minimum age 7 days)
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `parent v1.0.0`
-    ... which satisfies dependency `parent = "^1"` (locked to 1.0.0) of package `foo v0.0.0 ([ROOT]/foo)`
-[HELP] to preserve the min-publish-age, downgrade the requirement to "1.0.0"
-[HELP] to use too-new packages anyways, re-resolve with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
 
 "#]])
         .run();
