@@ -346,6 +346,7 @@ fn print_lockfile_updates(
     }
     let mut unchanged_behind = 0;
     let mut unchanged_too_new = 0;
+    let mut unchanged_yanked = 0;
     for change in changes.values() {
         let possibilities = if let Some(query) = change.alternatives_query() {
             crate::util::block_on(registry.query_vec(&query, QueryKind::Exact))?
@@ -380,10 +381,12 @@ fn print_lockfile_updates(
             }
             PackageChangeKind::Unchanged => {
                 let required_rust_version = report_required_rust_version(resolve, change);
+                let yanked = report_yanked(&possibilities, change);
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
                 let note = required_rust_version
                     .as_deref()
+                    .or(yanked.as_deref())
                     .or(too_new.as_deref())
                     .or(latest.as_deref());
 
@@ -393,6 +396,9 @@ fn print_lockfile_updates(
                     }
                     if too_new.is_some() {
                         unchanged_too_new += 1;
+                    }
+                    if yanked.is_some() {
+                        unchanged_yanked += 1;
                     }
                     if ws.gctx().shell().verbosity() == Verbosity::Verbose {
                         ws.gctx().shell().status_with_color(
@@ -421,6 +427,12 @@ fn print_lockfile_updates(
             let plural = if unchanged_too_new == 1 { "y" } else { "ies" };
             ws.gctx().shell().note(format!(
                 "pass `--verbose` to see {unchanged_too_new} unchanged dependenc{plural} too new per `min-publish-age`"
+            ))?;
+        }
+        if 0 < unchanged_yanked {
+            let plural = if unchanged_yanked == 1 { "y" } else { "ies" };
+            ws.gctx().shell().note(format!(
+                "pass `--verbose` to see {unchanged_yanked} unchanged dependenc{plural} yanked"
             ))?;
         }
     }
@@ -530,6 +542,20 @@ fn report_required_rust_version(resolve: &Resolve, change: &PackageChange) -> Op
     Some(format!(
         " {error}(requires Rust {package_rust_version}){error:#}"
     ))
+}
+
+/// Reports when the selected version has been yanked.
+fn report_yanked(possibilities: &[IndexSummary], change: &PackageChange) -> Option<String> {
+    let version = change.package_id.version();
+    let yanked = possibilities
+        .iter()
+        .any(|s| matches!(s, IndexSummary::Yanked(s) if s.version() == version));
+    if !yanked {
+        return None;
+    }
+
+    let warn = style::WARN;
+    Some(format!(" {warn}(yanked){warn:#}"))
 }
 
 /// Reports when the selected version is too new and violates `min-publish-age` config.

@@ -1552,6 +1552,7 @@ dependencies = [
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]])
         .run();
@@ -1578,6 +1579,19 @@ dependencies = [
 
 "##]],
     );
+
+    p.cargo("update --verbose")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[RUNNING] `git [..] fetch [..]`
+From [ROOTURL]/registry
+ = [up to date]      HEAD       -> origin/HEAD
+[LOCKING] 0 packages to highest compatible versions
+[UNCHANGED] bar v0.1.1 (yanked)
+[NOTE] to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
+
+"#]])
+        .run();
 
     // A newer non-yanked version is published.
     Package::new("bar", "0.1.2").publish();
@@ -1664,6 +1678,7 @@ fn update_yanked_transitive_dependency_with_exact_requirement() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]])
         .run();
