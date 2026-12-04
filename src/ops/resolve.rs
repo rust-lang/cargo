@@ -480,9 +480,11 @@ pub fn resolve_with_previous<'gctx>(
 
         // Prefer to use anything in the previous lock file, aka we want to have conservative updates.
         let _span = tracing::span!(tracing::Level::TRACE, "prefer_package_id").entered();
-        for id in r.iter().filter(keep) {
-            debug!("attempting to prefer {}", id);
-            version_prefs.prefer_package_id(id);
+        for id in r.iter() {
+            if keep(&id) {
+                debug!("attempting to prefer {}", id);
+                version_prefs.prefer_package_id(id);
+            }
         }
     }
 
