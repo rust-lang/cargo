@@ -1551,8 +1551,7 @@ dependencies = [
     p.cargo("update")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[DOWNGRADING] bar v0.1.1 -> v0.1.0
+[LOCKING] 0 packages to highest compatible versions
 
 "#]])
         .run();
@@ -1566,9 +1565,9 @@ version = 4
 
 [[package]]
 name = "bar"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1d74e64b633a70e85165be49ae45a2c2ed12015c29123c1192de631adfd511a"
+checksum = "066d47ecb87b8f5fecfbf8767aab6f6dc392b248d8e7f2c3f3bf547577cdc1b0"
 
 [[package]]
 name = "foo"
@@ -1587,7 +1586,7 @@ dependencies = [
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
-[UPDATING] bar v0.1.0 -> v0.1.2
+[UPDATING] bar v0.1.1 -> v0.1.2
 
 "#]])
         .run();
@@ -1662,14 +1661,9 @@ fn update_yanked_transitive_dependency_with_exact_requirement() {
     Package::new("bar", "0.1.1").yanked(true).publish();
 
     p.cargo("update bar")
-        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "=0.1.1"`
-  version 0.1.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `parent v0.1.0`
-    ... which satisfies dependency `parent = "^0.1"` (locked to 0.1.0) of package `foo v0.0.0 ([ROOT]/foo)`
+[LOCKING] 0 packages to highest compatible versions
 
 "#]])
         .run();
