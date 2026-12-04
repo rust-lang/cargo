@@ -946,7 +946,21 @@ dependencies = [
 
 #[cargo_test]
 fn update_precise_with_allow_then_update_all() {
-    publish_age_dep();
+    // 14 days before `NOW`
+    Package::new("age-dep", "1.0.0")
+        .pubtime("2006-07-25T00:00:00Z")
+        .publish();
+    // 2 days before `NOW`
+    Package::new("age-dep", "1.1.0")
+        .pubtime("2006-08-06T00:00:00Z")
+        .publish();
+    // 1.1.0 backport was published after 1.2.0
+    Package::new("age-dep", "1.2.0")
+        .pubtime("2006-08-03T00:00:00Z")
+        .publish();
+    Package::new("age-dep", "1.3.0")
+        .pubtime("2006-08-07T00:00:00Z")
+        .publish();
 
     let p = project()
         .file(
@@ -1012,7 +1026,7 @@ dependencies = [
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
+[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.3.0, published 24 hours ago)
 
 "#]])
         .run();
@@ -1039,6 +1053,17 @@ dependencies = [
 
 "##]],
     );
+
+    // 2 days later, 1.2.0 reaches the 7-day min-publish-age
+    p.cargo("update age-dep")
+        .env("__CARGO_TEST_INVOCATION_TIME", "2006-08-10T00:00:00Z")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version as of 7 days ago
+[UPDATING] age-dep v1.0.0 -> v1.2.0 (available: v1.3.0, published 3 days ago)
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
