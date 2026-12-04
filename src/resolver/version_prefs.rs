@@ -27,11 +27,11 @@ use crate::workspace::Summary;
 /// This is built up with [`Self::prefer_package_id`] and [`Self::prefer_dependency`], then used to sort the set of
 /// summaries for a package during resolution via [`Self::sort_summaries`].
 ///
-/// As written, a version is either "preferred" or "not preferred".  Later extensions may
-/// introduce more granular preferences.
+/// A version is either "preferred", "allowed", or neither.
+/// Being preferred implies being allowed.
 #[derive(Default)]
 pub struct VersionPreferences {
-    try_to_use: HashSet<PackageId>,
+    try_to_use: HashMap<PackageId, Preference>,
     prefer_patch_deps: HashMap<InternedString, HashSet<Dependency>>,
     version_ordering: VersionOrdering,
     rust_versions: Vec<PartialVersion>,
@@ -46,10 +46,26 @@ pub enum VersionOrdering {
     MinimumVersionsFirst,
 }
 
+/// How much a package version is preferred.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum Preference {
+    /// Weaker than [`Preference::Preferred`]. Not tried first.
+    Allowed,
+    /// Tried first. Implies [`Preference::Allowed`].
+    Preferred,
+}
+
 impl VersionPreferences {
     /// Indicate that the given package (specified as a [`PackageId`]) should be preferred.
     pub fn prefer_package_id(&mut self, pkg_id: PackageId) {
-        self.try_to_use.insert(pkg_id);
+        self.try_to_use.insert(pkg_id, Preference::Preferred);
+    }
+
+    /// Indicate that the given package (specified as a [`PackageId`]) should be allowed.
+    ///
+    /// This is weaker than [`Self::prefer_package_id`], which implies it.
+    pub fn allow_package_id(&mut self, pkg_id: PackageId) {
+        self.try_to_use.entry(pkg_id).or_insert(Preference::Allowed);
     }
 
     /// Indicate that the given package (specified as a [`Dependency`])  should be preferred.
@@ -82,9 +98,14 @@ impl VersionPreferences {
         self.publish_age.as_ref()?.too_new(summary)
     }
 
+    /// Whether the given package is allowed, which includes being preferred.
+    pub fn should_allow(&self, pkg_id: &PackageId) -> bool {
+        self.try_to_use.contains_key(pkg_id) || self.should_prefer(pkg_id)
+    }
+
     /// Whether the given package is preferred.
     pub fn should_prefer(&self, pkg_id: &PackageId) -> bool {
-        self.try_to_use.contains(pkg_id)
+        self.try_to_use.get(pkg_id) == Some(&Preference::Preferred)
             || self
                 .prefer_patch_deps
                 .get(&pkg_id.name())
