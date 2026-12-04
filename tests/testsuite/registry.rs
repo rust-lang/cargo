@@ -1121,6 +1121,7 @@ fn yanks_in_lockfiles_are_ok_http() {
         str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1136,6 +1137,7 @@ fn yanks_in_lockfiles_are_ok_git() {
         str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1187,11 +1189,13 @@ fn yanks_in_lockfiles_are_ok_for_other_update_http() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] baz v0.0.1 -> v0.0.2
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1208,11 +1212,13 @@ fn yanks_in_lockfiles_are_ok_for_other_update_git() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] baz v0.0.1 -> v0.0.2
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
