@@ -412,13 +412,15 @@ fn print_lockfile_updates(
             .note("to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`")?;
     } else {
         if 0 < unchanged_behind {
+            let plural = if unchanged_behind == 1 { "y" } else { "ies" };
             ws.gctx().shell().note(format!(
-                "pass `--verbose` to see {unchanged_behind} unchanged dependencies behind latest"
+                "pass `--verbose` to see {unchanged_behind} unchanged dependenc{plural} behind latest"
             ))?;
         }
         if 0 < unchanged_too_new {
+            let plural = if unchanged_too_new == 1 { "y" } else { "ies" };
             ws.gctx().shell().note(format!(
-                "pass `--verbose` to see {unchanged_too_new} unchanged dependencies too new per `min-publish-age`"
+                "pass `--verbose` to see {unchanged_too_new} unchanged dependenc{plural} too new per `min-publish-age`"
             ))?;
         }
     }
