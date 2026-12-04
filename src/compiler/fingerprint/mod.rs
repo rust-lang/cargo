@@ -657,10 +657,6 @@ pub struct Fingerprint {
     /// Information about the inputs that affect this Unit (such as source
     /// file mtimes or build script environment variables).
     local: Mutex<Vec<LocalFingerprint>>,
-    /// Cached hash of the [`Fingerprint`] struct. Used to improve performance
-    /// for hashing.
-    #[serde(skip)]
-    memoized_hash: Mutex<Option<u64>>,
     /// RUSTFLAGS/RUSTDOCFLAGS environment variable value (or config value).
     rustflags: Vec<String>,
     /// Hash of various config settings that change how things are compiled.
@@ -668,6 +664,11 @@ pub struct Fingerprint {
     /// The rustc target. This is only relevant for `.json` files, otherwise
     /// the metadata hash segregates the units.
     compile_kind: u64,
+
+    /// Cached hash of the [`Fingerprint`] struct. Used to improve performance
+    /// for hashing.
+    #[serde(skip)]
+    memoized_hash: Mutex<Option<u64>>,
     /// Unit index for this fingerprint, used for tracing cascading rebuilds.
     /// Not persisted to disk as indices can change between builds.
     #[serde(skip)]
@@ -1042,10 +1043,10 @@ impl Fingerprint {
             path: 0,
             deps: Vec::new(),
             local: Mutex::new(Vec::new()),
-            memoized_hash: Mutex::new(None),
             rustflags: Vec::new(),
             config: 0,
             compile_kind: 0,
+            memoized_hash: Mutex::new(None),
             index: UnitIndex::default(),
             fs_status: FsStatus::Stale,
             outputs: Vec::new(),
@@ -1370,10 +1371,10 @@ impl hash::Hash for Fingerprint {
             path,
             ref deps,
             ref local,
-            memoized_hash: _,
             ref rustflags,
             config,
             compile_kind,
+            memoized_hash: _,
             index: _,
             fs_status: _,
             outputs: _,
@@ -1714,10 +1715,10 @@ fn calculate_normal(
         path: util::hash_u64(src_path),
         deps,
         local: Mutex::new(local),
-        memoized_hash: Mutex::new(None),
         rustflags: extra_flags,
         config: Hasher::finish(&config),
         compile_kind,
+        memoized_hash: Mutex::new(None),
         index: build_runner.bcx.unit_to_index[unit],
         fs_status: FsStatus::Stale,
         outputs,
