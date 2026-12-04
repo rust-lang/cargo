@@ -546,6 +546,63 @@ mod test {
     }
 
     #[test]
+    fn test_allow_package_id() {
+        let mut vp = VersionPreferences::default();
+        vp.allow_package_id(pkgid("foo", "1.2.3"));
+
+        let mut summaries = vec![
+            summ("foo", "1.2.4", None),
+            summ("foo", "1.2.3", None),
+            summ("foo", "1.1.0", None),
+            summ("foo", "1.0.9", None),
+        ];
+
+        // unlike `Preferred`, an `Allowed` version is not sorted first
+        vp.version_ordering(VersionOrdering::MaximumVersionsFirst);
+        vp.sort_summaries(&mut summaries, None);
+        assert_eq!(
+            describe(&summaries),
+            "foo/1.2.4, foo/1.2.3, foo/1.1.0, foo/1.0.9".to_string()
+        );
+
+        vp.version_ordering(VersionOrdering::MinimumVersionsFirst);
+        vp.sort_summaries(&mut summaries, None);
+        assert_eq!(
+            describe(&summaries),
+            "foo/1.0.9, foo/1.1.0, foo/1.2.3, foo/1.2.4".to_string()
+        );
+    }
+
+    #[test]
+    fn test_prefer_implies_allow() {
+        let allowed = pkgid("foo", "1.0.0");
+        let preferred = pkgid("foo", "1.1.0");
+        let preferred_by_dep = pkgid("foo", "1.2.0");
+        let neither = pkgid("foo", "1.3.0");
+
+        let mut vp = VersionPreferences::default();
+        vp.allow_package_id(allowed);
+        vp.prefer_package_id(preferred);
+        vp.prefer_dependency(dep("foo", "=1.2.0"));
+
+        assert!(vp.should_allow(&allowed));
+        assert!(!vp.should_prefer(&allowed));
+
+        assert!(vp.should_allow(&preferred));
+        assert!(vp.should_prefer(&preferred));
+
+        assert!(vp.should_allow(&preferred_by_dep));
+        assert!(vp.should_prefer(&preferred_by_dep));
+
+        assert!(!vp.should_allow(&neither));
+        assert!(!vp.should_prefer(&neither));
+
+        // allowing a `Preferred` one would not weaken it
+        vp.allow_package_id(preferred);
+        assert!(vp.should_prefer(&preferred));
+    }
+
+    #[test]
     fn test_single_rust_version() {
         let mut vp = VersionPreferences::default();
         vp.rust_versions(vec!["1.50".parse().unwrap()]);
