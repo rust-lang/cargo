@@ -1370,10 +1370,13 @@ impl hash::Hash for Fingerprint {
             path,
             ref deps,
             ref local,
+            memoized_hash: _,
             ref rustflags,
             config,
             compile_kind,
-            ..
+            index: _,
+            fs_status: _,
+            outputs: _,
         } = *self;
         let local = local.lock().unwrap();
         (
