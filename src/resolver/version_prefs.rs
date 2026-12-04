@@ -104,7 +104,7 @@ impl VersionPreferences {
     }
 
     /// Whether the given package is preferred.
-    pub fn should_prefer(&self, pkg_id: &PackageId) -> bool {
+    fn should_prefer(&self, pkg_id: &PackageId) -> bool {
         self.try_to_use.get(pkg_id) == Some(&Preference::Preferred)
             || self
                 .prefer_patch_deps
