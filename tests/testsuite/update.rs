@@ -1579,6 +1579,18 @@ dependencies = [
 
 "##]],
     );
+
+    // A newer non-yanked version is published.
+    Package::new("bar", "0.1.2").publish();
+
+    p.cargo("update")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[UPDATING] bar v0.1.0 -> v0.1.2
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1620,6 +1632,47 @@ fn precise_yanked_multiple_presence() {
     // Use yanked version.
     let lockfile = p.read_lockfile();
     assert!(lockfile.contains("\nname = \"bar\"\nversion = \"0.1.1\""));
+}
+
+#[cargo_test]
+fn update_yanked_transitive_dependency_with_exact_requirement() {
+    Package::new("bar", "0.1.0").publish();
+    Package::new("bar", "0.1.1").publish();
+    Package::new("parent", "0.1.0")
+        .dep("bar", "=0.1.1")
+        .publish();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+
+                [dependencies]
+                parent = "0.1"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("generate-lockfile").run();
+
+    registry::registry_path().join("3").rm_rf();
+    Package::new("bar", "0.1.0").publish();
+    Package::new("bar", "0.1.1").yanked(true).publish();
+
+    p.cargo("update bar")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "=0.1.1"`
+  version 0.1.1 is yanked
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `parent v0.1.0`
+    ... which satisfies dependency `parent = "^0.1"` (locked to 0.1.0) of package `foo v0.0.0 ([ROOT]/foo)`
+
+"#]])
+        .run();
 }
 
 /// This pins down today's behavior.
