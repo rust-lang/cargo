@@ -169,7 +169,7 @@ fn conservative() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] serde v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();
@@ -536,7 +536,7 @@ fn update_precise_do_not_force_update_deps() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] serde v0.2.1 -> v0.2.2
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();
@@ -922,7 +922,7 @@ fn dry_run_update() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] serde v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 [WARNING] not updating lockfile due to dry run
 
 "#]])
@@ -2194,7 +2194,7 @@ fn update_with_missing_feature() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();
