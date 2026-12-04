@@ -1035,11 +1035,11 @@ impl Fingerprint {
     fn new() -> Fingerprint {
         Fingerprint {
             rustc: 0,
+            features: String::new(),
+            declared_features: String::new(),
             target: 0,
             profile: 0,
             path: 0,
-            features: String::new(),
-            declared_features: String::new(),
             deps: Vec::new(),
             local: Mutex::new(Vec::new()),
             memoized_hash: Mutex::new(None),
@@ -1366,13 +1366,13 @@ impl hash::Hash for Fingerprint {
             ref features,
             ref declared_features,
             target,
-            path,
             profile,
+            path,
             ref deps,
             ref local,
+            ref rustflags,
             config,
             compile_kind,
-            ref rustflags,
             ..
         } = *self;
         let local = local.lock().unwrap();
@@ -1704,18 +1704,18 @@ fn calculate_normal(
 
     Ok(Fingerprint {
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
+        features: format!("{:?}", unit.features),
+        declared_features: format!("{declared_features:?}"),
         target: util::hash_u64(&unit.target),
         profile: profile_hash,
         path: util::hash_u64(src_path),
-        features: format!("{:?}", unit.features),
-        declared_features: format!("{declared_features:?}"),
         deps,
         local: Mutex::new(local),
         memoized_hash: Mutex::new(None),
+        rustflags: extra_flags,
         config: Hasher::finish(&config),
         compile_kind,
         index: build_runner.bcx.unit_to_index[unit],
-        rustflags: extra_flags,
         fs_status: FsStatus::Stale,
         outputs,
     })
@@ -1776,12 +1776,12 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
     let rustflags = unit.rustflags.to_vec();
 
     Ok(Fingerprint {
-        local: Mutex::new(local),
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         deps,
-        outputs: if overridden { Vec::new() } else { vec![output] },
+        local: Mutex::new(local),
         rustflags,
         index: build_runner.bcx.unit_to_index[unit],
+        outputs: if overridden { Vec::new() } else { vec![output] },
 
         // Most of the other info is blank here as we don't really include it
         // in the execution of the build script, but... this may be a latent
