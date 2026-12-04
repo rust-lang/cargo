@@ -1273,6 +1273,59 @@ mod tests {
         // Unparsable input should also return None.
         assert_eq!(scp_to_ssh("not-a-url"), None);
     }
+
+    const FULL_SHA1: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn rev_to_oid_accepts_full_sha1() {
+        assert_eq!(rev_to_oid(FULL_SHA1).unwrap().to_string(), FULL_SHA1);
+    }
+
+    #[test]
+    fn rev_to_oid_accepts_uppercase_sha1() {
+        let upper = FULL_SHA1.to_ascii_uppercase();
+        assert_eq!(rev_to_oid(&upper).unwrap().to_string(), FULL_SHA1);
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_short_hash() {
+        // libgit2 zero-pads short input; see #13188 and #13968.
+        assert!(rev_to_oid("0123456").is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_wrong_length() {
+        assert!(rev_to_oid(&FULL_SHA1[..39]).is_none());
+        assert!(rev_to_oid(&format!("{FULL_SHA1}8")).is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_non_hex() {
+        let bad = format!("{}g", &FULL_SHA1[..39]);
+        assert!(rev_to_oid(&bad).is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_sha256_length() {
+        // SHA1-only build today: a 64-char hash is rejected.
+        let sha256 = "0123456789abcdef".repeat(4);
+        assert!(rev_to_oid(&sha256).is_none());
+    }
+
+    #[test]
+    fn is_short_hash_of_matches_prefix() {
+        let oid = rev_to_oid(FULL_SHA1).unwrap();
+        assert!(is_short_hash_of("0123456", oid));
+        assert!(is_short_hash_of("0123456789ABCDEF", oid));
+        assert!(is_short_hash_of(FULL_SHA1, oid));
+    }
+
+    #[test]
+    fn is_short_hash_of_rejects_mismatch() {
+        let oid = rev_to_oid(FULL_SHA1).unwrap();
+        assert!(!is_short_hash_of("1234567", oid));
+        assert!(!is_short_hash_of(&format!("{FULL_SHA1}0"), oid));
+    }
 }
 
 /// Turns a full commit hash revision into an oid.
