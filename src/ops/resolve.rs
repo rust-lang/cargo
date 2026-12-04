@@ -482,6 +482,9 @@ pub fn resolve_with_previous<'gctx>(
             if keep(&id) {
                 debug!("attempting to prefer {}", id);
                 version_prefs.prefer_package_id(id);
+            } else {
+                // It is free to change, but was in lock file, so still allow it.
+                version_prefs.allow_package_id(id);
             }
         }
     }
