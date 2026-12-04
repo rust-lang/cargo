@@ -657,10 +657,6 @@ pub struct Fingerprint {
     /// Information about the inputs that affect this Unit (such as source
     /// file mtimes or build script environment variables).
     local: Mutex<Vec<LocalFingerprint>>,
-    /// Cached hash of the [`Fingerprint`] struct. Used to improve performance
-    /// for hashing.
-    #[serde(skip)]
-    memoized_hash: Mutex<Option<u64>>,
     /// RUSTFLAGS/RUSTDOCFLAGS environment variable value (or config value).
     rustflags: Vec<String>,
     /// Hash of various config settings that change how things are compiled.
@@ -668,6 +664,11 @@ pub struct Fingerprint {
     /// The rustc target. This is only relevant for `.json` files, otherwise
     /// the metadata hash segregates the units.
     compile_kind: u64,
+
+    /// Cached hash of the [`Fingerprint`] struct. Used to improve performance
+    /// for hashing.
+    #[serde(skip)]
+    memoized_hash: Mutex<Option<u64>>,
     /// Unit index for this fingerprint, used for tracing cascading rebuilds.
     /// Not persisted to disk as indices can change between builds.
     #[serde(skip)]
@@ -1035,17 +1036,17 @@ impl Fingerprint {
     fn new() -> Fingerprint {
         Fingerprint {
             rustc: 0,
+            features: String::new(),
+            declared_features: String::new(),
             target: 0,
             profile: 0,
             path: 0,
-            features: String::new(),
-            declared_features: String::new(),
             deps: Vec::new(),
             local: Mutex::new(Vec::new()),
-            memoized_hash: Mutex::new(None),
             rustflags: Vec::new(),
             config: 0,
             compile_kind: 0,
+            memoized_hash: Mutex::new(None),
             index: UnitIndex::default(),
             fs_status: FsStatus::Stale,
             outputs: Vec::new(),
@@ -1366,14 +1367,17 @@ impl hash::Hash for Fingerprint {
             ref features,
             ref declared_features,
             target,
-            path,
             profile,
+            path,
             ref deps,
             ref local,
+            ref rustflags,
             config,
             compile_kind,
-            ref rustflags,
-            ..
+            memoized_hash: _,
+            index: _,
+            fs_status: _,
+            outputs: _,
         } = *self;
         let local = local.lock().unwrap();
         (
@@ -1704,18 +1708,18 @@ fn calculate_normal(
 
     Ok(Fingerprint {
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
+        features: format!("{:?}", unit.features),
+        declared_features: format!("{declared_features:?}"),
         target: util::hash_u64(&unit.target),
         profile: profile_hash,
         path: util::hash_u64(src_path),
-        features: format!("{:?}", unit.features),
-        declared_features: format!("{declared_features:?}"),
         deps,
         local: Mutex::new(local),
-        memoized_hash: Mutex::new(None),
+        rustflags: extra_flags,
         config: Hasher::finish(&config),
         compile_kind,
+        memoized_hash: Mutex::new(None),
         index: build_runner.bcx.unit_to_index[unit],
-        rustflags: extra_flags,
         fs_status: FsStatus::Stale,
         outputs,
     })
@@ -1776,12 +1780,12 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
     let rustflags = unit.rustflags.to_vec();
 
     Ok(Fingerprint {
-        local: Mutex::new(local),
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         deps,
-        outputs: if overridden { Vec::new() } else { vec![output] },
+        local: Mutex::new(local),
         rustflags,
         index: build_runner.bcx.unit_to_index[unit],
+        outputs: if overridden { Vec::new() } else { vec![output] },
 
         // Most of the other info is blank here as we don't really include it
         // in the execution of the build script, but... this may be a latent
