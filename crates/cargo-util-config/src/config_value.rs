@@ -28,6 +28,7 @@ use self::ConfigValue as CV;
 /// The rule of thumb is that if a config is a path of a program,
 /// it should be added to this list.
 const NON_MERGEABLE_LISTS: &[&str] = &[
+    "alias.*",
     "credential-alias.*",
     "doc.browser",
     "host.runner",
