@@ -111,6 +111,7 @@ snapbox = { version = "1.2.0", features = ["diff", "dir", "term-svg", "regex", "
 tar = { version = "0.4.45", default-features = false }
 tempfile = "3.27.0"
 thiserror = "2.0.18"
+tikv-jemallocator = "0.7"
 toml = { version = "1.1.5", default-features = false }
 toml_edit = { version = "0.25.10", features = ["serde"] }
 toml_parser = "1.1.2"
@@ -222,6 +223,7 @@ shell-escape.workspace = true
 tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+tikv-jemallocator = { workspace = true, optional = true }
 toml = { workspace = true, features = ["std", "serde", "parse", "display", "preserve_order"] }
 toml_edit.workspace = true
 toml_parser.workspace = true
@@ -295,6 +297,8 @@ all-static = ['vendored-openssl', 'curl/static-curl', 'curl/force-system-lib-on-
 # when using Cargo as a library. By default, it is 'http-transport-curl'.
 http-transport-curl = ["gix/blocking-http-transport-curl"]
 http-transport-reqwest = ["gix/blocking-http-transport-reqwest"]
+# Use Jemalloc as Cargo's memory allocator. Only has an effect when building the Cargo binary.
+jemalloc = ["dep:tikv-jemallocator"]
 
 [lints]
 workspace = true
