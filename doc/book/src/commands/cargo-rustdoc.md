@@ -196,6 +196,12 @@ target artifacts are placed in a separate directory. See the
 </dd>
 
 
+<dt class="option-term" id="option-cargo-rustdoc---debug"><a class="option-anchor" href="#option-cargo-rustdoc---debug"><code>--debug</code></a></dt>
+<dd class="option-desc"><p>Document artifacts with the <code>debug</code> profile, which enables full debug information by default.
+See also the <code>--profile</code> option for choosing a specific profile by name.</p>
+</dd>
+
+
 <dt class="option-term" id="option-cargo-rustdoc--r"><a class="option-anchor" href="#option-cargo-rustdoc--r"><code>-r</code></a></dt>
 <dt class="option-term" id="option-cargo-rustdoc---release"><a class="option-anchor" href="#option-cargo-rustdoc---release"><code>--release</code></a></dt>
 <dd class="option-desc"><p>Document optimized artifacts with the <code>release</code> profile.

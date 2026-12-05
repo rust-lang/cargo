@@ -802,6 +802,18 @@ fn debug_inherits_dev() {
         .with_stderr_does_not_contain("[..] -C opt-level=0[..]")
         .with_stderr_contains("[..] -C opt-level=3[..]")
         .run();
+    p.cargo("clean").run();
+    p.cargo("check --debug -v")
+        .with_stderr_data(str![[r#"
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]`
+[FINISHED] `debug` profile [optimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .with_stderr_does_not_contain("[..] -C debuginfo=0[..]")
+        .with_stderr_does_not_contain("[..] -C opt-level=0[..]")
+        .with_stderr_contains("[..] -C opt-level=3[..]")
+        .run();
 }
 
 #[cargo_test]

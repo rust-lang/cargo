@@ -144,6 +144,11 @@ OPTIONS
            <https://doc.rust-lang.org/cargo/reference/build-cache.html>
            documentation for more details.
 
+       --debug
+           Document artifacts with the debug profile, which enables full debug
+           information by default. See also the --profile option for choosing a
+           specific profile by name.
+
        -r, --release
            Document optimized artifacts with the release profile. See also the
            --profile option for choosing a specific profile by name.

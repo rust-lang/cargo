@@ -356,6 +356,18 @@ fn get_fingerprints_without_hashes(fingerprint_path: &Path) -> Vec<String> {
 }
 
 #[cargo_test]
+fn clean_debug() {
+    let p = project().file("src/main.rs", "fn main() {}").build();
+    p.cargo("build --debug").run();
+    p.cargo("build --release").run();
+    assert!(p.bin("foo").is_file());
+
+    p.cargo("clean --debug").run();
+    assert!(!p.bin("foo").exists());
+    assert!(p.release_bin("foo").is_file());
+}
+
+#[cargo_test]
 fn clean_release() {
     let p = project()
         .file(
