@@ -2747,7 +2747,7 @@ edition = "2021"
     );
 }
 
-#[cargo_test(nightly, reason = "-Zscript is unstable")]
+#[cargo_test(nightly, reason = "`#[feature(frontmatter]` hasn't hit stable yet")]
 fn migrate_removes_project_for_script() {
     let p = project()
         .file(
@@ -2776,8 +2776,6 @@ fn main() {
         .build();
 
     p.cargo("fix --edition --allow-no-vcs --manifest-path foo.rs")
-        .arg("-Zscript")
-        .masquerade_as_nightly_cargo(&["script"])
         .with_stderr_data(str![[r#"
 [MIGRATING] foo.rs from 2021 edition to 2024
 [FIXED] foo.rs (1 fix)
@@ -3327,6 +3325,9 @@ fn script_without_frontmatter() {
         .masquerade_as_nightly_cargo(&["script"])
         .with_stdout_data(str![""])
         .with_stderr_data(str![[r#"
+[WARNING] flag `-Z script` has been stabilized in the 1.95 release, and is no longer necessary
+  Cargo scripts are now always available
+
 [WARNING] `package.edition` is unspecified, defaulting to the latest edition (currently `[..]`)
 [HELP] to pin the edition, run `cargo fix --manifest-path [ROOT]/foo/echo.rs`
 [FIXED] echo.rs (1 fix)
@@ -3367,6 +3368,9 @@ fn main() {}",
         .masquerade_as_nightly_cargo(&["script"])
         .with_stdout_data(str![""])
         .with_stderr_data(str![[r#"
+[WARNING] flag `-Z script` has been stabilized in the 1.95 release, and is no longer necessary
+  Cargo scripts are now always available
+
 [WARNING] `package.edition` is unspecified, defaulting to the latest edition (currently `[..]`)
 [HELP] to pin the edition, run `cargo fix --manifest-path [ROOT]/foo/echo.rs`
 [FIXED] echo.rs (1 fix)
@@ -3409,6 +3413,9 @@ fn main() {}"#,
         .masquerade_as_nightly_cargo(&["script"])
         .with_stdout_data(str![""])
         .with_stderr_data(str![[r#"
+[WARNING] flag `-Z script` has been stabilized in the 1.95 release, and is no longer necessary
+  Cargo scripts are now always available
+
 [WARNING] `package.edition` is unspecified, defaulting to the latest edition (currently `[..]`)
 [HELP] to pin the edition, run `cargo fix --manifest-path [ROOT]/foo/echo.rs`
 [FIXED] echo.rs (1 fix)
@@ -3450,6 +3457,9 @@ fn main() {}"#,
         .masquerade_as_nightly_cargo(&["script"])
         .with_stdout_data(str![""])
         .with_stderr_data(str![[r#"
+[WARNING] flag `-Z script` has been stabilized in the 1.95 release, and is no longer necessary
+  Cargo scripts are now always available
+
 [WARNING] `package.edition` is unspecified, defaulting to the latest edition (currently `[..]`)
 [HELP] to pin the edition, run `cargo fix --manifest-path [ROOT]/foo/echo.rs`
 [FIXED] echo.rs (1 fix)
@@ -3490,6 +3500,9 @@ fn main() {}"#,
         .masquerade_as_nightly_cargo(&["script"])
         .with_stdout_data(str![""])
         .with_stderr_data(str![[r#"
+[WARNING] flag `-Z script` has been stabilized in the 1.95 release, and is no longer necessary
+  Cargo scripts are now always available
+
 [CHECKING] echo v0.0.0 ([ROOT]/foo/echo.rs)
 [FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
