@@ -71,7 +71,7 @@ pub struct GitRegistry<'gctx> {
     /// A Git repository that contains the actual index we want.
     repo: RefCell<Option<git2::Repository>>,
     /// The current HEAD commit of the underlying Git repository.
-    head: Cell<Option<git2::Oid>>,
+    head: Cell<Option<gix::ObjectId>>,
     /// This stores sha value of the current HEAD commit for convenience.
     current_sha: Cell<Option<InternedString>>,
     /// Whether this registry needs to update package information.
@@ -147,7 +147,7 @@ impl<'gctx> GitRegistry<'gctx> {
     }
 
     /// Get the object ID of the HEAD commit from the underlying Git repository.
-    fn head(&self) -> CargoResult<git2::Oid> {
+    fn head(&self) -> CargoResult<gix::ObjectId> {
         if self.head.get().is_none() {
             let repo = self.repo()?;
             let repo = repo.as_ref().unwrap();
@@ -168,7 +168,7 @@ impl<'gctx> GitRegistry<'gctx> {
         }
         let repo = self.repo()?;
         let repo = repo.as_ref().unwrap();
-        let commit = repo.find_commit(self.head()?)?;
+        let commit = repo.find_commit(git2::Oid::from_bytes(self.head()?.as_slice())?)?;
         let tree = commit.tree()?;
 
         // SAFETY:

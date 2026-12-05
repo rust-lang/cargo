@@ -20,7 +20,6 @@ use crate::workspace::{GitReference, SourceId};
 use anyhow::{Context as _, anyhow};
 use cargo_util::paths;
 use git2::ObjectType;
-use git2::Oid;
 use http::{Request, StatusCode};
 use tracing::debug;
 use url::Url;
@@ -105,7 +104,7 @@ impl GitRemote {
         manifest_reference: &GitReference,
         reference: &GitReference,
         gctx: &GlobalContext,
-    ) -> CargoResult<(GitDatabase, git2::Oid)> {
+    ) -> CargoResult<(GitDatabase, gix::ObjectId)> {
         if let Some(mut db) = db {
             fetch(
                 &mut db.repo,
@@ -177,11 +176,12 @@ impl GitDatabase {
     #[tracing::instrument(skip(self, gctx))]
     pub fn copy_to(
         &self,
-        rev: git2::Oid,
+        rev: gix::ObjectId,
         dest: &Path,
         gctx: &GlobalContext,
         quiet: bool,
     ) -> CargoResult<GitCheckout<'_>> {
+        let rev = gix_to_git2_oid(rev)?;
         // If the existing checkout exists, and it is fresh, use it.
         // A non-fresh checkout can happen if the checkout operation was
         // interrupted. In that case, the checkout gets deleted and a new
@@ -207,7 +207,8 @@ impl GitDatabase {
     ///
     /// Like [`git2::Object::short_id`]
     /// but ignores the user's `core.abbrev` git config.
-    pub fn to_short_id(&self, rev: git2::Oid) -> CargoResult<String> {
+    pub fn to_short_id(&self, rev: gix::ObjectId) -> CargoResult<String> {
+        let rev = gix_to_git2_oid(rev)?;
         const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
         let odb = self.repo.odb()?;
         let mut len = MIN_ABBREV_LEN;
@@ -226,18 +227,18 @@ impl GitDatabase {
     }
 
     /// Checks if the database contains the object of this `oid`..
-    pub fn contains(&self, oid: git2::Oid) -> bool {
+    pub fn contains(&self, oid: gix::ObjectId) -> bool {
         self.repo.revparse_single(&oid.to_string()).is_ok()
     }
 
     /// [`resolve_ref`]s this reference with this database.
-    pub fn resolve(&self, r: &GitReference) -> CargoResult<git2::Oid> {
+    pub fn resolve(&self, r: &GitReference) -> CargoResult<gix::ObjectId> {
         resolve_ref(r, &self.repo)
     }
 }
 
 /// Resolves [`GitReference`] to an object ID with objects the `repo` currently has.
-pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResult<git2::Oid> {
+pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResult<gix::ObjectId> {
     let id = match gitref {
         // Note that we resolve the named tag here in sync with where it's
         // fetched into via `fetch` below.
@@ -277,7 +278,7 @@ pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResul
             }
         }
     };
-    Ok(id)
+    git2_to_gix_oid(id)
 }
 
 impl<'a> GitCheckout<'a> {
@@ -875,7 +876,7 @@ enum FastPathRev {
     UpToDate,
     /// The following SHA must be fetched in order for the local rev to become
     /// up to date.
-    NeedsFetch(Oid),
+    NeedsFetch(gix::ObjectId),
     /// Don't know whether local rev is up to date. We'll fetch _all_ branches
     /// and tags from the server and see what happens.
     Indeterminate,
@@ -1096,7 +1097,7 @@ fn looks_like_commit_hash(rev: &str) -> bool {
 }
 
 /// Whether `rev` is a shorter hash of `oid`.
-fn is_short_hash_of(rev: &str, oid: Oid) -> bool {
+fn is_short_hash_of(rev: &str, oid: gix::ObjectId) -> bool {
     let long_hash = oid.to_string();
     match long_hash.get(..rev.len()) {
         Some(truncated_long_hash) => truncated_long_hash.eq_ignore_ascii_case(rev),
@@ -1273,20 +1274,84 @@ mod tests {
         // Unparsable input should also return None.
         assert_eq!(scp_to_ssh("not-a-url"), None);
     }
+
+    const FULL_SHA1: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn rev_to_oid_accepts_full_sha1() {
+        assert_eq!(rev_to_oid(FULL_SHA1).unwrap().to_string(), FULL_SHA1);
+    }
+
+    #[test]
+    fn rev_to_oid_accepts_uppercase_sha1() {
+        let upper = FULL_SHA1.to_ascii_uppercase();
+        assert_eq!(rev_to_oid(&upper).unwrap().to_string(), FULL_SHA1);
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_short_hash() {
+        // libgit2 used to zero-pad these (#13188)
+        assert!(rev_to_oid("0123456").is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_wrong_length() {
+        assert!(rev_to_oid(&FULL_SHA1[..39]).is_none());
+        assert!(rev_to_oid(&format!("{FULL_SHA1}8")).is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_non_hex() {
+        let bad = format!("{}g", &FULL_SHA1[..39]);
+        assert!(rev_to_oid(&bad).is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_sha256_length() {
+        // only SHA1 is enabled for now
+        let sha256 = "0123456789abcdef".repeat(4);
+        assert!(rev_to_oid(&sha256).is_none());
+    }
+
+    #[test]
+    fn is_short_hash_of_matches_prefix() {
+        let oid = rev_to_oid(FULL_SHA1).unwrap();
+        assert!(is_short_hash_of("0123456", oid));
+        assert!(is_short_hash_of("0123456789ABCDEF", oid));
+        assert!(is_short_hash_of(FULL_SHA1, oid));
+    }
+
+    #[test]
+    fn is_short_hash_of_rejects_mismatch() {
+        let oid = rev_to_oid(FULL_SHA1).unwrap();
+        assert!(!is_short_hash_of("1234567", oid));
+        assert!(!is_short_hash_of(&format!("{FULL_SHA1}0"), oid));
+    }
 }
 
-/// Turns a full commit hash revision into an oid.
+/// Parses a full hex object ID
 ///
-/// Git object ID is supposed to be a hex string of 20 (SHA1) or 32 (SHA256) bytes.
-/// Its length must be double to the underlying bytes (40 or 64),
-/// otherwise libgit2 would happily zero-pad the returned oid.
+/// Unlike `libgit2`, `gix` rejects inputs that aren't exactly the length of a
+/// full hash rather than zero-padding it.
 ///
 /// See:
 ///
 /// * <https://github.com/rust-lang/cargo/issues/13188>
 /// * <https://github.com/rust-lang/cargo/issues/13968>
-pub(super) fn rev_to_oid(rev: &str) -> Option<Oid> {
-    Oid::from_str(rev)
-        .ok()
-        .filter(|oid| oid.as_bytes().len() * 2 == rev.len())
+pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
+    gix::ObjectId::from_hex(rev.as_bytes()).ok()
+}
+
+/// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
+///
+/// Temporary while migrating off libgit2; see #17824.
+fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+    Ok(git2::Oid::from_bytes(id.as_slice())?)
+}
+
+/// Converts a `git2` object ID to a `gix` one at the boundary with `libgit2`
+///
+/// Temporary while migrating off `libgit2`
+fn git2_to_gix_oid(oid: git2::Oid) -> CargoResult<gix::ObjectId> {
+    Ok(gix::ObjectId::try_from(oid.as_bytes())?)
 }
