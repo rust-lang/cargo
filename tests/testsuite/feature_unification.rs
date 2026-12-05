@@ -726,7 +726,7 @@ fn workspace_hack_feature_unification() {
             ".cargo/config.toml",
             r#"
                 [resolver]
-                feature-unification = "selected"
+                feature-unification = "workspace-hack"
             "#,
         )
         .file(
@@ -775,18 +775,40 @@ fn workspace_hack_feature_unification() {
     p.cargo("check -p my-crate")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] features were not unified")
-        .with_status(101)
+        .with_stderr_data(
+            str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 3 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] baz v1.0.0 (registry `dummy-registry`)
+[DOWNLOADED] bar v2.0.0 (registry `dummy-registry`)
+[DOWNLOADED] foo v1.0.0 (registry `dummy-registry`)
+[CHECKING] baz v1.0.0
+[CHECKING] bar v2.0.0
+[CHECKING] foo v1.0.0
+[CHECKING] my-crate v0.1.0 ([ROOT]/foo/my-crate)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
         .run();
     p.cargo("check -p your-crate")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] features were not unified")
-        .with_status(101)
+        .with_stderr_data(str![[r#"
+[CHECKING] your-crate v0.1.0 ([ROOT]/foo/your-crate)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
     p.cargo("check")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
 }
 
@@ -809,7 +831,7 @@ fn workspace_hack_dev_dependency_features() {
             ".cargo/config.toml",
             r#"
                 [resolver]
-                feature-unification = "selected"
+                feature-unification = "workspace-hack"
             "#,
         )
         .file(
@@ -844,14 +866,21 @@ fn workspace_hack_dev_dependency_features() {
     p.cargo("check")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] features were not unified")
-        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
     p.cargo("check --tests")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
         .with_stderr_data(str![[r#"
-[CHECKING] outside v0.1.0
 [CHECKING] a v0.1.0 ([ROOT]/foo/a)
 [FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
@@ -877,7 +906,7 @@ fn workspace_hack_member_features() {
             ".cargo/config.toml",
             r#"
                 [resolver]
-                feature-unification = "selected"
+                feature-unification = "workspace-hack"
             "#,
         )
         .file(
@@ -912,14 +941,21 @@ fn workspace_hack_member_features() {
     p.cargo("check -p a")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] features were not unified")
-        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
     p.cargo("check -p a -F a")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
         .with_stderr_data(str![[r#"
-[CHECKING] outside v0.1.0
 [CHECKING] a v0.1.0 ([ROOT]/foo/a)
 [FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
@@ -947,7 +983,7 @@ fn workspace_hack_v1_resolver() {
             ".cargo/config.toml",
             r#"
                 [resolver]
-                feature-unification = "selected"
+                feature-unification = "workspace-hack"
             "#,
         )
         .file(
@@ -1015,8 +1051,16 @@ fn workspace_hack_v1_resolver() {
     p.cargo("check -p a")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] features were not unified")
-        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
 }
 
@@ -1042,7 +1086,7 @@ fn workspace_hack_v2_resolver() {
             ".cargo/config.toml",
             r#"
                 [resolver]
-                feature-unification = "selected"
+                feature-unification = "workspace-hack"
             "#,
         )
         .file(
@@ -1110,8 +1154,16 @@ fn workspace_hack_v2_resolver() {
     p.cargo("check -p a")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] dev-dependency features were not unified")
-        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
 }
 
@@ -1134,7 +1186,7 @@ fn workspace_hack_default_members() {
             ".cargo/config.toml",
             r#"
                 [resolver]
-                feature-unification = "selected"
+                feature-unification = "workspace-hack"
             "#,
         )
         .file(
@@ -1183,8 +1235,16 @@ fn workspace_hack_default_members() {
     p.cargo("check")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_stderr_contains("[ERROR] features were not unified")
-        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
         .run();
 }
 
