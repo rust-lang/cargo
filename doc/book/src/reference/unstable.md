@@ -1829,6 +1829,10 @@ Specify which packages participate in [feature unification](../reference/feature
 * `selected`: Merge dependency features from all packages specified for the current build.
 * `workspace`: Merge dependency features across all workspace members,
   regardless of which packages are specified for the current build.
+* `workspace-hack`: Merge dependency and dev-dependency features across all workspace members.
+  If features of dependencies are enabled by workspace member features, those dependency features
+  will be merged regardless of whether or not the workspace member features are enabled. Features
+  of workspace members themselves are not merged.
 * `package`: Dependency features are considered on a package-by-package basis,
   preferring duplicate builds of dependencies when different sets of features are activated by the packages.
 

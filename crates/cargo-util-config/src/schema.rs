@@ -844,6 +844,7 @@ pub enum FeatureUnification {
     Package,
     Selected,
     Workspace,
+    WorkspaceHack,
 }
 
 /// The `[term]` table.

@@ -699,6 +699,555 @@ fn workspace_feature_unification_no_default_features() {
 }
 
 #[cargo_test]
+fn workspace_hack_feature_unification() {
+    Package::new("foo", "1.0.0")
+        .feature_dep("baz", "1", &["a", "b"])
+        .publish();
+    Package::new("bar", "2.0.0")
+        .feature_dep("baz", "1", &["b", "c"])
+        .publish();
+    Package::new("baz", "1.0.0")
+        .feature("a", &[])
+        .feature("b", &[])
+        .feature("c", &[])
+        .feature("d", &[])
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(not(all(feature = "a", feature = "b", feature = "c", feature = "d")))]
+                compile_error!("features were not unified");
+            "#,
+        )
+        .publish();
+
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace-hack"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "2"
+                members = ["my-crate", "your-crate"]
+            "#,
+        )
+        .file(
+            "my-crate/Cargo.toml",
+            r#"
+                [package]
+                name = "my-crate"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                foo = "1.0"
+                bar = "2.0"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("my-crate/src/lib.rs", "")
+        .file(
+            "your-crate/Cargo.toml",
+            r#"
+                [package]
+                name = "your-crate"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                baz = { version = "1", features = ["c", "d"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("your-crate/src/lib.rs", "")
+        .build();
+
+    p.cargo("check -p my-crate")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(
+            str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 3 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] baz v1.0.0 (registry `dummy-registry`)
+[DOWNLOADED] bar v2.0.0 (registry `dummy-registry`)
+[DOWNLOADED] foo v1.0.0 (registry `dummy-registry`)
+[CHECKING] baz v1.0.0
+[CHECKING] bar v2.0.0
+[CHECKING] foo v1.0.0
+[CHECKING] my-crate v0.1.0 ([ROOT]/foo/my-crate)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .run();
+    p.cargo("check -p your-crate")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[CHECKING] your-crate v0.1.0 ([ROOT]/foo/your-crate)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+    p.cargo("check")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn workspace_hack_dev_dependency_features() {
+    Package::new("outside", "0.1.0")
+        .feature("normal", &[])
+        .feature("dev", &[])
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(not(all(feature = "normal", feature = "dev")))]
+                compile_error!("features were not unified");
+            "#,
+        )
+        .publish();
+
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace-hack"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "2"
+                members = ["a"]
+            "#,
+        )
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                outside = { version = "0.1.0", features = ["normal"] }
+
+                [dev-dependencies]
+                outside = { version = "0.1.0", features = ["dev"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("a/src/lib.rs", "")
+        .build();
+
+    p.cargo("check")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+    p.cargo("check --tests")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn workspace_hack_member_features() {
+    Package::new("outside", "0.1.0")
+        .feature("a", &[])
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(not(feature = "a"))]
+                compile_error!("features were not unified");
+            "#,
+        )
+        .publish();
+
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace-hack"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "2"
+                members = ["a"]
+            "#,
+        )
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                outside = "0.1.0"
+
+                [features]
+                a = ["outside/a"]
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("a/src/lib.rs", "")
+        .build();
+
+    p.cargo("check -p a")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+    p.cargo("check -p a -F a")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn workspace_hack_v1_resolver() {
+    Package::new("outside", "0.1.0")
+        .feature("a", &[])
+        .feature("b", &[])
+        .feature("c", &[])
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(not(all(feature = "a", feature = "b", feature = "c")))]
+                compile_error!("features were not unified");
+            "#,
+        )
+        .publish();
+
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace-hack"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "1"
+                members = ["a", "b", "c"]
+            "#,
+        )
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                outside = "0.1.0"
+
+                [target.'cfg(false)'.dependencies]
+                outside = { version = "0.1.0", features = ["a"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("a/src/lib.rs", "")
+        .file(
+            "b/Cargo.toml",
+            r#"
+                [package]
+                name = "b"
+                version = "0.1.0"
+                edition = "2021"
+
+                [build-dependencies]
+                outside = { version = "0.1.0", features = ["b"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("b/src/lib.rs", "")
+        .file("b/build.rs", "fn main() {}")
+        .file(
+            "c/Cargo.toml",
+            r#"
+                [package]
+                name = "c"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dev-dependencies]
+                outside = { version = "0.1.0", features = ["c"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("c/src/lib.rs", "")
+        .build();
+
+    p.cargo("check -p a")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn workspace_hack_v2_resolver() {
+    Package::new("outside", "0.1.0")
+        .feature("a", &[])
+        .feature("b", &[])
+        .feature("c", &[])
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(any(feature = "a", feature = "b"))]
+                compile_error!("features were unified");
+                #[cfg(not(feature = "c"))]
+                compile_error!("dev-dependency features were not unified");
+            "#,
+        )
+        .publish();
+
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace-hack"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "2"
+                members = ["a", "b", "c"]
+            "#,
+        )
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                outside = "0.1.0"
+
+                [target.'cfg(false)'.dependencies]
+                outside = { version = "0.1.0", features = ["a"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("a/src/lib.rs", "")
+        .file(
+            "b/Cargo.toml",
+            r#"
+                [package]
+                name = "b"
+                version = "0.1.0"
+                edition = "2021"
+
+                [build-dependencies]
+                outside = { version = "0.1.0", features = ["b"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("b/src/lib.rs", "")
+        .file("b/build.rs", "fn main() {}")
+        .file(
+            "c/Cargo.toml",
+            r#"
+                [package]
+                name = "c"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dev-dependencies]
+                outside = { version = "0.1.0", features = ["c"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("c/src/lib.rs", "")
+        .build();
+
+    p.cargo("check -p a")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn workspace_hack_default_members() {
+    Package::new("outside", "0.1.0")
+        .feature("a", &[])
+        .feature("b", &[])
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(not(all(feature = "a", feature = "b")))]
+                compile_error!("features were not unified");
+            "#,
+        )
+        .publish();
+
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace-hack"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "2"
+                members = ["a", "b"]
+                default-members = ["a"]
+            "#,
+        )
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                outside = { version = "0.1.0", features = ["a"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("a/src/lib.rs", "")
+        .file(
+            "b/Cargo.toml",
+            r#"
+                [package]
+                name = "b"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                outside = { version = "0.1.0", features = ["b"] }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("b/src/lib.rs", "")
+        .build();
+
+    p.cargo("check")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] outside v0.1.0 (registry `dummy-registry`)
+[CHECKING] outside v0.1.0
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn package_feature_unification() {
     Package::new("outside", "0.1.0")
         .feature("a", &[])
