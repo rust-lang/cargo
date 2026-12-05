@@ -344,6 +344,7 @@ fn print_lockfile_updates(
         status_locking(ws, publish_age.as_ref(), num_pkgs)?;
     }
     let mut unchanged_behind = 0;
+    let mut unchanged_too_new = 0;
     for change in changes.values() {
         let possibilities = if let Some(query) = change.alternatives_query() {
             crate::util::block_on(registry.query_vec(&query, QueryKind::Exact))?
@@ -389,6 +390,9 @@ fn print_lockfile_updates(
                     if latest.is_some() {
                         unchanged_behind += 1;
                     }
+                    if too_new.is_some() {
+                        unchanged_too_new += 1;
+                    }
                     if ws.gctx().shell().verbosity() == Verbosity::Verbose {
                         ws.gctx().shell().status_with_color(
                             change.kind.status(),
@@ -407,8 +411,15 @@ fn print_lockfile_updates(
             .note("to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`")?;
     } else {
         if 0 < unchanged_behind {
+            let plural = if unchanged_behind == 1 { "y" } else { "ies" };
             ws.gctx().shell().note(format!(
-                "pass `--verbose` to see {unchanged_behind} unchanged dependencies behind latest"
+                "pass `--verbose` to see {unchanged_behind} unchanged dependenc{plural} behind latest"
+            ))?;
+        }
+        if 0 < unchanged_too_new {
+            let plural = if unchanged_too_new == 1 { "y" } else { "ies" };
+            ws.gctx().shell().note(format!(
+                "pass `--verbose` to see {unchanged_too_new} unchanged dependenc{plural} too new per `min-publish-age`"
             ))?;
         }
     }

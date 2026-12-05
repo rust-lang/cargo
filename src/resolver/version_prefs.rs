@@ -27,11 +27,11 @@ use crate::workspace::Summary;
 /// This is built up with [`Self::prefer_package_id`] and [`Self::prefer_dependency`], then used to sort the set of
 /// summaries for a package during resolution via [`Self::sort_summaries`].
 ///
-/// As written, a version is either "preferred" or "not preferred".  Later extensions may
-/// introduce more granular preferences.
+/// A version is either "preferred", "allowed", or neither.
+/// Being preferred implies being allowed.
 #[derive(Default)]
 pub struct VersionPreferences {
-    try_to_use: HashSet<PackageId>,
+    try_to_use: HashMap<PackageId, Preference>,
     prefer_patch_deps: HashMap<InternedString, HashSet<Dependency>>,
     version_ordering: VersionOrdering,
     rust_versions: Vec<PartialVersion>,
@@ -46,10 +46,26 @@ pub enum VersionOrdering {
     MinimumVersionsFirst,
 }
 
+/// How much a package version is preferred.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum Preference {
+    /// Weaker than [`Preference::Preferred`]. Not tried first.
+    Allowed,
+    /// Tried first. Implies [`Preference::Allowed`].
+    Preferred,
+}
+
 impl VersionPreferences {
     /// Indicate that the given package (specified as a [`PackageId`]) should be preferred.
     pub fn prefer_package_id(&mut self, pkg_id: PackageId) {
-        self.try_to_use.insert(pkg_id);
+        self.try_to_use.insert(pkg_id, Preference::Preferred);
+    }
+
+    /// Indicate that the given package (specified as a [`PackageId`]) should be allowed.
+    ///
+    /// This is weaker than [`Self::prefer_package_id`], which implies it.
+    pub fn allow_package_id(&mut self, pkg_id: PackageId) {
+        self.try_to_use.entry(pkg_id).or_insert(Preference::Allowed);
     }
 
     /// Indicate that the given package (specified as a [`Dependency`])  should be preferred.
@@ -82,9 +98,14 @@ impl VersionPreferences {
         self.publish_age.as_ref()?.too_new(summary)
     }
 
+    /// Whether the given package is allowed, which includes being preferred.
+    pub fn should_allow(&self, pkg_id: &PackageId) -> bool {
+        self.try_to_use.contains_key(pkg_id) || self.should_prefer(pkg_id)
+    }
+
     /// Whether the given package is preferred.
     pub fn should_prefer(&self, pkg_id: &PackageId) -> bool {
-        self.try_to_use.contains(pkg_id)
+        self.try_to_use.get(pkg_id) == Some(&Preference::Preferred)
             || self
                 .prefer_patch_deps
                 .get(&pkg_id.name())
@@ -522,6 +543,63 @@ mod test {
             describe(&summaries),
             "foo/1.1.0, foo/1.2.3, foo/1.0.9, foo/1.2.4".to_string()
         );
+    }
+
+    #[test]
+    fn test_allow_package_id() {
+        let mut vp = VersionPreferences::default();
+        vp.allow_package_id(pkgid("foo", "1.2.3"));
+
+        let mut summaries = vec![
+            summ("foo", "1.2.4", None),
+            summ("foo", "1.2.3", None),
+            summ("foo", "1.1.0", None),
+            summ("foo", "1.0.9", None),
+        ];
+
+        // unlike `Preferred`, an `Allowed` version is not sorted first
+        vp.version_ordering(VersionOrdering::MaximumVersionsFirst);
+        vp.sort_summaries(&mut summaries, None);
+        assert_eq!(
+            describe(&summaries),
+            "foo/1.2.4, foo/1.2.3, foo/1.1.0, foo/1.0.9".to_string()
+        );
+
+        vp.version_ordering(VersionOrdering::MinimumVersionsFirst);
+        vp.sort_summaries(&mut summaries, None);
+        assert_eq!(
+            describe(&summaries),
+            "foo/1.0.9, foo/1.1.0, foo/1.2.3, foo/1.2.4".to_string()
+        );
+    }
+
+    #[test]
+    fn test_prefer_implies_allow() {
+        let allowed = pkgid("foo", "1.0.0");
+        let preferred = pkgid("foo", "1.1.0");
+        let preferred_by_dep = pkgid("foo", "1.2.0");
+        let neither = pkgid("foo", "1.3.0");
+
+        let mut vp = VersionPreferences::default();
+        vp.allow_package_id(allowed);
+        vp.prefer_package_id(preferred);
+        vp.prefer_dependency(dep("foo", "=1.2.0"));
+
+        assert!(vp.should_allow(&allowed));
+        assert!(!vp.should_prefer(&allowed));
+
+        assert!(vp.should_allow(&preferred));
+        assert!(vp.should_prefer(&preferred));
+
+        assert!(vp.should_allow(&preferred_by_dep));
+        assert!(vp.should_prefer(&preferred_by_dep));
+
+        assert!(!vp.should_allow(&neither));
+        assert!(!vp.should_prefer(&neither));
+
+        // allowing a `Preferred` one would not weaken it
+        vp.allow_package_id(preferred);
+        assert!(vp.should_prefer(&preferred));
     }
 
     #[test]
