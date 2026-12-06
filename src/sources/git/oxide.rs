@@ -250,6 +250,9 @@ pub enum OpenMode {
     /// However, this is slow on windows (~150ms) and most people won't need it as they use the
     /// standard index which won't ever need authentication, so we only enable this when needed.
     ForFetch,
+    /// We're only reading objects and refs from a local database, so we never
+    /// talk to a remote and can skip loading the git installation's config.
+    ForLookup,
 }
 
 impl OpenMode {
@@ -258,6 +261,7 @@ impl OpenMode {
     pub fn needs_git_binary_config(&self) -> bool {
         match self {
             OpenMode::ForFetch => true,
+            OpenMode::ForLookup => false,
         }
     }
 }

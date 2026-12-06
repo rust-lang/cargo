@@ -53,6 +53,9 @@ pub struct GitDatabase {
     path: PathBuf,
     /// Underlying Git repository instance for this database.
     repo: git2::Repository,
+    /// The same repository opened with gitoxide, for lookups that have
+    /// moved off libgit2
+    gix_repo: gix::Repository,
 }
 
 /// A local checkout of a particular revision from a [`GitDatabase`].
@@ -116,6 +119,8 @@ impl GitRemote {
             )
             .with_context(|| format!("failed to fetch into: {}", into.display()))?;
 
+            db.gix_repo = open_gix_repo(&db.path)?;
+
             if let Some(rev) = resolve_ref(reference, &db.repo).ok() {
                 return Ok((db, rev));
             }
@@ -145,6 +150,7 @@ impl GitRemote {
                 remote: self.clone(),
                 path: into.to_path_buf(),
                 repo,
+                gix_repo: open_gix_repo(into)?,
             },
             rev,
         ))
@@ -157,6 +163,7 @@ impl GitRemote {
             remote: self.clone(),
             path: db_path.to_path_buf(),
             repo,
+            gix_repo: open_gix_repo(db_path)?,
         })
     }
 }
@@ -226,9 +233,13 @@ impl GitDatabase {
         Ok(hex)
     }
 
-    /// Checks if the database contains the object of this `oid`..
+    /// Checks if the database contains the object of this `oid`.
+    ///
+    /// This reads the object rather than only checking the pack index, so a
+    /// missing or damaged pack makes the caller re-fetch instead of failing
+    /// later.
     pub fn contains(&self, oid: gix::ObjectId) -> bool {
-        self.repo.revparse_single(&oid.to_string()).is_ok()
+        matches!(self.gix_repo.try_find_object(oid), Ok(Some(_)))
     }
 
     /// [`resolve_ref`]s this reference with this database.
@@ -1354,4 +1365,12 @@ fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
 /// Temporary while migrating off `libgit2`
 fn git2_to_gix_oid(oid: git2::Oid) -> CargoResult<gix::ObjectId> {
     Ok(gix::ObjectId::try_from(oid.as_bytes())?)
+}
+
+fn open_gix_repo(path: &Path) -> CargoResult<gix::Repository> {
+    Ok(super::oxide::open_repo(
+        path,
+        Vec::new(),
+        super::oxide::OpenMode::ForLookup,
+    )?)
 }
