@@ -919,6 +919,7 @@ unstable_cli_options!(
     target_applies_to_host: bool = ("Enable the `target-applies-to-host` key in the .cargo/config.toml file"),
     term_graphics: bool = ("Enable the `term.graphics` key in the .cargo/config.toml file"),
     unstable_options: bool = ("Allow the usage of unstable options"),
+    version_availability: bool = ("Respect the `availability` field for version resolution"),
 );
 
 const STABILIZED_COMPILE_PROGRESS: &str = "The progress bar is now always \
@@ -1470,6 +1471,7 @@ impl CliUnstable {
             "panic-immediate-abort" => self.panic_immediate_abort = parse_empty(k, v)?,
             "term-graphics" => self.term_graphics = parse_empty(k, v)?,
             "unstable-options" => self.unstable_options = parse_empty(k, v)?,
+            "version-availability" => self.version_availability = parse_empty(k, v)?,
             _ => bail!(
                 "\
             unknown `-Z` flag specified: {k}\n\n\
