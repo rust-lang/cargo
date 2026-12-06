@@ -19,7 +19,6 @@ use crate::workspace::{GitReference, SourceId};
 
 use anyhow::{Context as _, anyhow};
 use cargo_util::paths;
-use git2::ObjectType;
 use http::{Request, StatusCode};
 use tracing::debug;
 use url::Url;
@@ -121,7 +120,7 @@ impl GitRemote {
 
             db.gix_repo = open_gix_repo(&db.path)?;
 
-            if let Some(rev) = resolve_ref(reference, &db.repo).ok() {
+            if let Some(rev) = resolve_ref(reference, &db.gix_repo).ok() {
                 return Ok((db, rev));
             }
         }
@@ -143,14 +142,15 @@ impl GitRemote {
             RemoteKind::GitDependency,
         )
         .with_context(|| format!("failed to clone into: {}", into.display()))?;
-        let rev = resolve_ref(reference, &repo)?;
+        let gix_repo = open_gix_repo(into)?;
+        let rev = resolve_ref(reference, &gix_repo)?;
 
         Ok((
             GitDatabase {
                 remote: self.clone(),
                 path: into.to_path_buf(),
                 repo,
-                gix_repo: open_gix_repo(into)?,
+                gix_repo,
             },
             rev,
         ))
@@ -216,8 +216,7 @@ impl GitDatabase {
     /// but ignores the user's `core.abbrev` git config.
     pub fn to_short_id(&self, rev: gix::ObjectId) -> CargoResult<String> {
         const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
-        let candidate =
-            gix::odb::store::prefix::disambiguate::Candidate::new(rev, MIN_ABBREV_LEN)?;
+        let candidate = gix::odb::store::prefix::disambiguate::Candidate::new(rev, MIN_ABBREV_LEN)?;
         let prefix = self
             .gix_repo
             .objects
@@ -237,52 +236,51 @@ impl GitDatabase {
 
     /// [`resolve_ref`]s this reference with this database.
     pub fn resolve(&self, r: &GitReference) -> CargoResult<gix::ObjectId> {
-        resolve_ref(r, &self.repo)
+        resolve_ref(r, &self.gix_repo)
     }
 }
 
 /// Resolves [`GitReference`] to an object ID with objects the `repo` currently has.
-pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResult<gix::ObjectId> {
+pub fn resolve_ref(gitref: &GitReference, repo: &gix::Repository) -> CargoResult<gix::ObjectId> {
     let id = match gitref {
         // Note that we resolve the named tag here in sync with where it's
         // fetched into via `fetch` below.
-        GitReference::Tag(s) => (|| -> CargoResult<git2::Oid> {
+        GitReference::Tag(s) => (|| -> CargoResult<gix::ObjectId> {
             let refname = format!("refs/remotes/origin/tags/{}", s);
-            let id = repo.refname_to_id(&refname)?;
-            let obj = repo.find_object(id, None)?;
-            let obj = obj.peel(ObjectType::Commit)?;
-            Ok(obj.id())
+            let mut reference = repo.find_reference(refname.as_str())?;
+            Ok(reference.peel_to_id()?.object()?.peel_to_commit()?.id)
         })()
         .with_context(|| format!("failed to find tag `{}`", s))?,
 
         // Resolve the remote name since that's all we're configuring in
         // `fetch` below.
         GitReference::Branch(s) => {
-            let name = format!("origin/{}", s);
-            let b = repo
-                .find_branch(&name, git2::BranchType::Remote)
+            let refname = format!("refs/remotes/origin/{}", s);
+            let reference = repo
+                .find_reference(refname.as_str())
                 .with_context(|| format!("failed to find branch `{}`", s))?;
-            b.get()
+            reference
                 .target()
+                .try_id()
+                .map(ToOwned::to_owned)
                 .ok_or_else(|| anyhow::format_err!("branch `{}` did not have a target", s))?
         }
 
         // We'll be using the HEAD commit
         GitReference::DefaultBranch => {
-            let head_id = repo.refname_to_id("refs/remotes/origin/HEAD")?;
-            let head = repo.find_object(head_id, None)?;
-            head.peel(ObjectType::Commit)?.id()
+            let mut head = repo.find_reference("refs/remotes/origin/HEAD")?;
+            head.peel_to_id()?.object()?.peel_to_commit()?.id
         }
 
         GitReference::Rev(s) => {
-            let obj = repo.revparse_single(s)?;
-            match obj.as_tag() {
-                Some(tag) => tag.target_id(),
-                None => obj.id(),
+            let obj = repo.rev_parse_single(s.as_str())?.object()?;
+            match obj.kind {
+                gix::object::Kind::Tag => obj.into_tag().target_id()?.detach(),
+                _ => obj.id,
             }
         }
     };
-    git2_to_gix_oid(id)
+    Ok(id)
 }
 
 impl<'a> GitCheckout<'a> {
@@ -911,7 +909,9 @@ fn github_fast_path(
         return Ok(FastPathRev::Indeterminate);
     }
 
-    let local_object = resolve_ref(reference, repo).ok();
+    let local_object = open_gix_repo(repo.path())
+        .ok()
+        .and_then(|repo| resolve_ref(reference, &repo).ok());
 
     let github_branch_name = match reference {
         GitReference::Branch(branch) => branch,
@@ -1333,8 +1333,7 @@ mod tests {
     }
 
     struct ResolveFixture {
-        _dir: tempfile::TempDir,
-        repo: git2::Repository,
+        dir: tempfile::TempDir,
         first: gix::ObjectId,
         second: gix::ObjectId,
         annotated_tag: git2::Oid,
@@ -1344,7 +1343,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let repo = git2::Repository::init_bare(dir.path()).unwrap();
         let (first, second, annotated_tag) = {
-            let sig = git2::Signature::new("t", "t@example.com", &git2::Time::new(0,0)).unwrap();
+            let sig = git2::Signature::new("t", "t@example.com", &git2::Time::new(0, 0)).unwrap();
             let tree_id = repo.treebuilder(None).unwrap().write().unwrap();
             let tree = repo.find_tree(tree_id).unwrap();
             let first = repo.commit(None, &sig, &sig, "first", &tree, &[]).unwrap();
@@ -1360,7 +1359,7 @@ mod tests {
                 false,
                 "",
             )
-                .unwrap();
+            .unwrap();
             repo.reference("refs/remotes/origin/tags/light", first, false, "")
                 .unwrap();
             let tag = repo
@@ -1371,30 +1370,39 @@ mod tests {
             (first, second, tag)
         };
         ResolveFixture {
-            _dir: dir,
-            repo,
-            first: git2_to_gix_oid(first).unwrap(),
-            second: git2_to_gix_oid(second).unwrap(),
+            dir,
+            first: gix::ObjectId::try_from(first.as_bytes()).unwrap(),
+            second: gix::ObjectId::try_from(second.as_bytes()).unwrap(),
             annotated_tag,
         }
     }
 
     fn resolve(f: &ResolveFixture, r: GitReference) -> Option<gix::ObjectId> {
-        resolve_ref(&r, &f.repo).ok()
+        let repo = open_gix_repo(f.dir.path()).unwrap();
+        resolve_ref(&r, &repo).ok()
     }
 
     #[test]
     fn resolve_ref_branch_and_default_branch() {
         let f = resolve_fixture();
-        assert_eq!(resolve(&f, GitReference::Branch("main".into())), Some(f.second));
+        assert_eq!(
+            resolve(&f, GitReference::Branch("main".into())),
+            Some(f.second)
+        );
         assert_eq!(resolve(&f, GitReference::DefaultBranch), Some(f.second));
     }
 
     #[test]
     fn resolve_ref_tags_peel_to_commit() {
         let f = resolve_fixture();
-        assert_eq!(resolve(&f, GitReference::Tag("light".into())), Some(f.first));
-        assert_eq!(resolve(&f, GitReference::Tag("annotated".into())), Some(f.first));
+        assert_eq!(
+            resolve(&f, GitReference::Tag("light".into())),
+            Some(f.first)
+        );
+        assert_eq!(
+            resolve(&f, GitReference::Tag("annotated".into())),
+            Some(f.first)
+        );
     }
 
     #[test]
@@ -1402,7 +1410,10 @@ mod tests {
         let f = resolve_fixture();
         let full = f.first.to_string();
         assert_eq!(resolve(&f, GitReference::Rev(full.clone())), Some(f.first));
-        assert_eq!(resolve(&f, GitReference::Rev(full[..7].into())), Some(f.first));
+        assert_eq!(
+            resolve(&f, GitReference::Rev(full[..7].into())),
+            Some(f.first)
+        );
         let refname = "refs/remotes/origin/main".to_string();
         assert_eq!(resolve(&f, GitReference::Rev(refname)), Some(f.second));
         // A rev naming an annotated tag object resolves to the tagged commit.
@@ -1439,14 +1450,7 @@ fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
     Ok(git2::Oid::from_bytes(id.as_slice())?)
 }
 
-/// Converts a `git2` object ID to a `gix` one at the boundary with `libgit2`
-///
-/// Temporary while migrating off `libgit2`
-fn git2_to_gix_oid(oid: git2::Oid) -> CargoResult<gix::ObjectId> {
-    Ok(gix::ObjectId::try_from(oid.as_bytes())?)
-}
-
-fn open_gix_repo(path: &Path) -> CargoResult<gix::Repository> {
+pub(crate) fn open_gix_repo(path: &Path) -> CargoResult<gix::Repository> {
     Ok(super::oxide::open_repo(
         path,
         Vec::new(),

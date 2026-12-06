@@ -852,7 +852,13 @@ Caused by:
   unable to update [ROOTURL]/bar#0.1.2
 
 Caused by:
-  revspec '0.1.2' not found; class=Reference (4); code=NotFound (-3)
+  couldn't parse revision, input="0.1.2"
+
+Caused by:
+  Reference "0.1.2" could not be found
+
+Caused by:
+  NotFound
 
 "#]])
         .run();
@@ -1122,7 +1128,10 @@ Caused by:
   failed to fetch submodule `src` from [ROOTURL]/dep2
 
 Caused by:
-  revspec '[..]' not found; class=Reference (4); code=NotFound (-3)
+  couldn't parse revision, input="[..]"
+
+Caused by:
+  An object prefixed [..] could not be found
 
 "#]];
 
@@ -3690,7 +3699,13 @@ Caused by:
   unable to update [ROOTURL]/dep1?rev=-u.%2Fpayload
 
 Caused by:
-  revspec '-u./payload' not found; class=Reference (4); code=NotFound (-3)
+  couldn't parse revision, input="-u./payload"
+
+Caused by:
+  Reference "-u./payload" could not be found
+
+Caused by:
+  NotFound
 
 "#]])
         .run();

@@ -2,7 +2,7 @@
 
 use crate::sources::git;
 use crate::sources::git::fetch::RemoteKind;
-use crate::sources::git::resolve_ref;
+use crate::sources::git::{open_gix_repo, resolve_ref};
 use crate::sources::registry::MaybeLock;
 use crate::sources::registry::download;
 use crate::sources::registry::{LoadResponse, RegistryConfig, RegistryData};
@@ -151,7 +151,7 @@ impl<'gctx> GitRegistry<'gctx> {
         if self.head.get().is_none() {
             let repo = self.repo()?;
             let repo = repo.as_ref().unwrap();
-            let oid = resolve_ref(&self.index_git_ref, repo)?;
+            let oid = resolve_ref(&self.index_git_ref, &open_gix_repo(repo.path())?)?;
             self.head.set(Some(oid));
         }
         Ok(self.head.get().unwrap())
@@ -372,11 +372,7 @@ impl<'gctx> RegistryData for GitRegistry<'gctx> {
                     self.update()?;
                     continue;
                 }
-                Err(e)
-                    if e.downcast_ref::<git2::Error>()
-                        .map(|e| e.code() == git2::ErrorCode::NotFound)
-                        .unwrap_or_default() =>
-                {
+                Err(e) if is_not_found(&e) => {
                     // The repo has been updated and the file does not exist.
                     Ok(LoadResponse::NotFound)
                 }
@@ -459,4 +455,13 @@ impl<'gctx> Drop for GitRegistry<'gctx> {
     fn drop(&mut self) {
         self.tree.borrow_mut().take();
     }
+}
+
+/// Whether `e` means the index doesn't have what we looked up. While the
+/// registry index is partly off libgit2, that can come from either library.
+fn is_not_found(e: &anyhow::Error) -> bool {
+    e.downcast_ref::<git2::Error>()
+        .is_some_and(|e| e.code() == git2::ErrorCode::NotFound)
+        || e.downcast_ref::<gix::Error>()
+            .is_some_and(|e| e.is_not_found())
 }

@@ -8,6 +8,7 @@
 //! [CVE-2022-46176]: https://blog.rust-lang.org/2023/01/10/cve-2022-46176.html
 
 pub use self::source::GitSource;
+pub(crate) use self::utils::open_gix_repo;
 pub use self::utils::{GitCheckout, GitDatabase, GitRemote, fetch, resolve_ref};
 mod cli;
 mod known_hosts;
