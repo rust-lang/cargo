@@ -215,22 +215,15 @@ impl GitDatabase {
     /// Like [`git2::Object::short_id`]
     /// but ignores the user's `core.abbrev` git config.
     pub fn to_short_id(&self, rev: gix::ObjectId) -> CargoResult<String> {
-        let rev = gix_to_git2_oid(rev)?;
         const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
-        let odb = self.repo.odb()?;
-        let mut len = MIN_ABBREV_LEN;
-        let mut hex = rev.to_string();
-        // quasi- re-implementation of
-        // https://github.com/libgit2/libgit2/blob/26055f5af74ab/src/libgit2/object.c#L523-L573
-        while len < hex.len() {
-            match odb.exists_prefix(rev, len) {
-                Ok(_) => break,
-                Err(err) if err.code() == git2::ErrorCode::Ambiguous => len += 1,
-                Err(err) => return Err(err.into()),
-            }
-        }
-        hex.truncate(len);
-        Ok(hex)
+        let candidate =
+            gix::odb::store::prefix::disambiguate::Candidate::new(rev, MIN_ABBREV_LEN)?;
+        let prefix = self
+            .gix_repo
+            .objects
+            .disambiguate_prefix(candidate)?
+            .ok_or_else(|| anyhow::format_err!("object `{rev}` not found in git database"))?;
+        Ok(prefix.to_string())
     }
 
     /// Checks if the database contains the object of this `oid`.
