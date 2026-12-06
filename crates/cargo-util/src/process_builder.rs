@@ -6,6 +6,7 @@ use std::io::{self, Write};
 use std::iter::once;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Output};
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use jobserver::Client;
@@ -22,6 +23,28 @@ use crate::read2;
 pub struct ExecStats {
     /// Peak resident set size of the process, in bytes.
     pub peak_rss: Option<u64>,
+}
+
+/// Callback invoked once with the process id of a freshly spawned child.
+///
+/// This is a generic observation hook for embedders (for example Cargo's
+/// memory-aware scheduler prototype). It receives the pid only; the callback
+/// is responsible for watching the child and stopping when it is reaped. It
+/// never changes the child's stdio or exit status handling.
+pub type ChildObserver = Arc<dyn Fn(u32) + Send + Sync>;
+
+static CHILD_OBSERVER: Mutex<Option<ChildObserver>> = Mutex::new(None);
+
+/// Installs the callback that observes every spawned child, or clears it.
+pub fn set_child_observer(observer: Option<ChildObserver>) {
+    *CHILD_OBSERVER.lock().unwrap_or_else(|e| e.into_inner()) = observer;
+}
+
+fn child_observer() -> Option<ChildObserver> {
+    CHILD_OBSERVER
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// A builder object for an external process, similar to [`std::process::Command`].
@@ -416,6 +439,9 @@ impl ProcessBuilder {
         let wait_result = (|| {
             let cmd = self.build_command();
             let (mut child, argfile) = spawn(cmd)?;
+            if let Some(observer) = child_observer() {
+                observer.as_ref()(child.id());
+            }
             let out = child.stdout.take().unwrap();
             let err = child.stderr.take().unwrap();
             read2(out, err, &mut |is_out, data, eof| {
