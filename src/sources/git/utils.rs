@@ -1331,6 +1331,92 @@ mod tests {
         assert!(!is_short_hash_of("1234567", oid));
         assert!(!is_short_hash_of(&format!("{FULL_SHA1}0"), oid));
     }
+
+    struct ResolveFixture {
+        _dir: tempfile::TempDir,
+        repo: git2::Repository,
+        first: gix::ObjectId,
+        second: gix::ObjectId,
+        annotated_tag: git2::Oid,
+    }
+
+    fn resolve_fixture() -> ResolveFixture {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init_bare(dir.path()).unwrap();
+        let (first, second, annotated_tag) = {
+            let sig = git2::Signature::new("t", "t@example.com", &git2::Time::new(0,0)).unwrap();
+            let tree_id = repo.treebuilder(None).unwrap().write().unwrap();
+            let tree = repo.find_tree(tree_id).unwrap();
+            let first = repo.commit(None, &sig, &sig, "first", &tree, &[]).unwrap();
+            let parent = repo.find_commit(first).unwrap();
+            let second = repo
+                .commit(None, &sig, &sig, "second", &tree, &[&parent])
+                .unwrap();
+            repo.reference("refs/remotes/origin/main", second, false, "")
+                .unwrap();
+            repo.reference_symbolic(
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+                false,
+                "",
+            )
+                .unwrap();
+            repo.reference("refs/remotes/origin/tags/light", first, false, "")
+                .unwrap();
+            let tag = repo
+                .tag_annotation_create("annotated", parent.as_object(), &sig, "msg")
+                .unwrap();
+            repo.reference("refs/remotes/origin/tags/annotated", tag, false, "")
+                .unwrap();
+            (first, second, tag)
+        };
+        ResolveFixture {
+            _dir: dir,
+            repo,
+            first: git2_to_gix_oid(first).unwrap(),
+            second: git2_to_gix_oid(second).unwrap(),
+            annotated_tag,
+        }
+    }
+
+    fn resolve(f: &ResolveFixture, r: GitReference) -> Option<gix::ObjectId> {
+        resolve_ref(&r, &f.repo).ok()
+    }
+
+    #[test]
+    fn resolve_ref_branch_and_default_branch() {
+        let f = resolve_fixture();
+        assert_eq!(resolve(&f, GitReference::Branch("main".into())), Some(f.second));
+        assert_eq!(resolve(&f, GitReference::DefaultBranch), Some(f.second));
+    }
+
+    #[test]
+    fn resolve_ref_tags_peel_to_commit() {
+        let f = resolve_fixture();
+        assert_eq!(resolve(&f, GitReference::Tag("light".into())), Some(f.first));
+        assert_eq!(resolve(&f, GitReference::Tag("annotated".into())), Some(f.first));
+    }
+
+    #[test]
+    fn resolve_ref_revs() {
+        let f = resolve_fixture();
+        let full = f.first.to_string();
+        assert_eq!(resolve(&f, GitReference::Rev(full.clone())), Some(f.first));
+        assert_eq!(resolve(&f, GitReference::Rev(full[..7].into())), Some(f.first));
+        let refname = "refs/remotes/origin/main".to_string();
+        assert_eq!(resolve(&f, GitReference::Rev(refname)), Some(f.second));
+        // A rev naming an annotated tag object resolves to the tagged commit.
+        let tag = f.annotated_tag.to_string();
+        assert_eq!(resolve(&f, GitReference::Rev(tag)), Some(f.first));
+    }
+
+    #[test]
+    fn resolve_ref_missing_is_error() {
+        let f = resolve_fixture();
+        assert_eq!(resolve(&f, GitReference::Branch("nope".into())), None);
+        assert_eq!(resolve(&f, GitReference::Tag("nope".into())), None);
+        assert_eq!(resolve(&f, GitReference::Rev("nope".into())), None);
+    }
 }
 
 /// Parses a full hex object ID
