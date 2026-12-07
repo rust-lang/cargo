@@ -6,6 +6,14 @@
 //! field of `/proc/<pid>/status` every 20 ms until the child is reaped, then
 //! reports the highest value it saw to the gate. The observer is a generic
 //! hook in `cargo-util`, so that crate gains no dependency on Cargo.
+//!
+//! A rustc wrapper is a process between Cargo and the compiler: with
+//! `RUSTC_WRAPPER` set, the direct child is the wrapper and the compiler is
+//! its child. Tree mode follows `/proc/<pid>/task/<tid>/children` and samples
+//! the whole descendant set, so the estimate is rustc's peak, not the
+//! wrapper's. A wrapper run with no descendant and no rustc direct child is a
+//! cache hit (kache restored the artifact without starting rustc); it records
+//! nothing, keeping the previous real estimate instead of poisoning it.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -98,15 +106,142 @@ pub fn uninstall() {
     cargo_util::process_builder::set_child_observer(None);
 }
 
+/// Reads the direct children of every thread of `pid`.
+///
+/// Linux exposes a process's children per thread in
+/// `/proc/<pid>/task/<tid>/children`; reading all threads covers a wrapper
+/// that spawns the compiler from a worker thread. Read errors (a vanished
+/// process) are ignored.
+#[cfg(target_os = "linux")]
+fn child_pids(pid: u32) -> Vec<u32> {
+    let mut pids = Vec::new();
+    let Ok(tasks) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return pids;
+    };
+    for task in tasks.flatten() {
+        let Ok(children) = std::fs::read_to_string(task.path().join("children")) else {
+            continue;
+        };
+        for part in children.split_whitespace() {
+            if let Ok(child) = part.parse::<u32>() {
+                if child != pid && !pids.contains(&child) {
+                    pids.push(child);
+                }
+            }
+        }
+    }
+    pids
+}
+
+/// Non-Linux hosts have no `/proc`; tree mode is never enabled there.
+#[cfg(not(target_os = "linux"))]
+fn child_pids(_pid: u32) -> Vec<u32> {
+    Vec::new()
+}
+
+/// Reads the highest `VmHWM` over `pid` and its descendants, and whether any
+/// descendant was seen. The traversal is bounded so a pathological tree cannot
+/// keep the sampler alive.
+#[cfg(target_os = "linux")]
+fn read_vm_hwm_tree(pid: u32) -> (Option<u64>, bool) {
+    let mut peak = read_vm_hwm(pid);
+    let mut saw_descendant = false;
+    let mut queue = vec![pid];
+    let mut visited = 0usize;
+    while let Some(parent) = queue.pop() {
+        if visited >= 64 {
+            break;
+        }
+        for child in child_pids(parent) {
+            if visited >= 64 {
+                break;
+            }
+            visited += 1;
+            saw_descendant = true;
+            if let Some(value) = read_vm_hwm(child) {
+                peak = Some(peak.map_or(value, |current| current.max(value)));
+            }
+            queue.push(child);
+        }
+    }
+    (peak, saw_descendant)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn read_vm_hwm_tree(pid: u32) -> (Option<u64>, bool) {
+    (read_vm_hwm(pid), false)
+}
+
+/// Whether the direct child is itself the compiler (a wrapper that `exec`s
+/// rustc instead of spawning it). Linux only; `/proc/<pid>/exe` is the target.
+#[cfg(target_os = "linux")]
+fn direct_is_rustc(pid: u32) -> bool {
+    std::fs::read_link(format!("/proc/{pid}/exe"))
+        .ok()
+        .and_then(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().starts_with("rustc"))
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn direct_is_rustc(_pid: u32) -> bool {
+    false
+}
+
+/// Tree mode is on when a rustc wrapper is in play, or when the run asks for it
+/// explicitly. The explicit switch covers a `build.rustc-wrapper` that is not
+/// present in the process environment.
+fn tree_sampling_enabled() -> bool {
+    if !cfg!(target_os = "linux") {
+        return false;
+    }
+    let wrapper = std::env::var_os("RUSTC_WRAPPER")
+        .map(|value| !value.is_empty())
+        .unwrap_or(false);
+    let explicit = std::env::var_os("CARGO_MEM_SAMPLE_TREE")
+        .map(|value| value.to_string_lossy().as_ref() == "1")
+        .unwrap_or(false);
+    wrapper || explicit
+}
+
+/// A tree-mode run records only when it saw a descendant or the direct child is
+/// rustc; a wrapper with neither is a cache hit and must not overwrite the last
+/// real estimate with the wrapper's small peak.
+fn should_record(tree: bool, saw_descendant: bool, direct_is_compiler: bool) -> bool {
+    !tree || saw_descendant || direct_is_compiler
+}
+
 fn sample(pid: u32, unit_key: &str, recorder: &dyn SampleRecorder) {
+    let tree = tree_sampling_enabled();
     let mut peak = 0u64;
+    let mut saw_descendant = false;
+    let mut direct_is_compiler = false;
+    let mut first = true;
     loop {
-        match read_vm_hwm(pid) {
+        let (value, saw) = if tree {
+            read_vm_hwm_tree(pid)
+        } else {
+            (read_vm_hwm(pid), false)
+        };
+        if first {
+            // The process may already be gone; only a live first read can name
+            // the executable. An exec-style wrapper leaves the direct pid as
+            // rustc, so this keeps its peak recordable.
+            direct_is_compiler = tree && direct_is_rustc(pid);
+            first = false;
+        }
+        saw_descendant |= saw;
+        match value {
             Some(value) => peak = peak.max(value),
             // The child was reaped (or `/proc` is unavailable): stop watching.
             None => break,
         }
         thread::sleep(Duration::from_millis(20));
+    }
+    if !should_record(tree, saw_descendant, direct_is_compiler) {
+        return;
     }
     recorder.record(unit_key, peak);
 }
@@ -229,5 +364,51 @@ mod tests {
     fn picks_the_peak_not_the_current_resident_size() {
         let contents = "VmHWM:\t 9000 kB\nVmRSS:\t 1000 kB\n";
         assert_eq!(parse_vm_hwm(contents), Some(9000 * 1024));
+    }
+
+    #[test]
+    fn cache_hit_policy_keeps_the_last_real_estimate() {
+        assert!(
+            should_record(false, false, false),
+            "direct mode always records"
+        );
+        assert!(
+            should_record(true, true, false),
+            "a seen descendant is measured"
+        );
+        assert!(
+            should_record(true, false, true),
+            "an exec-style rustc is measured"
+        );
+        assert!(
+            !should_record(true, false, false),
+            "a wrapper with no descendant and no rustc direct child is a cache hit"
+        );
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn tree_sampling_sees_a_grandchild() {
+        let mut child = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg("sleep 0.5 & wait")
+            .spawn()
+            .expect("spawn shell");
+        let pid = child.id();
+        let mut saw_descendant = false;
+        let mut peak = None;
+        for _ in 0..50 {
+            let (value, saw) = read_vm_hwm_tree(pid);
+            saw_descendant |= saw;
+            peak = peak.or(value);
+            if saw_descendant {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(saw_descendant, "the shell's sleep child must be found");
+        assert!(peak.is_some(), "the tree sampler must read a live VmHWM");
     }
 }
