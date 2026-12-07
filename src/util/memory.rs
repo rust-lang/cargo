@@ -73,7 +73,7 @@ impl MemoryGate {
             debug!("memory-aware scheduling is only available on Linux");
             return Ok(None);
         }
-        let ceiling = cgroup::ceiling();
+        let ceiling = cgroup::ceiling()?;
         let plan = ceiling.saturating_sub(settings.reserve);
         let store_path = EstimateStore::path(target_dir);
         let store = EstimateStore::load(&store_path);
