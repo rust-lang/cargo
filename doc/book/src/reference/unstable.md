@@ -79,6 +79,7 @@ Each new feature described below should explain how to use it.
     * [sbom](#sbom) --- Generates SBOM pre-cursor files for compiled artifacts
     * [feature-unification](#feature-unification) --- Enable new feature unification modes in workspaces
     * [lockfile-publish-time](#lockfile-publish-time) --- Limit resolver to packages older than the specified time
+    * [version-availability](#version-availability) --- Consider availability during version selection.
 * Output behavior
     * [artifact-dir](#artifact-dir) --- Adds a directory where artifacts are copied to.
     * [Different binary name](#different-binary-name) --- Assign a name to the built binary that is separate from the crate name.
@@ -160,6 +161,49 @@ The list of features passed to cargo's `-Zallow-features` is also passed
 to any Rust tools that cargo ends up calling (like `rustc` or
 `rustdoc`). Thus, if you run `cargo -Zallow-features=`, no unstable
 Cargo _or_ Rust features can be used.
+
+## version-availability
+
+* Tracking Issue: [#17821](https://github.com/rust-lang/cargo/issues/17821)
+* RFC: [#4016](https://rust-lang.github.io/rfcs/4016-registry-crate-unavailability.html)
+
+The `version-availability` feature prepares for resolver changes that consider versions'
+`availability` field. It currently has no effect.
+
+### Added to Registry Index
+
+#### Unavailable versions
+
+A registry may withhold a package version by setting the `availability` field
+in its index entry to a value besides `available` and also setting `"yanked": true`,
+so that tools unaware of `availability` avoid the version. Yanking a package directly
+does not change the value of `availability`.
+
+An unavailable package version's `.crate` file is not served. The endpoint should
+respond 404 and serve a body explaining the status and linking to a webpage about
+the crate's status and/or registry policies. The body should not not name an 
+alternative  download location.
+
+When a period of unavailability ends, the registry restores the author's requested
+yank state. A yank or unyank requested while the package version is unavailable
+is recorded and takes effect on release.
+
+The value of `pubtime` is not impacted by changes to the `availability` field.
+
+### Added to Dependency Resolution
+
+#### Unavailable versions
+
+Unavailable versions are those that a registry has marked as
+not accessible for usage. When the resolver is building the graph, it will
+ignore all unavailable versions, including those that already exist
+in the `Cargo.lock` file, and report an error if no other
+version satisfies the requirement.
+
+### Edit to Index Format / JSON Schema
+
+The JSON objects should not be modified after they are added, except for the
+`yanked` and `availability` fields, whose value may change at any time.
 
 ## no-index-update
 * Original Issue: [#3479](https://github.com/rust-lang/cargo/issues/3479)
