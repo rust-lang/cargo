@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -10,7 +10,7 @@ use url::Url;
 
 use cargo_util::Sha256;
 
-use super::FeatureMap;
+pub type FeatureMap = BTreeMap<String, Vec<String>>;
 
 pub type RequestCallback = Box<dyn Send + Fn(&Request, &HttpServer) -> Response>;
 
