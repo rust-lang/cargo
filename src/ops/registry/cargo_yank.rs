@@ -102,6 +102,11 @@ fn warn_no_newer_version(
         return Ok(());
     };
 
+    // 0.0.z matches 0.0.z only, so there is never a compatible version.
+    if version.major == 0 && version.minor == 0 {
+        return Ok(());
+    }
+
     let _lock = gctx.acquire_package_cache_lock(CacheLockMode::DownloadExclusive)?;
     let dep = Dependency::parse(name, None, source_id)?;
     let summaries = crate::util::block_on(source.query_vec(&dep, QueryKind::Exact))?;
