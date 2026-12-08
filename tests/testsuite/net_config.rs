@@ -1,5 +1,9 @@
 //! Tests for network configuration.
 
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::thread;
+
 use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::registry::Package;
@@ -127,4 +131,68 @@ Caused by:
 
 "#]])
         .run();
+}
+
+#[cargo_test]
+fn git2_curl_http_debug_redacts_authorization() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let mut conn = BufReader::new(listener.accept().unwrap().0);
+        for line in conn.by_ref().lines() {
+            if line.unwrap().is_empty() {
+                break;
+            }
+        }
+        conn.get_mut()
+            .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+    });
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            &format!(
+                r#"
+                    [package]
+                    name = "foo"
+                    version = "0.0.1"
+                    edition = "2015"
+
+                    [dependencies.bar]
+                    git = "http://myuser:mypassword@{addr}/foo/bar"
+                "#
+            ),
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [net]
+                retry = 0
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    let output = p
+        .cargo("check")
+        .env("CARGO_NET_GIT_FETCH_WITH_CLI", "false")
+        .env("CARGO_HTTP_DEBUG", "true")
+        .env("CARGO_LOG", "network=debug")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[ERROR] failed to get `bar` as a dependency of package `foo v0.0.1 ([ROOT]/foo)`
+...
+  failed to receive HTTP 200 response: got 404; class=Net (12)
+
+"#]])
+        .run();
+    server.join().unwrap();
+
+    let stderr = std::str::from_utf8(&output.stderr).unwrap();
+    assert!(
+        stderr.contains("http-debug: > Authorization: [REDACTED]"),
+        "expected redacted authorization line in stderr:\n{stderr}"
+    );
 }
