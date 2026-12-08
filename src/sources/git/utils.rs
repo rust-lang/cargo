@@ -64,7 +64,7 @@ pub struct GitCheckout<'a> {
     /// Path to the root of the underlying Git repository on the local filesystem.
     path: PathBuf,
     /// The git revision this checkout is for.
-    revision: git2::Oid,
+    revision: gix::ObjectId,
     /// Underlying Git repository instance for this checkout.
     repo: git2::Repository,
 }
@@ -188,7 +188,6 @@ impl GitDatabase {
         gctx: &GlobalContext,
         quiet: bool,
     ) -> CargoResult<GitCheckout<'_>> {
-        let rev = gix_to_git2_oid(rev)?;
         // If the existing checkout exists, and it is fresh, use it.
         // A non-fresh checkout can happen if the checkout operation was
         // interrupted. In that case, the checkout gets deleted and a new
@@ -291,7 +290,7 @@ impl<'a> GitCheckout<'a> {
     /// * The `repo` will be the checked out Git repository.
     fn new(
         database: &'a GitDatabase,
-        revision: git2::Oid,
+        revision: gix::ObjectId,
         repo: git2::Repository,
     ) -> GitCheckout<'a> {
         let path = repo.workdir().unwrap_or_else(|| repo.path());
@@ -313,7 +312,7 @@ impl<'a> GitCheckout<'a> {
     fn clone_into(
         into: &Path,
         database: &'a GitDatabase,
-        revision: git2::Oid,
+        revision: gix::ObjectId,
         gctx: &GlobalContext,
     ) -> CargoResult<(GitCheckout<'a>, CheckoutGuard)> {
         let dirname = into.parent().unwrap();
@@ -344,7 +343,7 @@ note: please report this at <https://github.com/rust-lang/cargo/issues/17758>",
     /// Checks if the `HEAD` of this checkout points to the expected revision.
     fn is_fresh(&self) -> bool {
         match self.repo.revparse_single("HEAD") {
-            Ok(ref head) if head.id() == self.revision => {
+            Ok(ref head) if head.id().as_bytes() == self.revision.as_slice() => {
                 // See `CheckoutGuard` for why we check this
                 self.path.join(CHECKOUT_READY_LOCK).exists()
             }
@@ -1441,13 +1440,6 @@ mod tests {
 /// * <https://github.com/rust-lang/cargo/issues/13968>
 pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
     gix::ObjectId::from_hex(rev.as_bytes()).ok()
-}
-
-/// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
-///
-/// Temporary while migrating off libgit2; see #17824.
-fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
-    Ok(git2::Oid::from_bytes(id.as_slice())?)
 }
 
 pub(crate) fn open_gix_repo(path: &Path) -> CargoResult<gix::Repository> {

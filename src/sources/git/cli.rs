@@ -288,7 +288,7 @@ pub(crate) fn should_checkout_with_cli(gctx: &GlobalContext) -> bool {
 pub(crate) fn checkout_with_cli(
     into: &Path,
     database: &GitDatabase,
-    revision: git2::Oid,
+    revision: gix::ObjectId,
     gctx: &GlobalContext,
 ) -> CargoResult<git2::Repository> {
     debug!(target: "git-checkout", backend = "git-cli");

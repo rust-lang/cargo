@@ -299,10 +299,11 @@ where
 pub(crate) fn checkout_with_libgit2(
     into: &Path,
     database: &GitDatabase,
-    revision: git2::Oid,
+    revision: gix::ObjectId,
     gctx: &GlobalContext,
 ) -> CargoResult<git2::Repository> {
     debug!(target: "git-checkout", backend = "libgit2");
+    let revision = gix_to_git2_oid(revision)?;
 
     // we're doing a local filesystem-to-filesystem clone so there should
     // be no need to respect global configuration options, so pass in
@@ -568,4 +569,11 @@ unsafe fn init_git_transports(gctx: &GlobalContext) {
     unsafe {
         git2_curl::register(handle);
     }
+}
+
+/// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
+///
+/// Temporary while migrating off libgit2; see #17824.
+fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+    Ok(git2::Oid::from_bytes(id.as_slice())?)
 }
