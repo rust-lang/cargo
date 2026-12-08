@@ -226,9 +226,6 @@ impl HandleConfiguration {
             handle.verbose(true)?;
             tracing::debug!(target: "network", "{:#?}", curl::Version::get());
         }
-
-        // Enable HTTP/2 if possible.
-        crate::try_old_curl_http2_pipewait!(self.multiplexing, handle);
         Ok(())
     }
 }

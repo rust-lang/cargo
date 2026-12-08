@@ -128,6 +128,8 @@ impl Client {
         collector.debug = self.handle_config.verbose;
         let mut handle = curl::easy::Easy2::new(collector);
         self.handle_config.configure2(&mut handle)?;
+        // Enable HTTP/2 if possible.
+        crate::try_old_curl_http2_pipewait!(self.handle_config.multiplexing, handle);
 
         handle.url(&url)?;
         handle.follow_location(true)?;
