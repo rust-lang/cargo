@@ -11,10 +11,13 @@ use crate::util::MetricsCounter;
 use crate::util::Progress;
 use crate::util::errors::CargoResult;
 use crate::util::network;
-use crate::util::network::http::http_handle;
+use crate::util::network::http;
+use crate::util::network::http::HandleConfiguration;
 use crate::util::network::http::needs_custom_http_transport;
 
+use curl::easy::Easy2;
 use git2::ErrorClass;
+use git2_curl::GitHttpHandler;
 use tracing::debug;
 use tracing::info;
 use url::Url;
@@ -488,7 +491,7 @@ pub(crate) fn fetch_with_libgit2(
         //    well as construction of new transports.
         // 2. The argument is leaked.
         //
-        // We're clear on point (1) because this is the only `register` call we make in the
+        // We're clear on point (1) because this is the only `register2` call we make in the
         // cargo-binary and cargo-library is not officially supported and it is under a lock.
         // Technically, `git2_curl` also has a lock but that isn't part of their API guarantees.
         //
@@ -552,7 +555,7 @@ pub(crate) fn fetch_with_libgit2(
 ///
 /// # Safety
 ///
-/// See [git2_curl::register]
+/// See [git2_curl::register2]
 #[tracing::instrument(skip_all)]
 unsafe fn init_git_transports(gctx: &GlobalContext) {
     match needs_custom_http_transport(gctx) {
@@ -560,12 +563,20 @@ unsafe fn init_git_transports(gctx: &GlobalContext) {
         _ => return,
     }
 
-    let handle = match http_handle(gctx) {
-        Ok(handle) => handle,
-        Err(..) => return,
+    let Ok(config) = HandleConfiguration::new(gctx) else {
+        return;
     };
+    let mut handler = GitHttpHandler::default();
+    // Route curl debug logs through Cargo's redacting tracer instead of stderr.
+    if config.verbose {
+        handler.debug_function(http::debug);
+    }
+    let mut handle = Easy2::new(handler);
+    if config.configure2(&mut handle).is_err() || config.timeout.configure2(&mut handle).is_err() {
+        return;
+    }
 
     unsafe {
-        git2_curl::register(handle);
+        git2_curl::register2(handle);
     }
 }

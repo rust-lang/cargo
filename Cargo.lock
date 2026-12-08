@@ -1428,9 +1428,9 @@ dependencies = [
 
 [[package]]
 name = "git2-curl"
-version = "0.22.0"
+version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f1f6fe01327a2f7a1d6ee519c14651f79530aa4d64e870f4cf672efe697bea5"
+checksum = "96ab7589056d2981577153df746056a195c14c91abd5119bcc235f86d1a217e0"
 dependencies = [
  "curl",
  "git2",
