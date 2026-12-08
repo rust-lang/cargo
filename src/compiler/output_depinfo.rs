@@ -4,7 +4,7 @@
 use cargo_util::collections::HashSet;
 use cargo_util::paths::normalize_path;
 use std::collections::BTreeSet;
-use std::io::{BufWriter, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::{BuildRunner, FileFlavor, Unit, fingerprint};
@@ -154,6 +154,7 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         .map(|f| render_filename(f, basedir))
         .collect::<CargoResult<Vec<_>>>()?;
 
+    let mut seen_depinfo = HashSet::default();
     for output in build_runner.outputs(unit)?.iter().filter(|o| {
         !matches!(
             o.flavor,
@@ -162,29 +163,32 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
     }) {
         if let Some(ref link_dst) = output.hardlink {
             let output_path = link_dst.with_extension("d");
+            // Multiple uplifted outputs within a unit can share a `.d`
+            // destination (e.g., `libfoo.a` and `libfoo.so` for `staticlib` +
+            // `cdylib`). Only emit the first target for each `.d` path so
+            // byte-based change detection does not alternate rewrites across
+            // outputs while preserving single-target compatibility for build
+            // systems such as Ninja.
+            if !seen_depinfo.insert(output_path.clone()) {
+                continue;
+            }
             if success {
                 let target_fn = render_filename(link_dst, basedir)?;
 
-                // If nothing changed don't recreate the file which could alter
-                // its mtime
-                if let Ok(previous) = fingerprint::parse_rustc_dep_info(&output_path) {
-                    if previous
-                        .files
-                        .iter()
-                        .map(|(path, _checksum)| path)
-                        .eq(deps.iter().map(Path::new))
-                    {
-                        continue;
-                    }
-                }
-
-                // Otherwise write it all out
-                let mut outfile = BufWriter::new(paths::create(output_path)?);
-                write!(outfile, "{}:", target_fn)?;
+                let mut outfile = Vec::new();
+                write!(outfile, "{target_fn}:")?;
                 for dep in &deps {
-                    write!(outfile, " {}", dep)?;
+                    write!(outfile, " {dep}")?;
                 }
                 writeln!(outfile)?;
+
+                // Compare the serialized bytes (including target name and
+                // escaped paths) via a read-only check so an unchanged file
+                // keeps its mtime for external build systems and does not
+                // require write permission.
+                if paths::read_bytes(&output_path).ok().as_deref() != Some(outfile.as_slice()) {
+                    paths::write(&output_path, &outfile)?;
+                }
 
             // dep-info generation failed, so delete output file. This will
             // usually cause the build system to always rerun the build

@@ -259,9 +259,7 @@ fn no_rewrite_if_escaped_paths_are_unchanged() {
 
     p.cargo("build").run();
     assert_eq!(std::fs::read(&dep_info).unwrap(), original);
-    // Current behavior: escaped spaces in rendered paths do not match unescaped
-    // paths parsed back from the previous `.d` file, so Cargo rewrites it.
-    assert_ne!(
+    assert_eq!(
         FileTime::from_last_modification_time(&dep_info.metadata().unwrap()),
         before,
     );
