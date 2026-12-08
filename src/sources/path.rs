@@ -1224,3 +1224,51 @@ fn read_nested_packages(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walk_with_nested_dir_removed_after_listing() {
+        let root = tempfile::TempDir::new().unwrap();
+        let root = root.path();
+        let children = ["a", "b", "c"].map(|name| root.join(name));
+        for dir in &children {
+            fs::create_dir(dir).unwrap();
+        }
+
+        // `read_dir` order is platform dependent, so remove a sibling of
+        // whichever child is visited first, after the root was already listed.
+        let mut removed = None;
+        let mut visited = Vec::new();
+        let err = walk(root, &mut |dir| {
+            if dir != root && removed.is_none() {
+                let sibling = children.iter().find(|c| *c != dir).unwrap();
+                fs::remove_dir(sibling).unwrap();
+                removed = Some(sibling.clone());
+            }
+            visited.push(dir.to_path_buf());
+            Ok(true)
+        })
+        .unwrap_err();
+
+        let removed = removed.unwrap();
+        assert!(visited.contains(&removed));
+        assert_eq!(
+            err.to_string(),
+            format!("failed to read directory `{}`", removed.display())
+        );
+    }
+
+    #[test]
+    fn walk_errors_on_missing_root() {
+        let root = tempfile::TempDir::new().unwrap();
+        let missing = root.path().join("missing");
+
+        let err = walk(&missing, &mut |_| Ok(true)).unwrap_err();
+
+        let io_err = err.downcast_ref::<io::Error>().unwrap();
+        assert_eq!(io_err.kind(), io::ErrorKind::NotFound);
+    }
+}
