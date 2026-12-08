@@ -281,3 +281,23 @@ fn no_newer_version() {
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn newer_version_cannot_exist() {
+    let registry = registry::init();
+    setup("foo", "0.0.1");
+    Package::new("foo", "0.0.1").publish();
+
+    cargo_process("yank foo@0.0.1")
+        .replace_crates_io(registry.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[YANK] foo@0.0.1
+[WARNING] no newer version compatible with `foo@0.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
+
+"#]])
+        .run();
+}
