@@ -1114,6 +1114,14 @@ fn nested_paths(manifest: &Manifest) -> Vec<PathBuf> {
 }
 
 fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> CargoResult<()> {
+    walk_inner(path, true, callback)
+}
+
+fn walk_inner(
+    path: &Path,
+    is_root: bool,
+    callback: &mut dyn FnMut(&Path) -> CargoResult<bool>,
+) -> CargoResult<()> {
     if !callback(path)? {
         trace!("not processing {}", path.display());
         return Ok(());
@@ -1124,6 +1132,8 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
     let dirs = match fs::read_dir(path) {
         Ok(dirs) => dirs,
         Err(ref e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+        // A nested directory can be removed after its parent listed it.
+        Err(ref e) if !is_root && e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => {
             let cx = format!("failed to read directory `{}`", path.display());
             let e = anyhow::Error::from(e);
@@ -1135,7 +1145,7 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
     for dir in dirs {
         let dir = dir?;
         if dir.file_type()?.is_dir() {
-            walk(&dir.path(), callback)?;
+            walk_inner(&dir.path(), false, callback)?;
         }
     }
     Ok(())
@@ -1242,7 +1252,7 @@ mod tests {
         // whichever child is visited first, after the root was already listed.
         let mut removed = None;
         let mut visited = Vec::new();
-        let err = walk(root, &mut |dir| {
+        walk(root, &mut |dir| {
             if dir != root && removed.is_none() {
                 let sibling = children.iter().find(|c| *c != dir).unwrap();
                 fs::remove_dir(sibling).unwrap();
@@ -1251,14 +1261,13 @@ mod tests {
             visited.push(dir.to_path_buf());
             Ok(true)
         })
-        .unwrap_err();
+        .unwrap();
 
-        let removed = removed.unwrap();
-        assert!(visited.contains(&removed));
-        assert_eq!(
-            err.to_string(),
-            format!("failed to read directory `{}`", removed.display())
-        );
+        assert!(removed.is_some());
+        visited.sort();
+        let mut expected = vec![root.to_path_buf()];
+        expected.extend(children);
+        assert_eq!(visited, expected);
     }
 
     #[test]
