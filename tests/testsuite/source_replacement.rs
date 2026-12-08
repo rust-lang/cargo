@@ -75,6 +75,10 @@ fn token_sent_to_correct_registry() {
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
 [YANK] foo@0.0.1
+[WARNING] no newer version compatible with `foo@0.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();
@@ -84,6 +88,10 @@ fn token_sent_to_correct_registry() {
         .with_stderr_data(str![[r#"
 [UPDATING] `alternative` index
 [YANK] foo@0.0.1
+[WARNING] no newer version compatible with `foo@0.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();
@@ -135,6 +143,10 @@ fn yank_with_default_crates_io() {
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
 [YANK] foo@0.0.1
+[WARNING] no newer version compatible with `foo@0.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();
@@ -159,6 +171,10 @@ fn yank_with_default_alternative() {
         .with_stderr_data(str![[r#"
 [UPDATING] `alternative` index
 [YANK] foo@0.0.1
+[WARNING] no newer version compatible with `foo@0.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();

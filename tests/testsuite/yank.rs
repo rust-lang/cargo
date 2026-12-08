@@ -273,6 +273,10 @@ fn no_newer_version() {
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
 [YANK] foo@1.0.1
+[WARNING] no newer version compatible with `foo@1.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@1.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();
