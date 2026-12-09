@@ -866,6 +866,97 @@ fn package_feature_unification() {
 }
 
 #[cargo_test]
+fn package_feature_unification_shared_member_dependency() {
+    // `b` is selected and is also a dependency of `a`, which enables `dep/extra`.
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "package"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "2"
+                members = ["dep", "a", "b"]
+            "#,
+        )
+        .file(
+            "dep/Cargo.toml",
+            r#"
+                [package]
+                name = "dep"
+                version = "0.1.0"
+                edition = "2021"
+
+                [features]
+                extra = []
+            "#,
+        )
+        .file(
+            "dep/src/lib.rs",
+            r#"
+                pub struct T;
+                #[cfg(feature = "extra")]
+                pub fn extra() {}
+            "#,
+        )
+        .file(
+            "b/Cargo.toml",
+            r#"
+                [package]
+                name = "b"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                dep = { path = "../dep" }
+            "#,
+        )
+        .file("b/src/lib.rs", "pub fn make() -> dep::T { dep::T }")
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                b = { path = "../b" }
+                dep = { path = "../dep", features = ["extra"] }
+            "#,
+        )
+        .file(
+            "a/src/lib.rs",
+            r#"
+                pub fn f() -> dep::T {
+                    dep::extra();
+                    b::make()
+                }
+            "#,
+        )
+        .build();
+
+    p.cargo("check")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_status(101)
+        .with_stderr_contains("error[E0308]: mismatched types")
+        .run();
+
+    p.cargo("doc")
+        .arg("-Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["feature-unification"])
+        .with_status(101)
+        .with_stderr_contains("[ERROR] document output filename collision")
+        .run();
+}
+
+#[cargo_test]
 fn package_feature_unification_default_features() {
     let p = project()
         .file(
