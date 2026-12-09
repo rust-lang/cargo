@@ -1232,6 +1232,7 @@ impl<'a> TmpRegistry<'a> {
             features2: None,
             cksum,
             yanked: None,
+            availability: Default::default(),
             links: new_crate.links.map(|x| x.into()),
             rust_version: None,
             pubtime: None,

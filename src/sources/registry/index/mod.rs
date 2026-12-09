@@ -743,6 +743,7 @@ impl IndexSummary {
                     features2: Default::default(),
                     cksum: Default::default(),
                     yanked: Default::default(),
+                    availability: Default::default(),
                     links: Default::default(),
                     pubtime: Default::default(),
                 };

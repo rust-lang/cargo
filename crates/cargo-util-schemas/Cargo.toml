@@ -12,7 +12,7 @@ jiff = { workspace = true, features = ["std", "serde"] }
 schemars = { workspace = true, features = ["preserve_order", "semver1"], optional = true }
 semver.workspace = true
 serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true, optional = true }
+serde_json = { workspace = true }
 serde-untagged.workspace = true
 thiserror.workspace = true
 toml = { workspace = true, features = ["serde"] }
@@ -33,4 +33,4 @@ name = "manifest"
 harness = false
 
 [features]
-unstable-schema = ["dep:schemars", "dep:serde_json"]
+unstable-schema = ["dep:schemars"]
