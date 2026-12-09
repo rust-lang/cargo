@@ -8,6 +8,8 @@ on:
     tags:
       - "0.*"
 
+permissions: {}
+
 # Prevent multiple releases from starting at the same time.
 concurrency:
   group: release

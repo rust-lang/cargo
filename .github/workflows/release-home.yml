@@ -3,6 +3,8 @@ name: Publish the home crate
 on:
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   publish:
     name: Publish on crates.io
