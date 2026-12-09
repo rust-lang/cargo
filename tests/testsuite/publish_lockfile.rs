@@ -359,6 +359,68 @@ fn warn_package_with_yanked() {
 }
 
 #[cargo_test]
+fn fail_package_publish_with_unavailable() {
+    Package::new("bar", "0.1.0").publish();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            &pl_manifest(
+                "foo",
+                "0.0.1",
+                r#"
+                [dependencies]
+                bar = "0.1"
+                "#,
+            ),
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+    p.cargo("generate-lockfile").run();
+
+    cargo_test_support::registry::registry_path()
+        .join("3/b/bar")
+        .rm_rf();
+
+    Package::new("bar", "0.1.0")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    // flush the index metadata cache so we see bar is now unavailable
+    paths::cargo_home().join("registry/index").rm_rf();
+
+    Package::new("bar", "0.1.1").publish();
+    p.cargo("package --no-verify")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[PACKAGING] foo v0.0.1 ([ROOT]/foo)
+[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+
+"#]])
+        .run();
+
+    p.cargo("publish --dry-run --registry dummy-registry")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[PACKAGING] foo v0.0.1 ([ROOT]/foo)
+[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+[VERIFYING] foo v0.0.1 ([ROOT]/foo)
+[DOWNLOADING] crates ...
+[DOWNLOADED] bar v0.1.0 (registry `dummy-registry`)
+[COMPILING] bar v0.1.0
+[COMPILING] foo v0.0.1 ([ROOT]/foo/target/package/foo-0.0.1)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+[UPLOADING] foo v0.0.1 ([ROOT]/foo)
+[WARNING] aborting upload due to dry run
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn warn_install_with_yanked() {
     Package::new("bar", "0.1.0").yanked(true).publish();
     Package::new("bar", "0.1.1").publish();
@@ -408,6 +470,71 @@ dependencies = [
 [UPDATING] `dummy-registry` index
 [INSTALLING] foo v0.1.0
 [WARNING] package `bar v0.1.0` in Cargo.lock is yanked in registry `crates-io`
+[COMPILING] bar v0.1.0
+[COMPILING] foo v0.1.0
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+[REPLACING] [ROOT]/home/.cargo/bin/foo[EXE]
+[REPLACED] package `foo v0.1.0` with `foo v0.1.0` (executable `foo[EXE]`)
+[WARNING] be sure to add `[ROOT]/home/.cargo/bin` to your PATH to be able to run the installed binaries
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn fail_install_with_unavailable() {
+    Package::new("bar", "0.1.0")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.1.1").publish();
+    Package::new("foo", "0.1.0")
+        .dep("bar", "0.1")
+        .file("src/main.rs", "fn main() {}")
+        .file(
+            "Cargo.lock",
+            r#"
+[[package]]
+name = "bar"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "foo"
+version = "0.1.0"
+dependencies = [
+ "bar 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+            "#,
+        )
+        .publish();
+
+    cargo_process("install --locked foo")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[DOWNLOADING] crates ...
+[DOWNLOADED] foo v0.1.0 (registry `dummy-registry`)
+[INSTALLING] foo v0.1.0
+[DOWNLOADING] crates ...
+[DOWNLOADED] bar v0.1.0 (registry `dummy-registry`)
+[COMPILING] bar v0.1.0
+[COMPILING] foo v0.1.0
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+[INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
+[INSTALLED] package `foo v0.1.0` (executable `foo[EXE]`)
+[WARNING] be sure to add `[ROOT]/home/.cargo/bin` to your PATH to be able to run the installed binaries
+
+"#]])
+        .run();
+
+    // Try again without `--locked` to make sure it still uses the locked version.
+    cargo_process("install --force foo")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[INSTALLING] foo v0.1.0
 [COMPILING] bar v0.1.0
 [COMPILING] foo v0.1.0
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s

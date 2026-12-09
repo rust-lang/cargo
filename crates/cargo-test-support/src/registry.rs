@@ -514,6 +514,7 @@ pub struct Package {
     deps: Vec<Dependency>,
     files: Vec<PackageFile>,
     yanked: bool,
+    availability: Option<serde_json::Value>,
     features: FeatureMap,
     local: bool,
     alternative: bool,
@@ -1045,6 +1046,7 @@ fn save_new_crate(
         &file_cksum,
         new_crate.features,
         false,
+        None,
         new_crate.links,
         new_crate.rust_version.as_deref(),
         None,
@@ -1055,6 +1057,11 @@ fn save_new_crate(
 }
 
 impl Package {
+    /// Registry index value for an explicitly available version.
+    pub const AVAILABLE: &str = "available";
+    /// Registry index value for an unavailable version.
+    pub const UNAVAILABLE: &str = "unavailable";
+
     /// Creates a new package builder.
     /// Call `publish()` to finalize and build the package.
     pub fn new(name: &str, vers: &str) -> Package {
@@ -1068,6 +1075,7 @@ impl Package {
             deps: Vec::new(),
             files: Vec::new(),
             yanked: false,
+            availability: None,
             features: BTreeMap::new(),
             local: false,
             alternative: false,
@@ -1222,6 +1230,12 @@ impl Package {
         self
     }
 
+    /// Sets the value of the "availability" field.
+    pub fn availability(&mut self, availability: impl Into<serde_json::Value>) -> &mut Package {
+        self.availability = Some(availability.into());
+        self
+    }
+
     /// Specifies `package.edition`
     pub fn edition(&mut self, edition: &str) -> &mut Package {
         self.edition = Some(edition.to_owned());
@@ -1358,6 +1372,7 @@ impl Package {
                 &cksum,
                 self.features.clone(),
                 self.yanked,
+                self.availability.clone(),
                 self.links.clone(),
                 self.rust_version.as_deref(),
                 self.pubtime.as_deref(),
