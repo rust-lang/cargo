@@ -1473,19 +1473,24 @@ fn precise_unavailable() {
         .run();
 
     let lockfile = p.read_lockfile();
-    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"0.1.1\""));
+    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"0.1.0\""));
 
     p.cargo("update --precise 0.1.1 bar")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "^0.1"`
+  version 0.1.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.0 ([ROOT]/foo)`
 
 "#]])
         .run();
 
     let lockfile = p.read_lockfile();
-    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"0.1.1\""));
+    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"0.1.0\""));
 }
 
 #[cargo_test]

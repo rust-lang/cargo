@@ -1321,10 +1321,10 @@ fn unavailable_are_not_used() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 2 packages to highest compatible versions
 [DOWNLOADING] crates ...
-[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
-[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
-[CHECKING] baz v0.0.2
-[CHECKING] bar v0.0.2
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
@@ -1379,10 +1379,10 @@ fn unknown_availability_is_not_used() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 2 packages to highest compatible versions
 [DOWNLOADING] crates ...
-[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
-[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
-[CHECKING] baz v0.0.2
-[CHECKING] bar v0.0.2
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
@@ -1437,10 +1437,10 @@ fn non_string_availability_is_not_used() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 2 packages to highest compatible versions
 [DOWNLOADING] crates ...
-[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
-[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
-[CHECKING] baz v0.0.2
-[CHECKING] bar v0.0.2
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
@@ -1611,9 +1611,14 @@ fn relying_on_unavailable_is_bad() {
     p.cargo("generate-lockfile")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 2 packages to highest compatible versions
+[ERROR] failed to select a version for the requirement `baz = "=0.0.2"`
+  version 0.0.2 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `bar v0.0.1`
+    ... which satisfies dependency `bar = "*"` of package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -1736,9 +1741,13 @@ fn unavailable_in_lockfiles_are_bad() {
     p.cargo("check")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+[ERROR] failed to select a version for the requirement `bar = "*"` (locked to 0.0.1)
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -1746,9 +1755,13 @@ fn unavailable_in_lockfiles_are_bad() {
     p.cargo("update")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 0 packages to highest compatible versions
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -1803,9 +1816,13 @@ fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles() {
     p.cargo("check")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+[ERROR] failed to select a version for the requirement `bar = "*"` (locked to 0.0.1)
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -1817,7 +1834,7 @@ fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
+  version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 
@@ -1883,10 +1900,13 @@ fn unavailable_in_lockfiles_are_ok_for_other_update() {
     p.cargo("update")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[UPDATING] baz v0.0.1 -> v0.0.2
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -1894,9 +1914,13 @@ fn unavailable_in_lockfiles_are_ok_for_other_update() {
     p.cargo("update baz")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 0 packages to highest compatible versions
+[ERROR] failed to select a version for the requirement `bar = "*"` (locked to 0.0.1)
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -1952,15 +1976,13 @@ fn unavailable_in_lockfiles_is_not_ok_despite_new_dep() {
     p.cargo("check")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[ADDING] baz v0.0.1
-[DOWNLOADING] crates ...
-[DOWNLOADED] baz v0.0.1 (registry `dummy-registry`)
-[CHECKING] baz v0.0.1
-[CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();

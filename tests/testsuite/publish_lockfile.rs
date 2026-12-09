@@ -392,29 +392,27 @@ fn fail_package_publish_with_unavailable() {
     p.cargo("package --no-verify")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[PACKAGING] foo v0.0.1 ([ROOT]/foo)
-[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+[ERROR] failed to select a version for the requirement `bar = "^0.1"` (locked to 0.1.0)
+  version 0.1.0 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
 
     p.cargo("publish --dry-run --registry dummy-registry")
         .arg("-Zversion-availability")
+        .with_status(101)
         .masquerade_as_nightly_cargo(&["version-availability"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[PACKAGING] foo v0.0.1 ([ROOT]/foo)
-[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
-[VERIFYING] foo v0.0.1 ([ROOT]/foo)
-[DOWNLOADING] crates ...
-[DOWNLOADED] bar v0.1.0 (registry `dummy-registry`)
-[COMPILING] bar v0.1.0
-[COMPILING] foo v0.0.1 ([ROOT]/foo/target/package/foo-0.0.1)
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
-[UPLOADING] foo v0.0.1 ([ROOT]/foo)
-[WARNING] aborting upload due to dry run
+[ERROR] failed to select a version for the requirement `bar = "^0.1"` (locked to 0.1.0)
+  version 0.1.0 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
 
 "#]])
         .run();
@@ -511,36 +509,32 @@ dependencies = [
     cargo_process("install --locked foo")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [DOWNLOADING] crates ...
 [DOWNLOADED] foo v0.1.0 (registry `dummy-registry`)
 [INSTALLING] foo v0.1.0
-[DOWNLOADING] crates ...
-[DOWNLOADED] bar v0.1.0 (registry `dummy-registry`)
-[COMPILING] bar v0.1.0
-[COMPILING] foo v0.1.0
-[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
-[INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
-[INSTALLED] package `foo v0.1.0` (executable `foo[EXE]`)
-[WARNING] be sure to add `[ROOT]/home/.cargo/bin` to your PATH to be able to run the installed binaries
+[ERROR] failed to select a version for the requirement `bar = "^0.1"` (locked to 0.1.0)
+  version 0.1.0 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.1.0`
 
 "#]])
         .run();
 
     // Try again without `--locked` to make sure it still uses the locked version.
     cargo_process("install --force foo")
+        .with_status(101)
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [INSTALLING] foo v0.1.0
-[COMPILING] bar v0.1.0
-[COMPILING] foo v0.1.0
-[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
-[REPLACING] [ROOT]/home/.cargo/bin/foo[EXE]
-[REPLACED] package `foo v0.1.0` with `foo v0.1.0` (executable `foo[EXE]`)
-[WARNING] be sure to add `[ROOT]/home/.cargo/bin` to your PATH to be able to run the installed binaries
+[ERROR] failed to select a version for the requirement `bar = "^0.1"` (locked to 0.1.0)
+  version 0.1.0 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.1.0`
 
 "#]])
         .run();

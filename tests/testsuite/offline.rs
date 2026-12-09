@@ -124,7 +124,7 @@ fn offline_avoids_unavailable() {
         .run();
 
     let lockfile = p.read_lockfile();
-    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"1.0.0\""));
+    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"1.0.1\""));
 }
 
 #[cargo_test]

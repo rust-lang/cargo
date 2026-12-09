@@ -276,6 +276,9 @@ pub(super) fn activation_error(
                             writeln!(&mut msg, "  version {} is unavailable", summary.version());
                     }
                 }
+                IndexSummary::Unavailable(summary) => {
+                    let _ = writeln!(&mut msg, "  version {} is unavailable", summary.version());
+                }
                 IndexSummary::Yanked(summary) => {
                     let _ = writeln!(&mut msg, "  version {} is yanked", summary.version());
                 }
@@ -572,6 +575,7 @@ fn alt_names(
         .into_iter()
         .map(|s| match s {
             IndexSummary::Candidate(sum)
+            | IndexSummary::Unavailable(sum)
             | IndexSummary::Yanked(sum)
             | IndexSummary::Offline(sum)
             | IndexSummary::Unsupported(sum, _)
