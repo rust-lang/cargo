@@ -392,7 +392,7 @@ fn custom_apple_target_defaults_split_debuginfo() {
       "features": [],
       "mode": "build",
       "pkg_id": "path+[ROOTURL]/foo#0.1.0",
-      "platform": "[ROOT]/foo/custom-darwin.json",
+      "platform": "[..]/foo/custom-darwin.json",
       "profile": {
         "codegen_backend": null,
         "codegen_units": null,
