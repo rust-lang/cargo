@@ -3,8 +3,10 @@
 use std::fs;
 
 use crate::prelude::*;
+use crate::utils::cargo_process;
 use cargo_test_support::project;
 use cargo_test_support::registry;
+use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 
 fn setup(name: &str, version: &str) {
@@ -238,6 +240,59 @@ fn prefixed_v_in_version() {
 
 Caused by:
   unexpected character 'v' while parsing major version number
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn no_newer_version() {
+    let registry = registry::init();
+    setup("foo", "1.0.0");
+    setup("foo", "1.0.1");
+    Package::new("foo", "1.0.0").publish();
+    Package::new("foo", "1.0.1").publish();
+
+    Package::new("foo", "1.0.2").yanked(true).publish();
+    Package::new("foo", "1.1.0-alpha.1").publish();
+    Package::new("foo", "2.0.0").publish();
+
+    // This doesn't warn
+    cargo_process("yank foo@1.0.0")
+        .replace_crates_io(registry.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[YANK] foo@1.0.0
+
+"#]])
+        .run();
+
+    // This warns
+    cargo_process("yank foo@1.0.1")
+        .replace_crates_io(registry.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[YANK] foo@1.0.1
+[WARNING] no newer version compatible with `foo@1.0.1` is available
+ |
+ = [NOTE] resolving a dependency on `foo@1.0.1` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn newer_version_cannot_exist() {
+    let registry = registry::init();
+    setup("foo", "0.0.1");
+    Package::new("foo", "0.0.1").publish();
+
+    cargo_process("yank foo@0.0.1")
+        .replace_crates_io(registry.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[YANK] foo@0.0.1
 
 "#]])
         .run();

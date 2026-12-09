@@ -198,6 +198,10 @@ fn yank() {
 {"v":1,"registry":{"index-url":"[..]","name":"alternative","headers":[..]},"kind":"get","operation":"read"}
 {"v":1,"registry":{"index-url":"[..]","name":"alternative"},"kind":"get","operation":"yank","name":"foo","vers":"0.1.0"}
 [YANK] foo@0.1.0
+[WARNING] no newer version compatible with `foo@0.1.0` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.1.0` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();
