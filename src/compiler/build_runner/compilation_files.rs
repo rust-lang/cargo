@@ -424,11 +424,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         };
         let info = bcx.target_data.info(kind);
         let (file_types, _) = info
-            .rustc_outputs(
-                CompileMode::Build,
-                &TargetKind::Bin,
-                bcx.target_data.short_name(&kind),
-            )
+            .rustc_outputs(CompileMode::Build, &TargetKind::Bin)
             .expect("target must support `bin`");
 
         let file_type = file_types
@@ -673,10 +669,9 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         let out_dir = self.output_dir(unit);
 
         let info = bcx.target_data.info(unit.kind);
-        let triple = bcx.target_data.short_name(&unit.kind);
-        let (file_types, unsupported) =
-            info.rustc_outputs(unit.mode, unit.target.kind(), triple)?;
+        let (file_types, unsupported) = info.rustc_outputs(unit.mode, unit.target.kind())?;
         if file_types.is_empty() {
+            let triple = bcx.target_data.short_name(&unit.kind);
             if !unsupported.is_empty() {
                 let unsupported_strs: Vec<_> = unsupported.iter().map(|ct| ct.as_str()).collect();
                 anyhow::bail!(

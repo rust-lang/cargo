@@ -890,7 +890,7 @@ fn new_unit_dep(
         state.ws.is_member(pkg),
         is_local,
         unit_for,
-        kind,
+        state.target_data.info(kind),
     );
     new_unit_dep_with_profile(
         state,

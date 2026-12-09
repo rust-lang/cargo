@@ -343,3 +343,92 @@ fn custom_target_ignores_filepath() {
 "#]])
         .run();
 }
+
+#[cargo_test(nightly, reason = "requires -Zjson-target-spec and -Zunstable-options")]
+fn custom_apple_target_defaults_split_debuginfo() {
+    // A custom Apple target spec whose filename does not contain `-apple-`
+    // should still default `split-debuginfo` to `unpacked` via `target_vendor = "apple"`.
+    let spec = std::process::Command::new("rustc")
+        .env("RUSTC_BOOTSTRAP", "1")
+        .args([
+            "--print=target-spec-json",
+            "-Zunstable-options",
+            "--target=aarch64-apple-darwin",
+        ])
+        .output()
+        .expect("rustc --print=target-spec-json");
+    assert!(spec.status.success());
+    let spec_json = String::from_utf8(spec.stdout).expect("utf8 target spec json");
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [profile.dev]
+                debug = "line-tables-only"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file("custom-darwin.json", &spec_json)
+        .build();
+
+    p.cargo("build --lib --target custom-darwin.json --unit-graph")
+        .args(&["-Zunstable-options", "-Zjson-target-spec"])
+        .masquerade_as_nightly_cargo(&["unit-graph", "json-target-spec"])
+        .with_stdout_data(
+            str![[r#"
+{
+  "roots": [
+    0
+  ],
+  "units": [
+    {
+      "dependencies": [],
+      "features": [],
+      "mode": "build",
+      "pkg_id": "path+[ROOTURL]/foo#0.1.0",
+      "platform": "[ROOT]/foo/custom-darwin.json",
+      "profile": {
+        "codegen_backend": null,
+        "codegen_units": null,
+        "debug_assertions": true,
+        "debuginfo": "line-tables-only",
+        "incremental": false,
+        "lto": "false",
+        "name": "dev",
+        "opt_level": "0",
+        "overflow_checks": true,
+        "panic": "unwind",
+        "rpath": false,
+        "split_debuginfo": "unpacked",
+        "strip": "{...}",
+        "trim_paths": "none"
+      },
+      "target": {
+        "crate_types": [
+          "lib"
+        ],
+        "doc": true,
+        "doctest": true,
+        "edition": "2021",
+        "kind": [
+          "lib"
+        ],
+        "name": "foo",
+        "src_path": "[ROOT]/foo/src/lib.rs",
+        "test": true
+      }
+    }
+  ],
+  "version": 1
+}
+"#]]
+            .is_json(),
+        )
+        .run();
+}

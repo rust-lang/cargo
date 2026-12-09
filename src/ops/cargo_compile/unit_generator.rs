@@ -152,7 +152,7 @@ impl<'a> UnitGenerator<'a, '_> {
                     self.ws.is_member(pkg),
                     is_local,
                     unit_for,
-                    kind,
+                    self.target_data.info(kind),
                 );
                 let kind = kind.for_target(target);
                 self.interner.intern(

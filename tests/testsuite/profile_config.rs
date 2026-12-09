@@ -375,7 +375,7 @@ fn named_config_profile() {
     // foo -> middle -> bar -> dev
     // middle exists in Cargo.toml, the others in .cargo/config.toml
     use super::config::GlobalContextBuilder;
-    use cargo::compiler::CompileKind;
+    use cargo::compiler::{CompileKind, RustcTargetData};
     use cargo::workspace::profiles::{Profiles, UnitFor};
     use cargo::workspace::{PackageId, Workspace};
     use std::fs;
@@ -433,7 +433,16 @@ fn named_config_profile() {
 
     // normal package
     let kind = CompileKind::Host;
-    let p = profiles.get_profile(a_pkg, None, true, true, UnitFor::new_normal(kind), kind);
+    let target_data = RustcTargetData::new(&ws, &[kind]).unwrap();
+    let host_info = target_data.info(kind);
+    let p = profiles.get_profile(
+        a_pkg,
+        None,
+        true,
+        true,
+        UnitFor::new_normal(kind),
+        host_info,
+    );
     assert_eq!(p.name, "foo");
     assert_eq!(p.codegen_units, Some(2)); // "foo" from config
     assert_eq!(p.opt_level, "1"); // "middle" from manifest
@@ -448,7 +457,7 @@ fn named_config_profile() {
         true,
         true,
         UnitFor::new_host(false, kind),
-        kind,
+        host_info,
     );
     assert_eq!(bo.name, "foo");
     assert_eq!(bo.codegen_units, Some(6)); // "foo" build override from config
@@ -458,7 +467,14 @@ fn named_config_profile() {
     assert_eq!(bo.overflow_checks, true); // SAME as normal
 
     // package overrides
-    let po = profiles.get_profile(dep_pkg, None, false, true, UnitFor::new_normal(kind), kind);
+    let po = profiles.get_profile(
+        dep_pkg,
+        None,
+        false,
+        true,
+        UnitFor::new_normal(kind),
+        host_info,
+    );
     assert_eq!(po.name, "foo");
     assert_eq!(po.codegen_units, Some(7)); // "foo" package override from config
     assert_eq!(po.opt_level, "1"); // SAME as normal

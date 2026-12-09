@@ -21,7 +21,7 @@
 //! The precedence is explained in [`ProfileMaker`].
 //! The algorithm happens within [`ProfileMaker::get_profile`].
 
-use crate::compiler::{CompileKind, CompileTarget, Unit};
+use crate::compiler::{CompileKind, CompileTarget, TargetInfo, Unit};
 use crate::context;
 use crate::resolver::Resolve;
 use crate::resolver::features::FeaturesFor;
@@ -66,8 +66,6 @@ pub struct Profiles {
     original_profiles: BTreeMap<InternedString, TomlProfile>,
     /// The profile the user requested to use.
     requested_profile: InternedString,
-    /// The host target for rustc being used by this `Profiles`.
-    rustc_host: InternedString,
     /// Whether `-Zhint-min-opt-level` was passed, enabling the
     /// `hints.min-opt-level` manifest key.
     hint_min_opt_level: bool,
@@ -85,7 +83,6 @@ impl Profiles {
         };
         let mut profiles = merge_config_profiles(ws, requested_profile)?;
         let rustc = ws.gctx().load_global_rustc(Some(ws))?;
-        let rustc_host = rustc.host;
 
         let mut profile_makers = Profiles {
             incremental,
@@ -93,7 +90,6 @@ impl Profiles {
             by_name: HashMap::default(),
             original_profiles: profiles.clone(),
             requested_profile,
-            rustc_host,
             hint_min_opt_level: gctx.cli_unstable().hint_min_opt_level,
         };
 
@@ -298,7 +294,7 @@ impl Profiles {
         is_member: bool,
         is_local: bool,
         unit_for: UnitFor,
-        kind: CompileKind,
+        target_info: &TargetInfo,
     ) -> Profile {
         let maker = self.get_profile_maker(&self.requested_profile).unwrap();
         let min_opt_level = if self.hint_min_opt_level {
@@ -330,11 +326,7 @@ impl Profiles {
         // and it's typically much faster than running `dsymutil` on all builds
         // in incremental cases.
         if profile.debuginfo.is_turned_on() && profile.split_debuginfo.is_none() {
-            let target = match &kind {
-                CompileKind::Host => self.rustc_host.as_str(),
-                CompileKind::Target(target) => target.short_name(),
-            };
-            if target.contains("-apple-") {
+            if target_info.has_cfg("target_vendor", "apple") {
                 profile.split_debuginfo = Some("unpacked".into());
             }
         }

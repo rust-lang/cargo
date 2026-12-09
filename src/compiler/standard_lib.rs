@@ -195,7 +195,7 @@ fn generate_roots(
                 /*is_member*/ false,
                 /*is_local*/ false,
                 unit_for,
-                kind,
+                target_data.info(kind),
             );
             list.push(interner.intern(
                 pkg,
