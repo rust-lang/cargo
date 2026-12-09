@@ -144,6 +144,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       CARGO_PUBLIC_NETWORK_TESTS: 1
       CARGO_TEST_REQUIRE_EXTERNAL_TOOLS: 1
+      MATRIX_RUST: ${{ matrix.rust }}
     strategy:
       matrix:
         include:
@@ -211,7 +212,7 @@ jobs:
     # so that we can predictably handle updates if necessary (and not randomly
     # when GitHub updates its image).
     - run: rustup update --no-self-update stable
-    - run: rustup update --no-self-update ${{ matrix.rust }} && rustup default ${{ matrix.rust }}
+    - run: rustup update --no-self-update ${MATRIX_RUST} && rustup default ${MATRIX_RUST}
     - run: rustup target add ${{ matrix.other }}
       if: matrix.os != 'ubuntu-24.04-arm' # cross-compile tests are disabled on ARM machines
     - run: rustup target add wasm32-unknown-unknown
