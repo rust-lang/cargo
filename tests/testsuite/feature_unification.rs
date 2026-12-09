@@ -944,15 +944,32 @@ fn package_feature_unification_shared_member_dependency() {
     p.cargo("check")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_status(101)
-        .with_stderr_contains("error[E0308]: mismatched types")
+        .with_stderr_data(
+            str![[r#"
+[CHECKING] dep v0.1.0 ([ROOT]/foo/dep)
+[CHECKING] b v0.1.0 ([ROOT]/foo/b)
+[CHECKING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
         .run();
 
     p.cargo("doc")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
-        .with_status(101)
-        .with_stderr_contains("[ERROR] document output filename collision")
+        .with_stderr_data(
+            str![[r#"
+[DOCUMENTING] dep v0.1.0 ([ROOT]/foo/dep)
+[DOCUMENTING] b v0.1.0 ([ROOT]/foo/b)
+[DOCUMENTING] a v0.1.0 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+[GENERATED] [ROOT]/foo/target/doc/dep/index.html and 2 other files
+
+"#]]
+            .unordered(),
+        )
         .run();
 }
 
@@ -1890,15 +1907,14 @@ fn feature_unification_of_cli_features_within_workspace() {
 "#]])
         .run();
 
+    // Only `child` depends on `grandchild`, so only it gets `grandchild/a`; `parent` resolves
+    // without it, as `cargo check -p parent` would.
     p.cargo("check -F grandchild/a")
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
         .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package")
-        .with_stderr_data(str![[r#"
-[CHECKING] parent v0.1.0 ([ROOT]/foo/parent)
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
-
-"#]])
+        .with_status(101)
+        .with_stderr_contains("error[E0432]: unresolved import `child::a`")
         .run();
 
     p.cargo("check -F grandchild/a")
@@ -1906,6 +1922,7 @@ fn feature_unification_of_cli_features_within_workspace() {
         .masquerade_as_nightly_cargo(&["feature-unification"])
         .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "workspace")
         .with_stderr_data(str![[r#"
+[CHECKING] parent v0.1.0 ([ROOT]/foo/parent)
 [FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
@@ -1925,10 +1942,8 @@ fn feature_unification_of_cli_features_within_workspace() {
         .arg("-Zfeature-unification")
         .masquerade_as_nightly_cargo(&["feature-unification"])
         .env("CARGO_RESOLVER_FEATURE_UNIFICATION", "package")
-        .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
-
-"#]])
+        .with_status(101)
+        .with_stderr_contains("error[E0432]: unresolved import `child::a`")
         .run();
 
     p.cargo("check -F grandchild/a --workspace --exclude grandchild")
