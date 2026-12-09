@@ -168,8 +168,10 @@ Cargo _or_ Rust features can be used.
 * Tracking Issue: [#17821](https://github.com/rust-lang/cargo/issues/17821)
 * RFC: [#4016](https://rust-lang.github.io/rfcs/4016-registry-crate-unavailability.html)
 
-The `version-availability` feature prepares for resolver changes that consider versions'
-`availability` field. It currently has no effect.
+The `-Z version-availability` flag considers the `availability` field for index entries.
+Any value for this field besides `available` or unset will be treated as unavailable.
+Unavailable versions are skipped during resolution. Resolution fails if no available
+version satisfies the requirement, or an unavailable version is pinned in a `Cargo.lock`.
 
 ### Added to Registry Index
 
