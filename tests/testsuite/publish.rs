@@ -3525,23 +3525,19 @@ fn wait_for_unavailable_publish() {
             "#,
         )
         .file("src/lib.rs", "")
-        .file(".cargo/config.toml", "[publish]\ntimeout = 1\n")
         .build();
 
-    // Cargo times out while looking for the (invisible to it) unavailable package
-    // and assumes success
     p.cargo("publish --no-verify")
         .arg("-Zversion-availability")
-        .arg("-Zpublish-timeout")
-        .masquerade_as_nightly_cargo(&["version-availability", "publish-timeout"])
+        .masquerade_as_nightly_cargo(&["version-availability"])
         .replace_crates_io(registry.index_url())
-        .with_status(0)
+        .with_status(101)
         .with_stderr_data(str![[r#"
 ...
 [UPLOADED] foo v0.0.1 to registry `crates-io`
 [NOTE] waiting for foo v0.0.1 to be available at registry `crates-io`
 [HELP] you may press ctrl-c to skip waiting; the crate should be available shortly
-[WARNING] timed out waiting for foo v0.0.1 to be available in registry `crates-io`
+[ERROR] foo@0.0.1 was uploaded, but marked as unavailable by registry `crates-io`
 ...
 "#]])
         .run();
