@@ -355,21 +355,21 @@ impl TargetInfo {
                 None => !features::is_nightly_toolchain(&rustc.version),
             };
 
+            let rustdocflags = extra_args(
+                gctx,
+                requested_kinds,
+                &rustc.host,
+                Some(&cfg),
+                kind,
+                Flags::Rustdoc,
+            )?;
             return Ok(TargetInfo {
                 crate_type_process,
                 crate_types: RefCell::new(map),
                 sysroot,
                 sysroot_target_libdir,
                 rustflags: rustflags.into(),
-                rustdocflags: extra_args(
-                    gctx,
-                    requested_kinds,
-                    &rustc.host,
-                    Some(&cfg),
-                    kind,
-                    Flags::Rustdoc,
-                )?
-                .into(),
+                rustdocflags: rustdocflags.into(),
                 cfg,
                 supports_std,
                 support_split_debuginfo,

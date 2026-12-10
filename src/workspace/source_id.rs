@@ -108,9 +108,10 @@ impl SourceId {
             // file that defines the registry, or whenever Cargo displays it to the user.
             assert!(url.as_str().starts_with("sparse+"));
         }
+        let canonical_url = CanonicalUrl::new(&url)?;
         let source_id = SourceId::wrap(SourceIdInner {
             kind,
-            canonical_url: CanonicalUrl::new(&url)?,
+            canonical_url,
             url,
             precise: None,
             registry_key: key,
