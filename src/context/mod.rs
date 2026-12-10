@@ -89,9 +89,6 @@ use crate::compiler::shared_storage;
 use crate::config::ConfigLoader;
 use crate::config::ConfigReader;
 use crate::config::Env;
-pub use crate::config::{
-    ConfigError, ConfigKey, ConfigStore, ConfigValue, Definition, OptValue, Scope, Value,
-};
 use crate::ops::RegistryCredentialConfig;
 use crate::sources::CRATES_IO_INDEX;
 use crate::sources::CRATES_IO_REGISTRY;
@@ -105,6 +102,10 @@ use crate::util::{CanonicalUrl, closest_msg, internal};
 use crate::util::{Filesystem, IntoUrl, IntoUrlWithBase, Rustc};
 use crate::workspace::global_cache_tracker::{DeferredGlobalLastUse, GlobalCacheTracker};
 use crate::workspace::{CliUnstable, SourceId, Workspace, WorkspaceRootConfig, features};
+
+pub use crate::config::{
+    ConfigError, ConfigKey, ConfigStore, ConfigValue, Definition, OptValue, Scope, Value,
+};
 
 mod target;
 pub use target::{TargetCfgConfig, TargetConfig};

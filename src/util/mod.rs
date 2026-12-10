@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use self::canonical_url::CanonicalUrl;
-pub(crate) use self::counter::MetricsCounter;
 pub use self::dependency_queue::DependencyQueue;
 pub use self::diagnostic_server::RustfixDiagnosticServer;
 pub use self::edit_distance::{closest, closest_msg, edit_distance};
@@ -14,7 +13,6 @@ pub use self::hasher::StableHasher;
 pub use self::hex::{hash_u64, short_hash, to_hex};
 pub use self::into_url::IntoUrl;
 pub use self::into_url_with_base::IntoUrlWithBase;
-pub(crate) use self::io::LimitErrorReader;
 pub use self::lockserver::{LockServer, LockServerClient, LockServerStarted};
 pub use self::logger::BuildLogger;
 pub use self::once::OnceExt;
@@ -30,6 +28,9 @@ pub use self::workspace::{
     print_available_examples, print_available_packages, print_available_tests,
 };
 pub use crate::context::{ConfigValue, GlobalContext, cargo_home};
+
+pub(crate) use self::counter::MetricsCounter;
+pub(crate) use self::io::LimitErrorReader;
 
 pub mod auth;
 pub mod cache_lock;
@@ -75,6 +76,7 @@ mod vcs;
 mod workspace;
 
 pub use cargo_util_terminal::style;
+
 pub(crate) use futures::executor::block_on;
 pub(crate) use futures::executor::block_on_stream;
 

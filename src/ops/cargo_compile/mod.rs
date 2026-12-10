@@ -39,6 +39,8 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use cargo_util::collections::{HashMap, HashSet};
+use cargo_util_schemas::core::CrateType;
+use cargo_util_terminal::report::{Group, Level, Origin};
 
 use crate::compiler::UserIntent;
 use crate::compiler::unit_dependencies::build_unit_dependencies;
@@ -64,8 +66,6 @@ use crate::workspace::profiles::Profiles;
 use crate::workspace::{PackageId, PackageSet, SourceId, TargetKind, Workspace};
 
 mod compile_filter;
-use cargo_util_schemas::core::CrateType;
-use cargo_util_terminal::report::{Group, Level, Origin};
 pub use compile_filter::{CompileFilter, FilterRule, LibRule};
 
 pub(super) mod unit_generator;

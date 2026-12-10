@@ -30,6 +30,7 @@ use crate::workspace::PackageId;
 
 mod compilation_files;
 use self::compilation_files::CompilationFiles;
+
 pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
 
 /// Collection of all the stuff that is needed to perform a build.

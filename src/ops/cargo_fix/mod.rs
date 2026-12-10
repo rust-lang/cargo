@@ -52,7 +52,6 @@ use rustfix::diagnostics::Diagnostic;
 use semver::Version;
 use tracing::{debug, trace, warn};
 
-pub use self::fix_edition::fix_edition;
 use crate::compiler::CompileKind;
 use crate::compiler::RustcTargetData;
 use crate::ops::resolve::WorkspaceResolve;
@@ -67,6 +66,8 @@ use crate::workspace::PackageIdSpecQuery as _;
 use crate::workspace::editor::manifest::LocalManifest;
 use crate::workspace::{Edition, MaybePackage, Package, PackageId, Workspace};
 use crate::{drop_eprint, drop_eprintln};
+
+pub use self::fix_edition::fix_edition;
 
 mod fix_edition;
 
