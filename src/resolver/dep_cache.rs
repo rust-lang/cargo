@@ -97,7 +97,10 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
                         summaries.push(summary);
                     }
                 }
-                _ => {}
+                IndexSummary::Unavailable(_)
+                | IndexSummary::Offline(_)
+                | IndexSummary::Unsupported(_, _)
+                | IndexSummary::Invalid(_) => {}
             })
             .await?;
 
