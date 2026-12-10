@@ -84,7 +84,7 @@ use crate::util::OnceExt as _;
 use crate::util::VersionReqMatchMode;
 use crate::util::cache_lock::{CacheLock, CacheLockMode, CacheLocker};
 use crate::util::errors::CargoResult;
-use crate::util::network::http::{HandleConfiguration, configure_http_handle, http_handle};
+use crate::util::network::http::HandleConfiguration;
 use crate::util::network::http_async;
 use crate::util::{CanonicalUrl, closest_msg, internal};
 use crate::util::{Filesystem, IntoUrl, IntoUrlWithBase, Rustc};
@@ -96,7 +96,6 @@ use cargo_credential::Secret;
 use cargo_util::paths;
 use cargo_util_schemas::manifest::RegistryName;
 use cargo_util_terminal::{Shell, Verbosity};
-use curl::easy::Easy;
 use itertools::Itertools;
 use jiff::Timestamp;
 use url::Url;
@@ -183,8 +182,6 @@ pub struct GlobalContext {
     unstable_flags: CliUnstable,
     /// Cli flags of the form "-Z something"
     unstable_flags_cli: Option<Vec<String>>,
-    /// A handle on curl easy mode for http calls
-    easy: OnceLock<Mutex<Easy>>,
     /// Cache of the `SourceId` for crates.io
     crates_io_source_id: OnceLock<SourceId>,
     /// If false, don't cache `rustc --version --verbose` invocations
@@ -327,7 +324,6 @@ impl GlobalContext {
             jobserver,
             unstable_flags: CliUnstable::default(),
             unstable_flags_cli: None,
-            easy: Default::default(),
             crates_io_source_id: Default::default(),
             cache_rustc_info,
             invocation_instant: Instant::now(),
@@ -1205,19 +1201,6 @@ impl GlobalContext {
 
     pub fn jobserver_from_env(&self) -> Option<&jobserver::Client> {
         self.jobserver
-    }
-
-    pub fn http(&self) -> CargoResult<&Mutex<Easy>> {
-        let http = self
-            .easy
-            .try_borrow_with(|| http_handle(self).map(Into::into))?;
-        {
-            let mut http = http.lock().unwrap();
-            http.reset();
-            let timeout = configure_http_handle(self, &mut http)?;
-            timeout.configure(&mut http)?;
-        }
-        Ok(http)
     }
 
     pub fn http_async(&self) -> CargoResult<&http_async::Client> {

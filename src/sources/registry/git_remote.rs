@@ -9,6 +9,7 @@ use crate::sources::registry::{LoadResponse, RegistryConfig, RegistryData};
 use crate::util::cache_lock::CacheLockMode;
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
+use crate::util::network::http::HandleConfiguration;
 use crate::util::{Filesystem, GlobalContext};
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{GitReference, PackageId, SourceId};
@@ -236,13 +237,9 @@ impl<'gctx> GitRegistry<'gctx> {
 
         debug!("updating the index");
 
-        // Ensure that we'll actually be able to acquire an HTTP handle later on
-        // once we start trying to download crates. This will weed out any
-        // problems with `.cargo/config` configuration related to HTTP.
-        //
-        // This way if there's a problem the error gets printed before we even
-        // hit the index, which may not actually read this configuration.
-        self.gctx.http()?;
+        // Validate HTTP config before fetching the index (which may not read
+        // it) so misconfigurations surface early without creating a handle.
+        HandleConfiguration::new(self.gctx)?;
 
         self.prepare()?;
         self.head.set(None);

@@ -5,7 +5,6 @@ use std::str;
 use std::time::Duration;
 
 use anyhow::bail;
-use curl::easy::Easy;
 use curl::easy::Easy2;
 use curl::easy::InfoType;
 use curl::easy::SslOpt;
@@ -17,23 +16,6 @@ use crate::CargoResult;
 use crate::GlobalContext;
 use crate::context::SslVersionConfig;
 use crate::context::SslVersionConfigRange;
-
-/// Creates a new HTTP handle with appropriate global configuration for cargo.
-pub fn http_handle(gctx: &GlobalContext) -> CargoResult<Easy> {
-    let (mut handle, timeout) = http_handle_and_timeout(gctx)?;
-    timeout.configure(&mut handle)?;
-    Ok(handle)
-}
-
-pub fn http_handle_and_timeout(gctx: &GlobalContext) -> CargoResult<(Easy, HttpTimeout)> {
-    // The timeout option for libcurl by default times out the entire transfer,
-    // but we probably don't want this. Instead we only set timeouts for the
-    // connect phase as well as a "low speed" timeout so if we don't receive
-    // many bytes in a large-ish period of time then we time out.
-    let mut handle = Easy::new();
-    let timeout = configure_http_handle(gctx, &mut handle)?;
-    Ok((handle, timeout))
-}
 
 // Only use a custom transport if any HTTP options are specified,
 // such as proxies or custom certificate authorities.
@@ -56,12 +38,6 @@ pub struct HandleConfiguration {
     pub timeout: HttpTimeout,
     pub verbose: bool,
     pub multiplexing: bool,
-}
-
-pub fn configure_http_handle(gctx: &GlobalContext, handle: &mut Easy) -> CargoResult<HttpTimeout> {
-    let configuration = HandleConfiguration::new(gctx)?;
-    configuration.configure(handle)?;
-    Ok(configuration.timeout)
 }
 
 impl HandleConfiguration {
@@ -152,36 +128,6 @@ impl HandleConfiguration {
         Ok(handle)
     }
 
-    pub fn configure(&self, handle: &mut Easy) -> Result<(), curl::Error> {
-        if let Some(v) = &self.proxy {
-            handle.proxy(&v)?;
-        }
-        if let Some(v) = &self.cainfo {
-            handle.cainfo(&v)?;
-        }
-        if let Some(v) = &self.proxy_cainfo {
-            handle.proxy_cainfo(&v)?;
-        }
-        if let Some(v) = &self.ssl_options {
-            handle.ssl_options(&v)?;
-        }
-        handle.useragent(&self.useragent)?;
-        // Empty string accept encoding expands to the encodings supported by the current libcurl.
-        handle.accept_encoding("")?;
-        if let Some(v) = &self.ssl_version {
-            handle.ssl_version(v.clone())?;
-        }
-        if let Some((min, max)) = &self.ssl_min_max_version {
-            handle.ssl_min_max_version(min.clone(), max.clone())?;
-        }
-        if self.verbose {
-            handle.verbose(true)?;
-            tracing::debug!(target: "network", "{:#?}", curl::Version::get());
-            handle.debug_function(debug)?;
-        }
-        Ok(())
-    }
-
     pub fn configure2<T>(&self, handle: &mut Easy2<T>) -> Result<(), curl::Error> {
         if let Some(v) = &self.proxy {
             handle.proxy(&v)?;
@@ -208,9 +154,6 @@ impl HandleConfiguration {
             handle.verbose(true)?;
             tracing::debug!(target: "network", "{:#?}", curl::Version::get());
         }
-
-        // Enable HTTP/2 if possible.
-        crate::try_old_curl_http2_pipewait!(self.multiplexing, handle);
         Ok(())
     }
 }
@@ -288,18 +231,6 @@ impl HttpTimeout {
             dur: Duration::new(seconds, 0),
             low_speed_limit,
         })
-    }
-
-    pub fn configure(&self, handle: &mut Easy) -> CargoResult<()> {
-        // The timeout option for libcurl by default times out the entire
-        // transfer, but we probably don't want this. Instead we only set
-        // timeouts for the connect phase as well as a "low speed" timeout so
-        // if we don't receive many bytes in a large-ish period of time then we
-        // time out.
-        handle.connect_timeout(self.dur)?;
-        handle.low_speed_time(self.dur)?;
-        handle.low_speed_limit(self.low_speed_limit)?;
-        Ok(())
     }
 
     pub fn configure2<T>(&self, handle: &mut Easy2<T>) -> Result<(), curl::Error> {
