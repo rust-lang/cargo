@@ -308,5 +308,8 @@ Instead, it is encouraged to use the CLI interface to drive Cargo. The [`cargo
 metadata`] command can be used to obtain information about the current project
 (the [`cargo_metadata`] crate provides a Rust interface to this command).
 
+See the [Cargo Plugins category] on crates.io for a list of third-party subcommands.
+
 [`cargo metadata`]: ../commands/cargo-metadata.md
 [`cargo_metadata`]: https://crates.io/crates/cargo_metadata
+[Cargo Plugins category]: https://crates.io/categories/development-tools::cargo-plugins
