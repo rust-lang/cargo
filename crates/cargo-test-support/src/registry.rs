@@ -758,12 +758,12 @@ impl HttpServer {
             }
 
             let req = Request {
+                url,
+                method,
+                body,
                 authorization,
                 if_modified_since,
                 if_none_match,
-                method,
-                url,
-                body,
             };
             let response = self.route(&req);
             let buf = buf.get_mut();

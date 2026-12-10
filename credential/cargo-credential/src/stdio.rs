@@ -63,8 +63,8 @@ mod imp {
             }
 
             Ok(ReplacementGuard {
-                previous,
                 std_handle,
+                previous,
             })
         }
     }
@@ -115,8 +115,8 @@ mod imp {
             }
 
             Ok(ReplacementGuard {
-                previous,
                 std_fileno,
+                previous,
             })
         }
     }
