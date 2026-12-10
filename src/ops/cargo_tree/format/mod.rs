@@ -114,7 +114,7 @@ impl<'a> fmt::Display for Display<'a> {
                     }
                 }
             }
-            Node::Feature { name, node_index } => {
+            Node::Feature { node_index, name } => {
                 let for_node = self.graph.node(*node_index);
                 match for_node {
                     Node::Package { package_id, .. } => {

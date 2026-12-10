@@ -430,7 +430,7 @@ impl<'a> UnitGenerator<'a, '_> {
                     let mut libs = Vec::new();
                     let compile_mode = to_compile_mode(self.intent);
                     for proposal in self.filter_targets(Target::is_lib, false, compile_mode) {
-                        let Proposal { target, pkg, .. } = proposal;
+                        let Proposal { pkg, target, .. } = proposal;
                         if matches!(self.intent, UserIntent::Doctest) && !target.doctestable() {
                             let types = target.rustc_crate_types();
                             let types_str: Vec<&str> = types.iter().map(|t| t.as_str()).collect();

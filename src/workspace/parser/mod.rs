@@ -1232,9 +1232,9 @@ fn inner_dependency_inherit_with<'a>(
         workspace: _,
 
         features,
-        optional,
         default_features,
         default_features2,
+        optional,
         public,
 
         _unused_keys: _,

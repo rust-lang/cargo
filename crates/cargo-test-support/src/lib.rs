@@ -1138,9 +1138,9 @@ impl Execs {
             }
             Err(e) => {
                 if let Some(ProcessError {
+                    code,
                     stdout: Some(stdout),
                     stderr: Some(stderr),
-                    code,
                     ..
                 }) = e.downcast_ref::<ProcessError>()
                 {

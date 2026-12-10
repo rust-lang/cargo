@@ -182,9 +182,9 @@ fn run_doc_tests(
 
     for doctest_info in &compilation.to_doc_test {
         let Doctest {
+            unit,
             args,
             unstable_opts,
-            unit,
             linker,
             script_metas,
             env,
