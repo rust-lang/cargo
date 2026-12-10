@@ -10,11 +10,43 @@ A full-featured registry that supports publishing will additionally need to
 have a web API service that conforms to the API used by Cargo. The web API is
 described in [Registry Web API].
 
-Commercial and community projects are available for building and running a
-registry. See <https://github.com/rust-lang/cargo/wiki/Third-party-registries>
-for a list of what is available.
+The following is a (non-exhaustive) list of commercial and community-developed
+[registries] and tools for supporting registries[^1].
+
+## Commercial Registries
+
+* [AWS CodeArtifact](https://docs.aws.amazon.com/codeartifact/latest/ug/using-cargo.html)
+* [Azure Artifacts](https://learn.microsoft.com/azure/devops/artifacts/get-started-cargo)
+* [Cloudsmith](https://cloudsmith.com/product/formats/cargo)
+* [Inedo ProGet](https://docs.inedo.com/docs/proget/feeds/cargo)
+* [JFrog Artifactory](https://docs.jfrog.com/artifactory/docs/cargo-repositories)
+* [Shipyard.rs](https://shipyard.rs)
+* [Sonatype Nexus Repository](https://help.sonatype.com/en/rust-cargo.html)
+
+## Open-source Registries
+
+* [Alexandrie](https://hirevo.github.io/alexandrie/introduction.html)
+* [Cratery](https://github.com/cenotelie/cratery)
+* [Crates Registry](https://github.com/TalRoni/crates-registry)
+* [Estuary](https://github.com/onelson/estuary)
+* [Gitea](https://docs.gitea.com/usage/packages/cargo/)
+* [gitlab-cargo-shim](https://github.com/w4/gitlab-cargo-shim)
+* [Kellnr](https://kellnr.io/)
+* [Ktra](https://book.ktra.dev/)
+* [Margo](https://github.com/integer32llc/margo)
+* [Meuse](https://github.com/mcorbin/meuse)
+* [Panamax](https://github.com/panamax-rs/panamax)
+
+## Other tools and libraries
+
+* [cargo index](https://github.com/ehuss/cargo-index) - A demonstration CLI and API, not intended for production use.
+* [cargo-http-registry](https://github.com/d-e-s-o/cargo-http-registry) - A cargo registry allowing for quick publishing (and downloading) of crates locally.
+* [registry_api](https://github.com/Protryon/registry_api) - Server-side Cargo registry API library.
+
+[^1]: This list is not an endorsement.
 
 [Registry Web API]: registry-web-api.md
 [Registry Index]: registry-index.md
 [`cargo publish`]: ../commands/cargo-publish.md
 [`cargo package`]: ../commands/cargo-package.md
+[registries]: registries.md
