@@ -32,6 +32,7 @@ use crate::ops::registry::RegistryClient;
 use crate::ops::registry::RegistrySourceIds;
 use crate::resolver::CliFeatures;
 use crate::sources::CRATES_IO_REGISTRY;
+use crate::sources::IndexSummary;
 use crate::sources::RegistrySource;
 use crate::sources::SourceConfigMap;
 use crate::sources::source::QueryKind;
@@ -459,8 +460,16 @@ fn verify_unpublished(
         Some(&pkg.version().to_exact_req().to_string()),
         source_ids.replacement,
     )?;
-    let duplicate_query = crate::util::block_on(source.query_vec(&query, QueryKind::Exact))?;
-    if !duplicate_query.is_empty() {
+
+    let duplicate_query =
+        crate::util::block_on(source.query_vec(&query, QueryKind::RejectedVersions))?;
+    let already_published = duplicate_query.iter().any(|vers| {
+        matches!(
+            vers,
+            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) | IndexSummary::Unavailable(_)
+        )
+    });
+    if already_published {
         // Move the registry error earlier in the publish process.
         // Since dry-run wouldn't talk to the registry to get the error, we downgrade it to a
         // warning.

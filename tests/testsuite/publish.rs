@@ -220,24 +220,14 @@ fn duplicate_version_unavailable() {
 "#]])
         .run();
 
-    // Cargo ignores the unavailable version and treats this as a success
-
     p.cargo("publish")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
         .replace_crates_io(registry_dupl.index_url())
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
-[PACKAGING] foo v0.0.0 ([ROOT]/foo)
-[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
-[VERIFYING] foo v0.0.0 ([ROOT]/foo)
-[COMPILING] foo v0.0.0 ([ROOT]/foo/target/package/foo-0.0.0)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
-[UPLOADING] foo v0.0.0 ([ROOT]/foo)
-[UPLOADED] foo v0.0.0 to registry `crates-io`
-[NOTE] waiting for foo v0.0.0 to be available at registry `crates-io`
-[HELP] you may press ctrl-c to skip waiting; the crate should be available shortly
-[PUBLISHED] foo v0.0.0 at registry `crates-io`
+[ERROR] crate foo@0.0.0 already exists on crates.io index
 
 "#]])
         .run();
