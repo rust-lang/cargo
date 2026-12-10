@@ -249,6 +249,7 @@ cargo-credential-libsecret.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 cargo-credential-macos-keychain.workspace = true
+curl = { workspace = true, features = ["spnego"] }
 
 [target.'cfg(not(windows))'.dependencies]
 openssl = { workspace = true, optional = true }
