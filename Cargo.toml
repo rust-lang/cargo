@@ -144,6 +144,7 @@ correctness = { level = "warn", priority = -1 }
 dbg_macro = "warn"
 disallowed_methods = "warn"
 disallowed_types = "warn"
+inconsistent_struct_constructor = "warn"
 print_stderr = "warn"
 print_stdout = "warn"
 self_named_module_files = "warn"

@@ -1047,9 +1047,9 @@ impl AnyDependencyTable<String> {
         Ok(TomlInheritedDependency {
             workspace: workspace.into(),
             features,
-            optional,
             default_features,
             default_features2,
+            optional,
             public,
             _unused_keys,
         })
@@ -1075,7 +1075,6 @@ impl<P: Clone> Default for TomlDetailedDependency<P> {
     fn default() -> Self {
         Self {
             version: Default::default(),
-            builtin: Default::default(),
             registry: Default::default(),
             registry_index: Default::default(),
             path: Default::default(),
@@ -1084,6 +1083,7 @@ impl<P: Clone> Default for TomlDetailedDependency<P> {
             branch: Default::default(),
             tag: Default::default(),
             rev: Default::default(),
+            builtin: Default::default(),
             features: Default::default(),
             optional: Default::default(),
             default_features: Default::default(),

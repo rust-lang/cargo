@@ -72,9 +72,9 @@ impl Env {
         let normalized_env = make_normalized_env(&env);
         Self {
             env,
+            normalized_env,
             #[cfg(windows)]
             case_insensitive_env,
-            normalized_env,
         }
     }
 

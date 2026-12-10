@@ -310,11 +310,11 @@ impl GlobalContext {
         GlobalContext {
             cargo_home: Filesystem::new(cargo_home),
             shell: Mutex::new(shell),
-            cwd,
-            search_stop_path: None,
             config: Default::default(),
             credentials_config: Default::default(),
             cli_config: None,
+            cwd,
+            search_stop_path: None,
             cargo_exe: Default::default(),
             rustdoc: Default::default(),
             extra_verbose: false,

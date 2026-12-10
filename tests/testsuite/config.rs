@@ -39,8 +39,8 @@ impl GlobalContextBuilder {
             env: HashMap::default(),
             unstable: Vec::new(),
             config_args: Vec::new(),
-            root: None,
             cwd: None,
+            root: None,
             enable_nightly_features: false,
         }
     }

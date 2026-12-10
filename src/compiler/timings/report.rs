@@ -318,9 +318,9 @@ fn write_unit_table(ctx: &RenderContext<'_>, f: &mut impl Write) -> CargoResult<
             name,
             version,
             target,
+            features,
             duration,
             peak_memory,
-            features,
             ..
         } = unit;
 

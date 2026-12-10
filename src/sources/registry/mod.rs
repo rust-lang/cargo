@@ -486,13 +486,14 @@ impl<'gctx> RegistrySource<'gctx> {
         let _ = registry_base.create_dir();
         cargo_util::paths::exclude_from_backups_and_indexing(&registry_base.into_path_unlocked());
 
+        let index = index::RegistryIndex::new(source_id, ops.index_path(), gctx);
         RegistrySource {
             name: name.into(),
+            source_id,
             src_path: gctx.registry_source_path().join(name),
             gctx,
-            source_id,
-            index: index::RegistryIndex::new(source_id, ops.index_path(), gctx),
             ops,
+            index,
             selected_precise_yanked: RefCell::new(HashSet::default()),
         }
     }

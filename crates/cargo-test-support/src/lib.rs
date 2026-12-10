@@ -1131,24 +1131,24 @@ impl Execs {
             Ok(out) => {
                 self.match_output(out.status.code(), &out.stdout, &out.stderr)?;
                 return Ok(RawOutput {
+                    code: out.status.code(),
                     stdout: out.stdout,
                     stderr: out.stderr,
-                    code: out.status.code(),
                 });
             }
             Err(e) => {
                 if let Some(ProcessError {
+                    code,
                     stdout: Some(stdout),
                     stderr: Some(stderr),
-                    code,
                     ..
                 }) = e.downcast_ref::<ProcessError>()
                 {
                     self.match_output(*code, stdout, stderr)?;
                     return Ok(RawOutput {
+                        code: *code,
                         stdout: stdout.to_vec(),
                         stderr: stderr.to_vec(),
-                        code: *code,
                     });
                 }
                 bail!("could not exec process {}: {:?}", process, e)

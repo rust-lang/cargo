@@ -181,11 +181,11 @@ impl Resolve {
         Resolve {
             graph,
             replacements,
+            reverse_replacements,
             features,
             checksums,
             metadata,
             unused_patches,
-            reverse_replacements,
             public_dependencies,
             version,
             summaries,

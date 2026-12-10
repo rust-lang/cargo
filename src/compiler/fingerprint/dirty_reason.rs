@@ -252,9 +252,9 @@ impl DirtyReason {
                         )
                     }
                     StaleItem::ChangedFile {
+                        reference_mtime,
                         stale,
                         stale_mtime,
-                        reference_mtime,
                         ..
                     } => {
                         let file = stale.trim_prefix(root);

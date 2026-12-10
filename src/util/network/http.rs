@@ -65,8 +65,8 @@ impl HandleConfiguration {
             useragent,
             ssl_version: None,
             ssl_min_max_version: None,
-            verbose: false,
             timeout,
+            verbose: false,
             multiplexing,
         };
         if let Some(proxy) = super::proxy::http_proxy(http) {

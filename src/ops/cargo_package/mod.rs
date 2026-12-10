@@ -297,8 +297,8 @@ fn do_package<'a>(
     let mut outputs: Vec<(Package, PackageOpts<'_>, FileLock)> = Vec::new();
     for (pkg, cli_features) in sorted_pkgs {
         let opts = PackageOpts {
-            cli_features: cli_features.clone(),
             to_package: ops::Packages::Default,
+            cli_features: cli_features.clone(),
             ..opts.clone()
         };
         let ar_files = prepare_archive(ws, &pkg, &opts)?;
@@ -1136,8 +1136,8 @@ impl<'a> TmpRegistry<'a> {
         let _lock = root.open_rw_exclusive_create(".cargo-lock", gctx, "temporary registry")?;
         let slf = Self {
             gctx,
-            root,
             upstream,
+            root,
             checksums: HashMap::default(),
             _lock,
         };

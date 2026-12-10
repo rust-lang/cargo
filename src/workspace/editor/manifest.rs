@@ -286,8 +286,8 @@ impl LocalManifest {
         }
         let manifest = data.parse().context("unable to parse Cargo.toml")?;
         Ok(LocalManifest {
-            manifest,
             path: path.to_owned(),
+            manifest,
             raw,
             embedded,
         })
@@ -470,8 +470,8 @@ impl LocalManifest {
                 return Err(MissingDependencyError {
                     expected_name: name.to_owned(),
                     expected_path: table_path.to_owned(),
-                    alt_name: alt_name,
                     alt_path: found_table_path,
+                    alt_name: alt_name,
                 });
             }
         }

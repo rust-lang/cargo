@@ -559,8 +559,8 @@ impl std::fmt::Display for StatusValue {
 fn test_progress_status() {
     let format = Format {
         style: ProgressStyle::Ratio,
-        max_print: 40,
         max_width: 60,
+        max_print: 40,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };
@@ -634,8 +634,8 @@ fn test_progress_status() {
 fn test_progress_status_percentage() {
     let format = Format {
         style: ProgressStyle::Percentage,
-        max_print: 40,
         max_width: 60,
+        max_print: 40,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };
@@ -661,8 +661,8 @@ fn test_progress_status_percentage() {
 fn test_progress_status_too_short() {
     let format = Format {
         style: ProgressStyle::Percentage,
-        max_print: 25,
         max_width: 25,
+        max_print: 25,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };
@@ -673,8 +673,8 @@ fn test_progress_status_too_short() {
 
     let format = Format {
         style: ProgressStyle::Percentage,
-        max_print: 24,
         max_width: 24,
+        max_print: 24,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };

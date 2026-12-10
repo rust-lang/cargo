@@ -294,8 +294,8 @@ impl<'a> GitCheckout<'a> {
     ) -> GitCheckout<'a> {
         let path = repo.workdir().unwrap_or_else(|| repo.path());
         GitCheckout {
-            path: path.to_path_buf(),
             database,
+            path: path.to_path_buf(),
             revision,
             repo,
         }

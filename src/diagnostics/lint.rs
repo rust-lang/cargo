@@ -229,8 +229,8 @@ mod tests {
 
     const STYLE: LintGroup = LintGroup {
         name: "style",
-        desc: "code that should be written in a more idiomatic way",
         default_level: LintLevel::Warn,
+        desc: "code that should be written in a more idiomatic way",
         feature_gate: None,
         hidden: false,
     };

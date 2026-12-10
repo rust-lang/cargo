@@ -84,8 +84,8 @@ impl<'gctx> DirectorySource<'gctx> {
         DirectorySource {
             source_id: id,
             root: path.to_path_buf(),
-            gctx,
             packages: OnceCell::new(),
+            gctx,
         }
     }
 

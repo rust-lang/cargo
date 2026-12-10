@@ -73,9 +73,9 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
         warning_handling: WarningHandling,
     ) -> Self {
         Self {
-            id,
             messages,
             output,
+            id,
             rmeta_required: Cell::new(rmeta_required),
             lock_manager,
             warning_handling,

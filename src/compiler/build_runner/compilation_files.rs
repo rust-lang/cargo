@@ -198,11 +198,11 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             })
             .map(Arc::new);
         Ok(CompilationFiles {
-            ws: build_runner.bcx.ws,
             host,
             target,
             export_dir: build_runner.bcx.build_config.export_dir.clone(),
             roots: build_runner.bcx.roots.clone(),
+            ws: build_runner.bcx.ws,
             metas,
             outputs,
             shared_storage,

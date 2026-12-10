@@ -1468,8 +1468,8 @@ impl StaleItem {
             }
             StaleItem::FileSizeChanged {
                 path,
-                new_size,
                 old_size,
+                new_size,
             } => {
                 info!("stale: changed {:?}", path);
                 info!("prior file size {old_size}");

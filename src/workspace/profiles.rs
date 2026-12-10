@@ -716,8 +716,8 @@ impl Default for Profile {
             codegen_backend: None,
             codegen_units: None,
             debuginfo: DebugInfo::Resolved(TomlDebugInfo::None),
-            debug_assertions: false,
             split_debuginfo: None,
+            debug_assertions: false,
             overflow_checks: false,
             rpath: false,
             incremental: false,
@@ -800,8 +800,8 @@ impl Profile {
     fn default_release() -> Profile {
         Profile {
             name: "release".into(),
-            root: ProfileRoot::Release,
             opt_level: "3".into(),
+            root: ProfileRoot::Release,
             ..Profile::default()
         }
     }

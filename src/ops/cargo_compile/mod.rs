@@ -257,8 +257,8 @@ pub fn create_bcx<'a, 'gctx>(
 ) -> CargoResult<BuildContext<'a, 'gctx>> {
     let CompileOptions {
         ref build_config,
-        ref spec,
         ref cli_features,
+        ref spec,
         ref filter,
         ref target_rustdoc_args,
         ref target_rustc_args,

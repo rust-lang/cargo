@@ -47,10 +47,10 @@ impl ResolverContext {
     pub fn new() -> ResolverContext {
         ResolverContext {
             age: 0,
+            activations: im_rc::HashMap::default(),
             resolve_features: im_rc::HashMap::default(),
             links: im_rc::HashMap::default(),
             parents: Graph::new(),
-            activations: im_rc::HashMap::default(),
         }
     }
 

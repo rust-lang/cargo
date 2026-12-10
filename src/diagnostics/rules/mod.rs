@@ -146,48 +146,48 @@ pub static LINT_GROUPS: &[LintGroup] = &[
 
 const DEFAULT: LintGroup = LintGroup {
     name: "default",
-    desc: "all lints that are on by default (correctness, style, suspicious)",
     default_level: LintLevel::Warn,
+    desc: "all lints that are on by default (correctness, style, suspicious)",
     feature_gate: None,
     hidden: false,
 };
 
 const CORRECTNESS: LintGroup = LintGroup {
     name: "correctness",
-    desc: "code that is outright wrong or useless",
     default_level: LintLevel::Deny,
+    desc: "code that is outright wrong or useless",
     feature_gate: None,
     hidden: false,
 };
 
 const PEDANTIC: LintGroup = LintGroup {
     name: "pedantic",
-    desc: "lints which are rather strict or have occasional false positives",
     default_level: LintLevel::Allow,
+    desc: "lints which are rather strict or have occasional false positives",
     feature_gate: None,
     hidden: false,
 };
 
 const RESTRICTION: LintGroup = LintGroup {
     name: "restriction",
-    desc: "lints which prevent the use of Cargo features",
     default_level: LintLevel::Allow,
+    desc: "lints which prevent the use of Cargo features",
     feature_gate: None,
     hidden: false,
 };
 
 const STYLE: LintGroup = LintGroup {
     name: "style",
-    desc: "code that should be written in a more idiomatic way",
     default_level: LintLevel::Warn,
+    desc: "code that should be written in a more idiomatic way",
     feature_gate: None,
     hidden: false,
 };
 
 const SUSPICIOUS: LintGroup = LintGroup {
     name: "suspicious",
-    desc: "code that is most likely wrong or useless",
     default_level: LintLevel::Warn,
+    desc: "code that is most likely wrong or useless",
     feature_gate: None,
     hidden: false,
 };
@@ -195,8 +195,8 @@ const SUSPICIOUS: LintGroup = LintGroup {
 /// This lint group is only to be used for testing purposes
 const TEST_DUMMY_UNSTABLE: LintGroup = LintGroup {
     name: "test_dummy_unstable",
-    desc: "test_dummy_unstable is meant to only be used in tests",
     default_level: LintLevel::Allow,
+    desc: "test_dummy_unstable is meant to only be used in tests",
     feature_gate: Some(crate::workspace::Feature::test_dummy_unstable()),
     hidden: true,
 };

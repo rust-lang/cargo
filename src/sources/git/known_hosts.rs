@@ -712,11 +712,11 @@ fn parse_known_hosts_line(line: &str, location: KnownHostLocation) -> Option<Kno
     let key_type = parts.next()?;
     let key = parts.next().map(|p| STANDARD.decode(p))?.ok()?;
     Some(KnownHost {
-        line_type,
         location,
         patterns: patterns.to_string(),
         key_type: key_type.to_string(),
         key,
+        line_type,
     })
 }
 

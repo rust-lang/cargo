@@ -12,29 +12,29 @@ pub struct Definition {
 impl Definition {
     pub const fn builtin() -> Self {
         Self {
-            scope: Scope::BuiltIn,
             origin: Origin::BuiltIn,
+            scope: Scope::BuiltIn,
         }
     }
 
     pub fn path(path: PathBuf) -> Self {
         Self {
-            scope: Scope::Path,
             origin: Origin::Path(path),
+            scope: Scope::Path,
         }
     }
 
     pub fn environment(key: String) -> Self {
         Self {
-            scope: Scope::Environment,
             origin: Origin::Environment(key),
+            scope: Scope::Environment,
         }
     }
 
     pub fn cli(path: Option<PathBuf>) -> Self {
         Self {
-            scope: Scope::Cli,
             origin: path.map(Origin::Path).unwrap_or(Origin::Cli),
+            scope: Scope::Cli,
         }
     }
 
