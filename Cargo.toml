@@ -45,8 +45,8 @@ clap_complete = { version = "4.6.0", features = ["unstable-dynamic"] }
 color-print = "0.3.7"
 core-foundation = { version = "0.10.1", features = ["mac_os_10_7_support"] }
 crates-io = { version = "0.41.3", path = "crates/crates-io" }
-curl = "0.4.49"
-curl-sys = "0.4.88"
+curl = "0.4.51"
+curl-sys = "0.4.91"
 divan = "0.1.21"
 filetime = "0.2.27"
 flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
