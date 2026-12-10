@@ -8,7 +8,6 @@ use std::str;
 
 use anyhow::{Context as _, anyhow};
 use cargo_util::paths;
-use git2::ObjectType;
 use http::{Request, StatusCode};
 use tracing::debug;
 use url::Url;
@@ -20,6 +19,7 @@ use crate::sources::git::cli::should_checkout_with_cli;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::libgit2::checkout_with_libgit2;
 use crate::sources::git::libgit2::fetch_with_libgit2;
+use crate::sources::git::libgit2::resolve_ref_with_libgit2;
 use crate::sources::git::oxide::fetch_with_gitoxide;
 use crate::sources::git::source::GitSource;
 use crate::sources::source::Source as _;
@@ -239,46 +239,7 @@ impl GitDatabase {
 
 /// Resolves [`GitReference`] to an object ID with objects the `repo` currently has.
 pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResult<gix::ObjectId> {
-    let id = match gitref {
-        // Note that we resolve the named tag here in sync with where it's
-        // fetched into via `fetch` below.
-        GitReference::Tag(s) => (|| -> CargoResult<git2::Oid> {
-            let refname = format!("refs/remotes/origin/tags/{}", s);
-            let id = repo.refname_to_id(&refname)?;
-            let obj = repo.find_object(id, None)?;
-            let obj = obj.peel(ObjectType::Commit)?;
-            Ok(obj.id())
-        })()
-        .with_context(|| format!("failed to find tag `{}`", s))?,
-
-        // Resolve the remote name since that's all we're configuring in
-        // `fetch` below.
-        GitReference::Branch(s) => {
-            let name = format!("origin/{}", s);
-            let b = repo
-                .find_branch(&name, git2::BranchType::Remote)
-                .with_context(|| format!("failed to find branch `{}`", s))?;
-            b.get()
-                .target()
-                .ok_or_else(|| anyhow::format_err!("branch `{}` did not have a target", s))?
-        }
-
-        // We'll be using the HEAD commit
-        GitReference::DefaultBranch => {
-            let head_id = repo.refname_to_id("refs/remotes/origin/HEAD")?;
-            let head = repo.find_object(head_id, None)?;
-            head.peel(ObjectType::Commit)?.id()
-        }
-
-        GitReference::Rev(s) => {
-            let obj = repo.revparse_single(s)?;
-            match obj.as_tag() {
-                Some(tag) => tag.target_id(),
-                None => obj.id(),
-            }
-        }
-    };
-    git2_to_gix_oid(id)
+    resolve_ref_with_libgit2(gitref, repo)
 }
 
 impl<'a> GitCheckout<'a> {
@@ -1347,11 +1308,4 @@ pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
 /// Temporary while migrating off libgit2; see #17824.
 fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
     Ok(git2::Oid::from_bytes(id.as_slice())?)
-}
-
-/// Converts a `git2` object ID to a `gix` one at the boundary with `libgit2`
-///
-/// Temporary while migrating off `libgit2`
-fn git2_to_gix_oid(oid: git2::Oid) -> CargoResult<gix::ObjectId> {
-    Ok(gix::ObjectId::try_from(oid.as_bytes())?)
 }
