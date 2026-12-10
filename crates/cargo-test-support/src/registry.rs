@@ -207,11 +207,11 @@ impl RegistryBuilder {
             alternative: None,
             token: None,
             auth_required: false,
-            http_api: false,
             http_index: false,
+            http_api: false,
             api: true,
-            configure_registry: true,
             configure_token: true,
+            configure_registry: true,
             custom_responders: HashMap::new(),
             not_found_handler: Box::new(not_found),
             delayed_index_update: 0,
@@ -364,11 +364,11 @@ impl RegistryBuilder {
         };
 
         let registry = TestRegistry {
-            api_url,
-            index_url,
             server,
-            dl_url,
+            index_url,
             path: registry_path,
+            api_url,
+            dl_url,
             token,
         };
 
@@ -894,9 +894,9 @@ impl HttpServer {
             return self.not_found(req);
         }
         return Response {
-            body: fs::read(&file).unwrap(),
             code: 200,
             headers: vec![],
+            body: fs::read(&file).unwrap(),
         };
     }
 
@@ -934,18 +934,18 @@ impl HttpServer {
 
             if any_match && all_match {
                 return Response {
-                    body: Vec::new(),
                     code: 304,
                     headers: vec![],
+                    body: Vec::new(),
                 };
             } else {
                 return Response {
-                    body: data,
                     code: 200,
                     headers: vec![
                         format!("ETag: \"{}\"", etag),
                         format!("Last-Modified: {}", last_modified),
                     ],
+                    body: data,
                 };
             }
         }
@@ -1625,9 +1625,9 @@ impl Dependency {
             lib: false,
             target: None,
             features: Vec::new(),
+            registry: None,
             package: None,
             optional: false,
-            registry: None,
             default_features: true,
             public: false,
         }

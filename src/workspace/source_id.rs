@@ -110,9 +110,9 @@ impl SourceId {
         }
         let canonical_url = CanonicalUrl::new(&url)?;
         let source_id = SourceId::wrap(SourceIdInner {
-            kind,
-            canonical_url,
             url,
+            canonical_url,
+            kind,
             precise: None,
             registry_key: key,
         });

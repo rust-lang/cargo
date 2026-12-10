@@ -91,8 +91,8 @@ impl<'e> ManRenderer<'e> {
         let parser = crate::md_parser(input, url);
         let output = String::with_capacity(input.len() * 3 / 2);
         let mut mr = ManRenderer {
-            parser,
             output,
+            parser,
             font_stack: Vec::new(),
         };
         mr.push_man()?;

@@ -153,16 +153,16 @@ impl Dependency {
                 source_id,
                 registry_id: None,
                 req: OptVersionReq::Any,
+                specified_req: false,
                 kind: DepKind::Normal,
                 only_match_name: true,
+                explicit_name_in_toml: None,
                 optional: false,
                 public: false,
-                features: Vec::new(),
                 default_features: true,
-                specified_req: false,
-                platform: None,
-                explicit_name_in_toml: None,
+                features: Vec::new(),
                 artifact: None,
+                platform: None,
             }),
         }
     }
@@ -177,14 +177,14 @@ impl Dependency {
             source: self.source_id(),
             req: self.version_req().to_string(),
             kind: self.kind(),
+            rename: self.explicit_name_in_toml(),
             optional: self.is_optional(),
             uses_default_features: self.uses_default_features(),
             features: self.features().to_vec(),
+            artifact: self.inner.artifact.clone(),
             target: self.inner.platform.clone(),
-            rename: self.explicit_name_in_toml(),
             registry: self.registry_id().as_ref().map(|sid| sid.url().to_string()),
             path: self.source_id().local_path(),
-            artifact: self.inner.artifact.clone(),
             public: if unstable_flags.public_dependency
                 || features.is_enabled(Feature::public_dependency())
             {

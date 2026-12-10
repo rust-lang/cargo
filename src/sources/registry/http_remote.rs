@@ -406,19 +406,19 @@ impl<'gctx> HttpBackend<'gctx> {
             source_id,
             gctx,
             url,
+            requested_update: Cell::new(false),
             progress: RefCell::new(Some(Progress::with_style(
                 "Fetch",
                 ProgressStyle::Indeterminate,
                 gctx,
             ))),
+            pending: Cell::new(0),
             fresh: RefCell::new(HashSet::default()),
-            requested_update: Cell::new(false),
             fetch_started: Cell::new(false),
             auth_required: Cell::new(false),
             login_url: RefCell::new(None),
             auth_error_headers: RefCell::new(vec![]),
             quiet: Cell::new(false),
-            pending: Cell::new(0),
         })
     }
 

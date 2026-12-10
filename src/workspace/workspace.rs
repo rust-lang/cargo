@@ -1773,8 +1773,8 @@ impl<'gctx> Workspace<'gctx> {
                                         .remove(member.name().as_str())
                                         .unwrap_or_default(),
                                 ),
-                                uses_default_features: true,
                                 all_features: cli_features.all_features,
+                                uses_default_features: true,
                             };
                             Some((member, feats))
                         } else {

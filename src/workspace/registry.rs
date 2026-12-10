@@ -198,10 +198,10 @@ impl<'gctx> PackageRegistry<'gctx> {
         Ok(PackageRegistry {
             gctx,
             sources: RefCell::new(SourceMap::new()),
-            source_ids: RefCell::new(HashMap::default()),
             overrides: RefCell::new(Vec::new()),
-            source_config,
+            source_ids: RefCell::new(HashMap::default()),
             locked: HashMap::default(),
+            source_config,
             patches: HashMap::default(),
             patches_locked: false,
             patches_available: HashMap::default(),

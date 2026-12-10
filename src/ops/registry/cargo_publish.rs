@@ -164,18 +164,18 @@ pub fn publish(ws: &Workspace<'_>, opts: &PublishOpts<'_>) -> CargoResult<()> {
         ws,
         &PackageOpts {
             gctx: opts.gctx,
-            verify: opts.verify,
             list: false,
             fmt: ops::PackageMessageFormat::Human,
             check_metadata: true,
             allow_dirty: opts.allow_dirty,
             include_lockfile: true,
+            verify: opts.verify,
+            jobs: opts.jobs.clone(),
+            keep_going: opts.keep_going,
             // `package_with_dep_graph` ignores this field in favor of
             // the already-resolved list of packages
             to_package: ops::Packages::Default,
             targets: opts.targets.clone(),
-            jobs: opts.jobs.clone(),
-            keep_going: opts.keep_going,
             cli_features: opts.cli_features.clone(),
             reg_or_index: reg_or_index.clone(),
             dry_run: opts.dry_run,

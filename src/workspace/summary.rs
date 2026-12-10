@@ -330,9 +330,9 @@ fn build_feature_map(
                     // Validation of the feature name will be performed in the resolver.
                     if !is_any_dep {
                         bail!(MissingDependencyError {
+                            dep_name: *dep_name,
                             feature: *feature,
                             feature_value: (*fv).clone(),
-                            dep_name: *dep_name,
                             weak_optional: *weak,
                         })
                     }

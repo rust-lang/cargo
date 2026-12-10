@@ -278,8 +278,8 @@ impl RustfixDiagnosticServer {
 
         Ok(StartedServer {
             addr,
-            thread: Some(thread),
             done,
+            thread: Some(thread),
         })
     }
 

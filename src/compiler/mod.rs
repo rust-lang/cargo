@@ -2508,16 +2508,16 @@ impl ManifestErrorContext {
             path: unit.pkg.manifest_path().to_owned(),
             spans: unit.pkg.manifest().document_rc(),
             contents: unit.pkg.manifest().contents().map(String::from),
-            requested_kinds: bcx.target_data.requested_kinds().to_owned(),
-            host_name: bcx.rustc().host,
             rename_table,
-            cwd: path_args(build_runner.bcx.ws, unit).1,
+            requested_kinds: bcx.target_data.requested_kinds().to_owned(),
             cfgs: bcx
                 .target_data
                 .requested_kinds()
                 .iter()
                 .map(|k| bcx.target_data.cfg(*k).to_owned())
                 .collect(),
+            host_name: bcx.rustc().host,
+            cwd: path_args(build_runner.bcx.ws, unit).1,
             term_width: bcx
                 .gctx
                 .shell()

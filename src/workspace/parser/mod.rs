@@ -1697,24 +1697,18 @@ pub fn to_real_manifest(
     let hints = normalized_toml.hints.clone();
 
     let metadata = ManifestMetadata {
-        description: normalized_package
-            .normalized_description()
-            .expect("previously normalized")
-            .cloned(),
-        homepage: normalized_package
-            .normalized_homepage()
-            .expect("previously normalized")
-            .cloned(),
-        documentation: normalized_package
-            .normalized_documentation()
-            .expect("previously normalized")
-            .cloned(),
-        readme: normalized_package
-            .normalized_readme()
-            .expect("previously normalized")
-            .cloned(),
         authors: normalized_package
             .normalized_authors()
+            .expect("previously normalized")
+            .cloned()
+            .unwrap_or_default(),
+        keywords: normalized_package
+            .normalized_keywords()
+            .expect("previously normalized")
+            .cloned()
+            .unwrap_or_default(),
+        categories: normalized_package
+            .normalized_categories()
             .expect("previously normalized")
             .cloned()
             .unwrap_or_default(),
@@ -1726,20 +1720,26 @@ pub fn to_real_manifest(
             .normalized_license_file()
             .expect("previously normalized")
             .cloned(),
+        description: normalized_package
+            .normalized_description()
+            .expect("previously normalized")
+            .cloned(),
+        readme: normalized_package
+            .normalized_readme()
+            .expect("previously normalized")
+            .cloned(),
+        homepage: normalized_package
+            .normalized_homepage()
+            .expect("previously normalized")
+            .cloned(),
         repository: normalized_package
             .normalized_repository()
             .expect("previously normalized")
             .cloned(),
-        keywords: normalized_package
-            .normalized_keywords()
+        documentation: normalized_package
+            .normalized_documentation()
             .expect("previously normalized")
-            .cloned()
-            .unwrap_or_default(),
-        categories: normalized_package
-            .normalized_categories()
-            .expect("previously normalized")
-            .cloned()
-            .unwrap_or_default(),
+            .cloned(),
         badges: normalized_toml.badges.clone().unwrap_or_default(),
         links: normalized_package.links.clone(),
         rust_version: rust_version.clone(),

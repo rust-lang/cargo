@@ -76,9 +76,9 @@ impl<'gctx> LocalRegistry<'gctx> {
     ///   Expect to be unique.
     pub fn new(root: &Path, gctx: &'gctx GlobalContext, name: &str) -> LocalRegistry<'gctx> {
         LocalRegistry {
-            src_path: gctx.registry_source_path().join(name),
             index_path: Filesystem::new(root.join("index")),
             root: Filesystem::new(root.to_path_buf()),
+            src_path: gctx.registry_source_path().join(name),
             gctx,
             updated: Cell::new(false),
             quiet: false,

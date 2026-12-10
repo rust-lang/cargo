@@ -288,9 +288,9 @@ impl UnitInterner {
             rustflags,
             rustdocflags,
             links_overrides,
+            artifact,
             is_std,
             dep_hash,
-            artifact,
             artifact_target_for_features,
             skip_non_compile_time_dep,
         });

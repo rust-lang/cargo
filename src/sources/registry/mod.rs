@@ -489,11 +489,11 @@ impl<'gctx> RegistrySource<'gctx> {
         let index = index::RegistryIndex::new(source_id, ops.index_path(), gctx);
         RegistrySource {
             name: name.into(),
+            source_id,
             src_path: gctx.registry_source_path().join(name),
             gctx,
-            source_id,
-            index,
             ops,
+            index,
             selected_precise_yanked: RefCell::new(HashSet::default()),
         }
     }

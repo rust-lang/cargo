@@ -68,9 +68,9 @@ impl LockServer {
             self.run();
         });
         Ok(LockServerStarted {
+            done,
             addr,
             thread: Some(thread),
-            done,
         })
     }
 
