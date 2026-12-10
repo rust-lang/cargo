@@ -226,6 +226,7 @@ pub(crate) fn create_index_line(
     cksum: &str,
     features: crate::registry::FeatureMap,
     yanked: bool,
+    availability: Option<serde_json::Value>,
     links: Option<String>,
     rust_version: Option<&str>,
     pubtime: Option<&str>,
@@ -240,6 +241,7 @@ pub(crate) fn create_index_line(
         "cksum": cksum,
         "features": features,
         "yanked": yanked,
+        "availability": availability,
         "links": links,
     });
     if let Some(f2) = &features2 {

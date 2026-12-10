@@ -726,6 +726,11 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                             // We are looking for a package from a lock file so we do not care about yank
                             callback(is)
                         }
+                        IndexSummary::Unavailable(s)
+                            if dep.matches(&s, VersionReqMatchMode::Default) =>
+                        {
+                            debug!("cached index entry shows unavailable");
+                        }
                         _ => {}
                     }
                 })
@@ -751,6 +756,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                     QueryKind::Exact | QueryKind::RejectedVersions => {
                         let s = match &s {
                             IndexSummary::Candidate(s)
+                            | IndexSummary::Unavailable(s)
                             | IndexSummary::Yanked(s)
                             | IndexSummary::Offline(s)
                             | IndexSummary::Unsupported(s, _)
@@ -772,6 +778,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                 match s {
                     s @ _ if kind == QueryKind::RejectedVersions => callback(s),
                     s @ IndexSummary::Candidate(_) => callback(s),
+
                     s @ IndexSummary::Yanked(_) => {
                         // HACK: While source knows nothing about yank policy,
                         // We still detect `cargo update --precise <yanked>`
@@ -782,6 +789,9 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                             precise_yanked_in_use = true;
                         }
                         callback(s);
+                    }
+                    IndexSummary::Unavailable(summary) => {
+                        tracing::debug!("unavailable ({} {})", summary.name(), summary.version());
                     }
                     IndexSummary::Unsupported(summary, v) => {
                         tracing::debug!(

@@ -111,6 +111,7 @@ pub struct IndexPackage<'a> {
 /// The known wire values of index entries' "availability" field.
 /// Unknown values fall back to "unavailable".
 #[derive(Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
 pub enum Availability {
     #[default]
     Available,
@@ -388,5 +389,24 @@ fn pubtime_format() {
         };
         let output = format_pubtime(parsed);
         snapbox::assert_data_eq!(output, expected);
+    }
+}
+
+#[test]
+fn availability_wire_values() {
+    let parse = |value: &str| serde_json::from_str::<Availability>(value).unwrap();
+
+    assert!(parse(r#""available""#) == Availability::Available);
+    assert!(parse(r#""unavailable""#) == Availability::Unavailable);
+    // Unknown values, including differently cased known ones, are unavailable.
+    assert!(parse(r#""Available""#) == Availability::Unavailable);
+    assert!(parse(r#""something-new""#) == Availability::Unavailable);
+
+    // `Serialize` agrees with `Availability::as_str`.
+    for availability in [Availability::Available, Availability::Unavailable] {
+        assert_eq!(
+            serde_json::to_string(&availability).unwrap(),
+            format!("\"{}\"", availability.as_str())
+        );
     }
 }

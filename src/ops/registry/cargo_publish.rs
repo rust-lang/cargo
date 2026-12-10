@@ -32,6 +32,7 @@ use crate::ops::registry::RegistryClient;
 use crate::ops::registry::RegistrySourceIds;
 use crate::resolver::CliFeatures;
 use crate::sources::CRATES_IO_REGISTRY;
+use crate::sources::IndexSummary;
 use crate::sources::RegistrySource;
 use crate::sources::SourceConfigMap;
 use crate::sources::source::QueryKind;
@@ -442,9 +443,26 @@ fn poll_one_package(
 ) -> CargoResult<bool> {
     let version_req = format!("={}", pkg_id.version());
     let query = Dependency::parse(pkg_id.name(), Some(&version_req), registry_src)?;
-    // Exact to avoid returning all for path/git
-    let summaries = crate::util::block_on(source.query_vec(&query, QueryKind::Exact))?;
-    Ok(!summaries.is_empty())
+    // Query rejected versions in case a package is published as unavailable
+    // Our query is exact match, but the dyn Source might still return other package identities under RejectedVersions
+    let summaries = crate::util::block_on(source.query_vec(&query, QueryKind::RejectedVersions))?;
+    // Include build metadata when filtering summaries, registries might not properly enforce uniqueness across metadata
+    let published_id = pkg_id.with_source_id(registry_src);
+    summaries
+        .iter()
+        .filter(|s| s.package_id() == published_id)
+        // We would expect only one result, but stay resilient against invalid rows
+        .find_map(|s| match s {
+            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) => Some(Ok(true)),
+            IndexSummary::Unavailable(_) => Some(Err(crate::util::internal(format!(
+                "{}@{} was uploaded, but marked as unavailable by {}",
+                pkg_id.name(),
+                pkg_id.version(),
+                source.source_id().to_string()
+            )))),
+            _ => None,
+        })
+        .unwrap_or(Ok(false))
 }
 
 fn verify_unpublished(
@@ -459,8 +477,16 @@ fn verify_unpublished(
         Some(&pkg.version().to_exact_req().to_string()),
         source_ids.replacement,
     )?;
-    let duplicate_query = crate::util::block_on(source.query_vec(&query, QueryKind::Exact))?;
-    if !duplicate_query.is_empty() {
+
+    let duplicate_query =
+        crate::util::block_on(source.query_vec(&query, QueryKind::RejectedVersions))?;
+    let already_published = duplicate_query.iter().any(|vers| {
+        matches!(
+            vers,
+            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) | IndexSummary::Unavailable(_)
+        )
+    });
+    if already_published {
         // Move the registry error earlier in the publish process.
         // Since dry-run wouldn't talk to the registry to get the error, we downgrade it to a
         // warning.
