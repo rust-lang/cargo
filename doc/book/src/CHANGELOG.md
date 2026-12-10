@@ -5343,7 +5343,7 @@
   [#11850](https://github.com/rust-lang/cargo/pull/11850)
   [#11870](https://github.com/rust-lang/cargo/pull/11870)
 - Cargo team now arranges
-  [office hours](https://github.com/rust-lang/cargo/wiki/Office-Hours)!
+  [office hours](https://doc.crates.io/contrib/process/index.html#mentorship)!
   [#11903](https://github.com/rust-lang/cargo/pull/11903)
 
 ### Internal
