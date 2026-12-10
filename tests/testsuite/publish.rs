@@ -182,6 +182,68 @@ fn duplicate_version_yanked() {
 }
 
 #[cargo_test]
+fn duplicate_version_unavailable() {
+    let registry_dupl = RegistryBuilder::new().http_api().http_index().build();
+    Package::new("foo", "0.0.0")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.0"
+                edition = "2021"
+                license = "MIT"
+                description = "foo"
+                documentation = "foo"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    p.cargo("publish --dry-run")
+        .replace_crates_io(registry_dupl.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[WARNING] crate foo@0.0.0 already exists on crates.io index
+[PACKAGING] foo v0.0.0 ([ROOT]/foo)
+[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+[VERIFYING] foo v0.0.0 ([ROOT]/foo)
+[COMPILING] foo v0.0.0 ([ROOT]/foo/target/package/foo-0.0.0)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[UPLOADING] foo v0.0.0 ([ROOT]/foo)
+[WARNING] aborting upload due to dry run
+
+"#]])
+        .run();
+
+    // Cargo ignores the unavailable version and treats this as a success
+
+    p.cargo("publish")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .replace_crates_io(registry_dupl.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[PACKAGING] foo v0.0.0 ([ROOT]/foo)
+[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+[VERIFYING] foo v0.0.0 ([ROOT]/foo)
+[COMPILING] foo v0.0.0 ([ROOT]/foo/target/package/foo-0.0.0)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[UPLOADING] foo v0.0.0 ([ROOT]/foo)
+[UPLOADED] foo v0.0.0 to registry `crates-io`
+[NOTE] waiting for foo v0.0.0 to be available at registry `crates-io`
+[HELP] you may press ctrl-c to skip waiting; the crate should be available shortly
+[PUBLISHED] foo v0.0.0 at registry `crates-io`
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn duplicate_version() {
     let registry_dupl = RegistryBuilder::new().http_api().http_index().build();
     Package::new("foo", "0.0.1").publish();
@@ -3437,6 +3499,60 @@ fn timeout_waiting_for_publish() {
  |
  = [NOTE] the registry may have a backlog that is delaying making the crate available. The crate should be available soon.
 
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn wait_for_unavailable_publish() {
+    // The registry simulates a package showing up as unavailable upon publish
+    let registry = RegistryBuilder::new()
+        .http_api()
+        .http_index()
+        .add_responder("/index/3/f/foo", |req, server| {
+            let mut response = server.index(req);
+            if response.code == 200 {
+                let mut entry: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+                entry["availability"] = Package::UNAVAILABLE.into();
+                response.body = serde_json::to_vec(&entry).unwrap();
+                response.body.push(b'\n');
+            }
+            response
+        })
+        .build();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2021"
+                license = "MIT"
+                description = "foo"
+                documentation = "foo"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(".cargo/config.toml", "[publish]\ntimeout = 1\n")
+        .build();
+
+    // Cargo times out while looking for the (invisible to it) unavailable package
+    // and assumes success
+    p.cargo("publish --no-verify")
+        .arg("-Zversion-availability")
+        .arg("-Zpublish-timeout")
+        .masquerade_as_nightly_cargo(&["version-availability", "publish-timeout"])
+        .replace_crates_io(registry.index_url())
+        .with_status(0)
+        .with_stderr_data(str![[r#"
+...
+[UPLOADED] foo v0.0.1 to registry `crates-io`
+[NOTE] waiting for foo v0.0.1 to be available at registry `crates-io`
+[HELP] you may press ctrl-c to skip waiting; the crate should be available shortly
+[WARNING] timed out waiting for foo v0.0.1 to be available in registry `crates-io`
+...
 "#]])
         .run();
 }
