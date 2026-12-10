@@ -1,13 +1,13 @@
 //! Tests for the `cargo tree` command.
 
-use crate::prelude::*;
-use crate::utils::cross_compile::disabled as cross_compile_disabled;
 use cargo_test_support::cross_compile::alternate;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::str;
 use cargo_test_support::{Project, basic_manifest, git, project, rustc_host};
 
 use crate::features2::switch_to_resolver_2;
+use crate::prelude::*;
+use crate::utils::cross_compile::disabled as cross_compile_disabled;
 
 fn make_simple_proj() -> Project {
     Package::new("c", "1.0.0").publish();

@@ -4,12 +4,13 @@ use std::env;
 use std::ffi::OsStr;
 use std::path::PathBuf;
 
-use crate::prelude::*;
 use cargo_test_support::git;
 use cargo_test_support::paths;
 use cargo_test_support::project;
 use cargo_test_support::registry::Package;
 use url::Url;
+
+use crate::prelude::*;
 
 pub fn find_index() -> PathBuf {
     let dir = paths::home().join(".cargo/registry/index");

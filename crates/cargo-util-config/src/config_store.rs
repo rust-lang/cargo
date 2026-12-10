@@ -1,12 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use ConfigValue as CV;
 use anyhow::{Context as _, Result, bail};
-
-use super::{ConfigKey, ConfigValue, Definition, Scope};
 use cargo_util::collections::{BuildHasher, HashMap};
 
-use ConfigValue as CV;
+use super::{ConfigKey, ConfigValue, Definition, Scope};
 
 #[derive(Default, Debug)]
 pub struct ConfigStore {

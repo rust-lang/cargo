@@ -1,6 +1,8 @@
-use crate::command_prelude::*;
-use cargo::ops;
 use std::path::PathBuf;
+
+use cargo::ops;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("vendor")

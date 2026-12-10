@@ -14,8 +14,6 @@ use std::process::Stdio;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo::GlobalContext;
 use cargo::util::cache_lock::CacheLockMode;
 use cargo::workspace::global_cache_tracker::{self, DeferredGlobalLastUse, GlobalCacheTracker};
@@ -30,6 +28,8 @@ use cargo_test_support::{
 use itertools::Itertools;
 
 use super::config::GlobalContextBuilder;
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 /// Helper to create a simple `foo` project which depends on a registry
 /// dependency called `bar`.

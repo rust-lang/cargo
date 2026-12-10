@@ -13,11 +13,12 @@ use std::io;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Display, Path, PathBuf};
 
+use anyhow::Context as _;
+use cargo_util::paths;
+
 use crate::util::GlobalContext;
 use crate::util::errors::CargoResult;
 use crate::util::style;
-use anyhow::Context as _;
-use cargo_util::paths;
 
 pub(crate) use self::imp::lock_exclusive;
 pub(crate) use self::imp::lock_shared;
@@ -519,9 +520,10 @@ mod imp {
 
 #[cfg(target_os = "solaris")]
 mod imp {
-    use super::*;
     use std::mem;
     use std::os::unix::io::AsRawFd;
+
+    use super::*;
 
     pub fn try_lock_exclusive(file: &File) -> Result<(), TryLockError> {
         match fcntl_lock(file, libc::F_WRLCK, libc::F_SETLK) {

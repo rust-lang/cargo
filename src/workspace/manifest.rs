@@ -1,4 +1,3 @@
-use cargo_util::collections::HashMap;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -8,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::Context as _;
+use cargo_util::collections::HashMap;
 use cargo_util_schemas::core::CrateType;
 use cargo_util_schemas::manifest::RustVersion;
 use cargo_util_schemas::manifest::{Hints, TomlManifest, TomlProfiles};

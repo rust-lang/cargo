@@ -1,7 +1,8 @@
 //! Tests for shell completion.
 
-use crate::prelude::*;
 use cargo_test_support::{project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn complete_features_duplicate_in_workspace() {

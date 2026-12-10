@@ -1,6 +1,5 @@
 //! Tests for config settings.
 
-use cargo_util::collections::HashMap;
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fs;
@@ -8,7 +7,6 @@ use std::io;
 use std::os;
 use std::path::{Path, PathBuf};
 
-use crate::prelude::*;
 use cargo::CargoResult;
 use cargo::context::RegistryConfig;
 use cargo::context::Value;
@@ -18,10 +16,13 @@ use cargo::workspace::features::{GitFeatures, GitoxideFeatures};
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::str;
 use cargo_test_support::{paths, project, project_in_home, symlink_supported, t};
+use cargo_util::collections::HashMap;
 use cargo_util_schemas::manifest::TomlTrimPaths;
 use cargo_util_schemas::manifest::{self as cargo_toml, TomlDebugInfo, VecStringOrBool as VSOB};
 use cargo_util_terminal::Shell;
 use serde::Deserialize;
+
+use crate::prelude::*;
 
 /// Helper for constructing a `GlobalContext` object.
 pub struct GlobalContextBuilder {
@@ -2674,13 +2675,12 @@ fn config_symlink_home_duplicate_load() {
     // Test that when CARGO_HOME is accessed via a symlink that points to a directory
     // already in the config search path, the config file is not loaded twice.
 
-    use cargo_test_support::basic_manifest;
-
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-
     #[cfg(windows)]
     use std::os::windows::fs::symlink_dir as symlink;
+
+    use cargo_test_support::basic_manifest;
 
     let p = project()
         .file("Cargo.toml", &basic_manifest("foo", "0.1.0"))

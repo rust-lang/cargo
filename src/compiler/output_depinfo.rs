@@ -1,16 +1,17 @@
 //! dep-info files for external build system integration.
 //! See [`output_depinfo`] for more.
 
-use cargo_util::collections::HashSet;
-use cargo_util::paths::normalize_path;
 use std::collections::BTreeSet;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
+use cargo_util::collections::HashSet;
+use cargo_util::paths;
+use cargo_util::paths::normalize_path;
+use tracing::debug;
+
 use super::{BuildRunner, FileFlavor, Unit, fingerprint};
 use crate::util::{CargoResult, internal};
-use cargo_util::paths;
-use tracing::debug;
 
 /// Basically just normalizes a given path and converts it to a string.
 fn render_filename<P: AsRef<Path>>(path: P, basedir: Option<&str>) -> CargoResult<String> {

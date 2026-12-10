@@ -16,7 +16,6 @@
 //! graph of [`Unit`]s, which capture these properties.
 
 use cargo_util::collections::{HashMap, HashSet};
-
 use cargo_util_schemas::core::CrateType;
 use tracing::trace;
 

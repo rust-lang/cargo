@@ -381,7 +381,6 @@ mod dep_info;
 mod dirty_reason;
 mod rustdoc;
 
-use cargo_util::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::env;
 use std::ffi::OsString;
@@ -396,6 +395,7 @@ use std::time::SystemTime;
 
 use anyhow::Context as _;
 use anyhow::format_err;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use cargo_util_schemas::manifest::TomlTrimPaths;
 use filetime::FileTime;
@@ -403,16 +403,6 @@ use serde::de;
 use serde::ser;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info};
-
-use crate::compiler::unit_graph::UnitDep;
-use crate::context::FingerprintMethod;
-use crate::util;
-use crate::util::errors::CargoResult;
-use crate::util::interning::InternedString;
-use crate::util::log_message::LogMessage;
-use crate::util::{StableHasher, internal, path_args};
-use crate::workspace::Package;
-use crate::{CARGO_ENV, GlobalContext};
 
 use super::BuildContext;
 use super::BuildRunner;
@@ -422,6 +412,15 @@ use super::Unit;
 use super::UnitIndex;
 use super::Work;
 use super::custom_build::BuildDeps;
+use crate::compiler::unit_graph::UnitDep;
+use crate::context::FingerprintMethod;
+use crate::util;
+use crate::util::errors::CargoResult;
+use crate::util::interning::InternedString;
+use crate::util::log_message::LogMessage;
+use crate::util::{StableHasher, internal, path_args};
+use crate::workspace::Package;
+use crate::{CARGO_ENV, GlobalContext};
 
 pub use self::dep_info::Checksum;
 pub use self::dep_info::parse_dep_info;

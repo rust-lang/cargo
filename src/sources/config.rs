@@ -4,7 +4,10 @@
 //! structure usable by Cargo itself. Currently, this is primarily used to map
 //! sources to one another via the `replace-with` key in `.cargo/config`.
 
+use anyhow::{Context as _, bail};
 use cargo_util::collections::HashMap;
+use tracing::debug;
+use url::Url;
 
 use crate::context::{self, OptValue, SourceConfigDef};
 use crate::sources::overlay::DependencyConfusionThreatOverlaySource;
@@ -14,10 +17,6 @@ use crate::util::errors::CargoResult;
 use crate::util::{GlobalContext, IntoUrl};
 use crate::workspace::GitReference;
 use crate::workspace::SourceId;
-
-use anyhow::{Context as _, bail};
-use tracing::debug;
-use url::Url;
 
 /// Represents the entire [`[source]` replacement table][1] in Cargo configuration.
 ///

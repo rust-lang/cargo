@@ -1,7 +1,8 @@
-use cargo_platform::{Cfg, CfgExpr, Ident, Platform};
-use serde_test::{Token, assert_de_tokens_error, assert_tokens};
 use std::fmt;
 use std::str::FromStr;
+
+use cargo_platform::{Cfg, CfgExpr, Ident, Platform};
+use serde_test::{Token, assert_de_tokens_error, assert_tokens};
 
 macro_rules! c {
     ($a:ident) => {

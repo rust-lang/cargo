@@ -21,15 +21,17 @@
 //!
 //! [`ConfigValue`]: CV
 
+use std::vec;
+
+use cargo_util::collections::HashSet;
+use serde::{de, de::IntoDeserializer};
+
 use crate::definition::Origin;
 use crate::value;
 use crate::{
     ArrayItemKeyPath, ConfigError, ConfigKey, ConfigReader, ConfigValue as CV, Definition, Value,
     expected,
 };
-use cargo_util::collections::HashSet;
-use serde::{de, de::IntoDeserializer};
-use std::vec;
 
 /// Serde deserializer used to convert config values to a target type using
 /// [`ConfigReader::get`].

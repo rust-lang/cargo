@@ -1,10 +1,10 @@
 //! This module implements support for preferring some versions of a package
 //! over other versions.
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::cmp::Ordering;
 use std::time::Duration;
 
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util_schemas::core::PartialVersion;
 
 use crate::context::CargoResolverConfig;
@@ -401,13 +401,13 @@ fn format_age_as_single_unit(age: jiff::SignedDuration) -> String {
 
 #[cfg(test)]
 mod test {
+    use std::collections::BTreeMap;
+
     use super::*;
     use crate::sources::CRATES_IO_INDEX;
     use crate::sources::CRATES_IO_REGISTRY;
     use crate::util::IntoUrl as _;
     use crate::workspace::SourceId;
-
-    use std::collections::BTreeMap;
 
     fn pkgid(name: &str, version: &str) -> PackageId {
         let src_id =

@@ -1,3 +1,18 @@
+use std::cmp::{self, Ordering};
+use std::fmt::{self, Formatter};
+use std::hash::{self, Hash};
+use std::path::{Path, PathBuf};
+use std::ptr;
+use std::sync::Mutex;
+use std::sync::OnceLock;
+
+use anyhow::Context as _;
+use cargo_util::collections::HashSet;
+use serde::de;
+use serde::ser;
+use tracing::trace;
+use url::Url;
+
 use crate::context;
 use crate::sources::registry::CRATES_IO_HTTP_INDEX;
 use crate::sources::source::Source;
@@ -7,19 +22,6 @@ use crate::util::interning::InternedString;
 use crate::util::{CanonicalUrl, CargoResult, GlobalContext, IntoUrl};
 use crate::workspace::GitReference;
 use crate::workspace::SourceKind;
-use anyhow::Context as _;
-use cargo_util::collections::HashSet;
-use serde::de;
-use serde::ser;
-use std::cmp::{self, Ordering};
-use std::fmt::{self, Formatter};
-use std::hash::{self, Hash};
-use std::path::{Path, PathBuf};
-use std::ptr;
-use std::sync::Mutex;
-use std::sync::OnceLock;
-use tracing::trace;
-use url::Url;
 
 static SOURCE_ID_CACHE: OnceLock<Mutex<HashSet<&'static SourceIdInner>>> = OnceLock::new();
 

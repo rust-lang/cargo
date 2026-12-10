@@ -11,7 +11,6 @@
 //! the main server, inform the server what its name is, and then wait for the
 //! server to give it the lock (aka write a byte).
 
-use cargo_util::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, Error};
+use cargo_util::collections::HashMap;
 
 use crate::util::network::LOCALHOST;
 

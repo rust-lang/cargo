@@ -1,6 +1,6 @@
-use cargo_util::collections::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
+use cargo_util::collections::{HashMap, HashSet};
 use tracing::trace;
 
 use super::types::ConflictMap;

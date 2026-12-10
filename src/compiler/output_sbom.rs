@@ -1,20 +1,19 @@
 //! cargo-sbom precursor files for external tools to create SBOM files from.
 //! See [`build_sbom_graph`] for more.
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::collections::{BTreeMap, BTreeSet};
 
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util_schemas::sbom::{
     Sbom, SbomCrate, SbomDependency, SbomDependencyType, SbomFormatVersion, SbomIndex, SbomRustc,
     SbomTargetKind,
 };
 use itertools::Itertools;
 
+use super::{BuildRunner, CompileMode, Unit};
 use crate::CargoResult;
 use crate::util::Rustc;
 use crate::workspace::TargetKind;
-
-use super::{BuildRunner, CompileMode, Unit};
 
 impl From<TargetKind> for SbomTargetKind {
     fn from(t: TargetKind) -> Self {

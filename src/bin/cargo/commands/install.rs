@@ -1,5 +1,3 @@
-use crate::command_prelude::*;
-
 use anyhow::anyhow;
 use anyhow::bail;
 use anyhow::format_err;
@@ -8,12 +6,13 @@ use cargo::ops;
 use cargo::util::IntoUrl;
 use cargo::util::VersionExt;
 use cargo::workspace::{GitReference, SourceId, Workspace};
+use cargo_util::paths;
 use cargo_util_schemas::manifest::PackageName;
 use cargo_util_schemas::manifest::ProfileName;
 use itertools::Itertools;
 use semver::VersionReq;
 
-use cargo_util::paths;
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("install")

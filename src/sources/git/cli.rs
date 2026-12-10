@@ -1,5 +1,13 @@
 //! Git operations through the `git` executable.
 
+use std::path::Path;
+
+use cargo_util::ProcessBuilder;
+use cargo_util::Stdio;
+use cargo_util::paths;
+use cargo_util_terminal::Verbosity;
+use tracing::debug;
+
 use crate::context::ProgressWhen;
 use crate::sources::git::utils::GitDatabase;
 use crate::sources::git::utils::note_git_config;
@@ -10,14 +18,6 @@ use crate::util::GlobalContext;
 use crate::util::errors::CargoResult;
 use crate::util::errors::GitCliError;
 use crate::util::network;
-
-use cargo_util::ProcessBuilder;
-use cargo_util::Stdio;
-use cargo_util::paths;
-use cargo_util_terminal::Verbosity;
-use tracing::debug;
-
-use std::path::Path;
 
 pub(crate) fn git_version() -> Option<GitVersion> {
     #[tracing::instrument(skip_all)]

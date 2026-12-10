@@ -42,10 +42,12 @@
 //!
 //! [`de`]: super::de
 
-use super::Definition;
-use serde::de;
 use std::fmt;
 use std::marker;
+
+use serde::de;
+
+use super::Definition;
 
 /// A type which can be deserialized as a configuration value which records
 /// where it was deserialized from.

@@ -1,10 +1,11 @@
 //! Tests for the `cargo run` command.
 
-use crate::prelude::*;
 use cargo_test_support::{
     Project, basic_bin_manifest, basic_lib_manifest, basic_manifest, project, str,
 };
 use cargo_util::paths::dylib_path_envvar;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn simple() {
@@ -1871,8 +1872,9 @@ fn print_env_verbose() {
 #[cargo_test]
 #[cfg(target_os = "macos")]
 fn run_link_system_path_macos() {
-    use cargo_test_support::paths;
     use std::fs;
+
+    use cargo_test_support::paths;
     // Check that the default system library path is honored.
     // First, build a shared library that will be accessed from
     // DYLD_FALLBACK_LIBRARY_PATH.

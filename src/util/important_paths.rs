@@ -1,6 +1,8 @@
-use crate::util::errors::CargoResult;
-use cargo_util::paths;
 use std::path::{Path, PathBuf};
+
+use cargo_util::paths;
+
+use crate::util::errors::CargoResult;
 
 /// Finds the root `Cargo.toml`.
 pub fn find_root_manifest_for_wd(cwd: &Path) -> CargoResult<PathBuf> {

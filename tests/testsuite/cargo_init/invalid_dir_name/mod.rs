@@ -1,8 +1,10 @@
-use crate::prelude::*;
+use std::fs;
+
 use cargo_test_support::file;
 use cargo_test_support::paths;
 use cargo_test_support::str;
-use std::fs;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn case() {

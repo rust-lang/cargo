@@ -1,8 +1,9 @@
 //! Tests for displaying the cargo version.
 
+use cargo_test_support::project;
+
 use crate::prelude::*;
 use crate::utils::cargo_process;
-use cargo_test_support::project;
 
 #[cargo_test]
 fn simple() {

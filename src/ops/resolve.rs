@@ -55,6 +55,16 @@
 //! [source implementations]: crate::sources
 //! [`Downloads`]: crate::workspace::package::Downloads
 
+use std::rc::Rc;
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::paths;
+use cargo_util_schemas::core::PartialVersion;
+use cargo_util_terminal::report::Group;
+use cargo_util_terminal::report::Level;
+use tracing::{debug, trace};
+
 use crate::compiler::{CompileKind, RustcTargetData};
 use crate::context::FeatureUnification;
 use crate::ops;
@@ -80,14 +90,6 @@ use crate::workspace::SourceId;
 use crate::workspace::Workspace;
 use crate::workspace::registry::{LockedPatchDependency, PackageRegistry};
 use crate::workspace::summary::Summary;
-use anyhow::Context as _;
-use cargo_util::collections::{HashMap, HashSet};
-use cargo_util::paths;
-use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::report::Group;
-use cargo_util_terminal::report::Level;
-use std::rc::Rc;
-use tracing::{debug, trace};
 
 /// Filter for keep using Package ID from previous lockfile.
 type Keep<'a> = &'a dyn Fn(&PackageId) -> bool;

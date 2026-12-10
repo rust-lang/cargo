@@ -27,9 +27,9 @@ impl<R: Read> Read for LimitErrorReader<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::LimitErrorReader;
-
     use std::io::Read;
+
+    use super::LimitErrorReader;
 
     #[test]
     fn under_the_limit() {

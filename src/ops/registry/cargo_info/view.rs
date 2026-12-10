@@ -1,5 +1,7 @@
-use cargo_util::collections::HashMap;
 use std::io::Write;
+
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::{Shell, Verbosity};
 
 use crate::sources::CRATES_IO_DOMAIN;
 use crate::util::style::{CONTEXT, ERROR, HEADER, LITERAL, NOP, WARN};
@@ -9,8 +11,6 @@ use crate::{
     util::interning::InternedString,
     workspace::{Dependency, FeatureMap, Package, PackageId, SourceId, dependency::DepKind},
 };
-
-use cargo_util_terminal::{Shell, Verbosity};
 
 // Pretty print the package information.
 pub(super) fn pretty_view(

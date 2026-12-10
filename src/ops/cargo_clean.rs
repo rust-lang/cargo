@@ -1,3 +1,14 @@
+use std::ffi::OsString;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::{fs, io};
+
+use anyhow::bail;
+use cargo_util::collections::{HashSet, IndexMap, IndexSet};
+use cargo_util::paths;
+use cargo_util_terminal::report::Level;
+
 use crate::compiler::trim_paths;
 use crate::compiler::{CompileKind, CompileMode, Layout, RustcTargetData};
 use crate::ops;
@@ -8,16 +19,6 @@ use crate::util::interning::InternedString;
 use crate::util::{GlobalContext, Progress, ProgressStyle};
 use crate::workspace::profiles::Profiles;
 use crate::workspace::{PackageIdSpec, PackageIdSpecQuery, TargetKind, Workspace};
-use anyhow::bail;
-use cargo_util::collections::{HashSet, IndexMap, IndexSet};
-use cargo_util::paths;
-use cargo_util_terminal::report::Level;
-
-use std::ffi::OsString;
-use std::io::Read;
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::{fs, io};
 
 pub struct CleanOptions<'gctx> {
     pub gctx: &'gctx GlobalContext,
@@ -663,6 +664,7 @@ impl FileId {
     #[cfg(windows)]
     fn new_with_link_count(_meta: &fs::Metadata, path: &Path) -> Option<(Self, u64)> {
         use std::os::windows::ffi::OsStrExt;
+
         use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
         use windows_sys::Win32::Storage::FileSystem::{
             BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_READ_ATTRIBUTES,

@@ -2,12 +2,12 @@
 
 use std::collections::BTreeSet;
 
+use anyhow::{Context as _, bail};
+use cargo_util::is_glob_pattern;
+
 use crate::util::CargoResult;
 use crate::workspace::{Package, PackageIdSpecQuery};
 use crate::workspace::{PackageIdSpec, Workspace};
-use cargo_util::is_glob_pattern;
-
-use anyhow::{Context as _, bail};
 
 /// Represents the selected packages that will be built.
 ///

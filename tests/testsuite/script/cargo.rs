@@ -1,8 +1,9 @@
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 const ECHO_SCRIPT: &str = r#"#!/usr/bin/env cargo
 

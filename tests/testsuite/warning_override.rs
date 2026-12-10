@@ -1,9 +1,10 @@
 //! Tests for overriding warning behavior using `build.warnings` config option.
 
-use crate::prelude::*;
-use crate::utils::tools;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Project, cargo_test, project, str};
+
+use crate::prelude::*;
+use crate::utils::tools;
 
 fn make_project_with_rustc_warning() -> Project {
     project()

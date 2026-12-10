@@ -1,9 +1,10 @@
 //! Tests for `cargo-features` definitions.
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{project, registry};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn feature_required() {

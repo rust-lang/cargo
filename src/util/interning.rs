@@ -1,6 +1,3 @@
-use cargo_util::collections::HashSet;
-use serde::{Serialize, Serializer};
-use serde_untagged::UntaggedEnumVisitor;
 use std::borrow::Borrow;
 use std::borrow::Cow;
 use std::cmp::Ordering;
@@ -13,6 +10,10 @@ use std::ptr;
 use std::str;
 use std::sync::Mutex;
 use std::sync::OnceLock;
+
+use cargo_util::collections::HashSet;
+use serde::{Serialize, Serializer};
+use serde_untagged::UntaggedEnumVisitor;
 
 pub static INTERNED_DEFAULT: InternedString = InternedString { inner: "default" };
 

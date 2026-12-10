@@ -1,5 +1,3 @@
-use cargo_util::collections::HashMap;
-use cargo_util_terminal::report::{AnnotationKind, Group, Level, Snippet};
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,20 +7,21 @@ use std::rc::Rc;
 use std::str::{self, FromStr};
 use std::sync::Arc;
 
-use crate::AlreadyPrintedError;
-use crate::workspace::summary::MissingDependencyError;
 use anyhow::{Context as _, anyhow, bail};
 use cargo_platform::Platform;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use cargo_util_schemas::manifest::{
     self, FeatureDefinition, FeatureMetadata, FeatureName, PackageName, PathBaseName,
     TomlDependency, TomlDetailedDependency, TomlManifest, TomlPackageBuild, TomlWorkspace,
 };
 use cargo_util_schemas::manifest::{RustVersion, StringOrBool};
+use cargo_util_terminal::report::{AnnotationKind, Group, Level, Snippet};
 use itertools::Itertools;
 use pathdiff::diff_paths;
 use url::Url;
 
+use crate::AlreadyPrintedError;
 use crate::compiler::{CompileKind, CompileTarget};
 use crate::context::{ConfigRootRelativePath, TOP_LEVEL_CONFIG_KEYS};
 use crate::diagnostics::cwd_rel_path;
@@ -34,6 +33,7 @@ use crate::util::interning::InternedString;
 use crate::util::{self, GlobalContext, IntoUrl, OnceExt, OptVersionReq};
 use crate::workspace::dependency::{Artifact, ArtifactTarget, DepKind};
 use crate::workspace::manifest::{ManifestMetadata, TargetSourcePath};
+use crate::workspace::summary::MissingDependencyError;
 use crate::workspace::{
     CliUnstable, FeatureValue, Patch, PatchLocation, find_workspace_root, resolve_relative_path,
 };

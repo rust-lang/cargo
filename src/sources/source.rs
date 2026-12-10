@@ -1,9 +1,9 @@
 //! [`Source`] trait for sources of Cargo packages.
 
-use cargo_util::collections::HashMap;
-
 use std::fmt;
 use std::rc::Rc;
+
+use cargo_util::collections::HashMap;
 
 use crate::sources::IndexSummary;
 use crate::util::CargoResult;

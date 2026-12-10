@@ -1,27 +1,26 @@
 //! Registry authentication support.
 
-use crate::{
-    context::ConfigKey,
-    util::{CargoResult, GlobalContext},
-    workspace::features::cargo_docs_link,
-};
+use core::fmt;
+use std::error::Error;
+
 use anyhow::{Context as _, bail};
 use cargo_credential::{
     Action, CacheControl, Credential, CredentialResponse, LoginOptions, Operation, RegistryInfo,
     Secret,
 };
-
-use core::fmt;
 use jiff::{SignedDuration, Timestamp};
-use std::error::Error;
 use url::Url;
 
+use super::{credential::process::CredentialProcessCredential, credential::token::TokenCredential};
 use crate::context::Value;
+use crate::context::{CredentialCacheValue, PathAndArgs, RegistryConfig};
 use crate::util::credential::adaptor::BasicProcessCredential;
 use crate::workspace::SourceId;
-
-use super::{credential::process::CredentialProcessCredential, credential::token::TokenCredential};
-use crate::context::{CredentialCacheValue, PathAndArgs, RegistryConfig};
+use crate::{
+    context::ConfigKey,
+    util::{CargoResult, GlobalContext},
+    workspace::features::cargo_docs_link,
+};
 
 /// Get the list of credential providers for a registry source.
 fn credential_provider(

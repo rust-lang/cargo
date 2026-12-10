@@ -15,6 +15,7 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process;
+
 use toml_edit::DocumentMut;
 
 fn main() {

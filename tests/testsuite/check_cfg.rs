@@ -1,7 +1,8 @@
 //! Tests for Cargo usage of rustc `--check-cfg`.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_manifest, project, str};
+
+use crate::prelude::*;
 
 macro_rules! x {
     ($tool:tt => $what:tt $(of $who:tt)?) => {{

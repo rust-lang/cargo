@@ -2,12 +2,12 @@
 
 use std::fmt::Write;
 
-use crate::prelude::*;
 use cargo_test_support::registry::{Dependency, Package, RegistryBuilder};
 use cargo_test_support::str;
 use cargo_test_support::{project, publish};
 
 use super::features2::switch_to_resolver_2;
+use crate::prelude::*;
 
 // Helper to create lib.rs files that check features.
 fn require(enabled_features: &[&str], disabled_features: &[&str]) -> String {

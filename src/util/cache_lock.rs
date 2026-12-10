@@ -87,12 +87,14 @@
 //!   should probably be fixed, but is unlikely to be a problem if the user is
 //!   only using versions of cargo with the same deletion logic.
 
+use std::io;
+use std::sync::Mutex;
+
+use anyhow::Context as _;
+
 use super::FileLock;
 use crate::CargoResult;
 use crate::GlobalContext;
-use anyhow::Context as _;
-use std::io;
-use std::sync::Mutex;
 
 /// The style of lock to acquire.
 #[derive(Copy, Clone, Debug, PartialEq)]

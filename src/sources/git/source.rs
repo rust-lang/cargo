@@ -1,5 +1,13 @@
 //! See [`GitSource`].
 
+use std::cell::RefCell;
+use std::fmt::{self, Debug, Formatter};
+
+use anyhow::Context as _;
+use cargo_util::paths::exclude_from_backups_and_indexing;
+use tracing::trace;
+use url::Url;
+
 use crate::sources::IndexSummary;
 use crate::sources::RecursivePathSource;
 use crate::sources::git::utils::GitDatabase;
@@ -17,12 +25,6 @@ use crate::workspace::GitReference;
 use crate::workspace::SourceId;
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{Dependency, Package, PackageId};
-use anyhow::Context as _;
-use cargo_util::paths::exclude_from_backups_and_indexing;
-use std::cell::RefCell;
-use std::fmt::{self, Debug, Formatter};
-use tracing::trace;
-use url::Url;
 
 /// `GitSource` contains one or more packages gathering from a Git repository.
 /// Under the hood it uses [`RecursivePathSource`] to discover packages inside the

@@ -1,7 +1,8 @@
 //! Tests for --message-format flag.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_lib_manifest, basic_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn cannot_specify_two() {

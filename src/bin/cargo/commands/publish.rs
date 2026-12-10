@@ -1,8 +1,8 @@
-use crate::command_prelude::*;
-
 use cargo::ops::{self, PublishOpts};
 use cargo_credential::Secret;
 use clap_complete::ArgValueCandidates;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("publish")

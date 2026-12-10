@@ -36,7 +36,6 @@
 //!   break anything. The change will be backed out if it fails (unless
 //!   `--broken-code` is used).
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::Write;
@@ -45,6 +44,7 @@ use std::process::{self, ExitStatus, Output};
 use std::{env, fs, str};
 
 use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::{ProcessBuilder, exit_status_to_string, is_simple_exit_code, paths};
 use cargo_util_schemas::manifest::TomlManifest;
 use rustfix::CodeFix;
@@ -1416,10 +1416,11 @@ impl FixArgs {
 
 #[cfg(test)]
 mod tests {
-    use super::FixArgs;
     use std::ffi::OsString;
     use std::io::Write as _;
     use std::path::PathBuf;
+
+    use super::FixArgs;
 
     #[test]
     fn get_fix_args_from_argfile() {

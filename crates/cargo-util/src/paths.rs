@@ -1,7 +1,5 @@
 //! Various utilities for working with files and paths.
 
-use anyhow::{Context, Result};
-use filetime::FileTime;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, Metadata, OpenOptions};
@@ -9,6 +7,9 @@ use std::io;
 use std::io::prelude::*;
 use std::iter;
 use std::path::{Component, Path, PathBuf};
+
+use anyhow::{Context, Result};
+use filetime::FileTime;
 use tempfile::Builder as TempFileBuilder;
 
 /// Joins paths into a string suitable for the `PATH` environment variable.
@@ -799,6 +800,7 @@ fn exclude_from_content_indexing(path: &Path) {
     {
         use std::iter::once;
         use std::os::windows::prelude::OsStrExt;
+
         use windows_sys::Win32::Storage::FileSystem::{
             FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, GetFileAttributesW, SetFileAttributesW,
         };
@@ -823,9 +825,10 @@ fn exclude_from_time_machine_and_cloud_sync(_: &Path) {}
 #[cfg(target_os = "macos")]
 /// Marks files or directories as excluded from Time Machine and iCloud Drive on macOS
 fn exclude_from_time_machine_and_cloud_sync(path: &Path) {
+    use std::ptr;
+
     use core_foundation::base::TCFType;
     use core_foundation::{number, string, url};
-    use std::ptr;
 
     let path = match url::CFURL::from_path(path, false) {
         Some(url) => url,
@@ -1033,9 +1036,10 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn test_remove_symlink_dir() {
-        use super::*;
         use std::fs;
         use std::os::windows::fs::symlink_dir;
+
+        use super::*;
 
         let tmpdir = tempfile::tempdir().unwrap();
         let dir_path = tmpdir.path().join("testdir");
@@ -1056,9 +1060,10 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn test_remove_symlink_file() {
-        use super::*;
         use std::fs;
         use std::os::windows::fs::symlink_file;
+
+        use super::*;
 
         let tmpdir = tempfile::tempdir().unwrap();
         let file_path = tmpdir.path().join("testfile");

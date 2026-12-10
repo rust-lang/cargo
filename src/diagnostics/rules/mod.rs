@@ -219,11 +219,12 @@ fn find_lint_or_group<'a>(
 
 #[cfg(test)]
 mod tests {
+    use std::cmp::Reverse;
+
     use cargo_util::collections::HashSet;
     use cargo_util::collections::IndexMap;
     use itertools::Itertools;
     use snapbox::ToDebug;
-    use std::cmp::Reverse;
 
     use super::*;
 

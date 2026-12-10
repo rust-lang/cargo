@@ -1,8 +1,8 @@
-use cargo_util::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use serde::Deserialize;
 use serde::Serialize;

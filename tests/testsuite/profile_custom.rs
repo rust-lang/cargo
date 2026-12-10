@@ -1,8 +1,9 @@
 //! Tests for named profiles.
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{basic_lib_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn inherits_on_release() {

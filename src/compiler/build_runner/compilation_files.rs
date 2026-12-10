@@ -1,18 +1,18 @@
 //! See [`CompilationFiles`].
 
-use crate::compiler::shared_storage::SharedStorage;
-use cargo_util::collections::HashMap;
 use std::cell::OnceCell;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use cargo_util::collections::HashMap;
 use cargo_util_schemas::core::CrateType;
 use cargo_util_schemas::manifest::TomlTrimPaths;
 use tracing::{debug, warn};
 
 use super::{BuildContext, BuildRunner, CompileKind, FileFlavor, Layout};
+use crate::compiler::shared_storage::SharedStorage;
 use crate::compiler::trim_paths;
 use crate::compiler::{CompileMode, CompileTarget, FileType, Unit};
 use crate::util::{self, CargoResult, OnceExt, StableHasher};

@@ -1,17 +1,16 @@
-use cargo::sources::CRATES_IO_REGISTRY;
-use cargo::util::print_available_packages;
-use cargo_util::collections::IndexMap;
-use cargo_util::collections::IndexSet;
-
 use cargo::CargoResult;
 use cargo::ops::cargo_add::AddOptions;
 use cargo::ops::cargo_add::DepOp;
 use cargo::ops::cargo_add::add;
 use cargo::ops::resolve_ws;
+use cargo::sources::CRATES_IO_REGISTRY;
 use cargo::util::command_prelude::*;
+use cargo::util::print_available_packages;
 use cargo::workspace::FeatureValue;
 use cargo::workspace::dependency::DepKind;
 use cargo::workspace::editor::manifest::DepTable;
+use cargo_util::collections::IndexMap;
+use cargo_util::collections::IndexSet;
 
 pub fn cli() -> Command {
     clap::Command::new("add")

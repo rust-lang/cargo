@@ -7,11 +7,11 @@
 //! So we pick some random lint that will likely always be the same
 //! over time.
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Project, basic_manifest, project, str};
 
 use super::config::write_config_toml;
+use crate::prelude::*;
 
 // An arbitrary lint (unused_variables) that triggers a lint.
 // We use a special flag to force it to generate a report.

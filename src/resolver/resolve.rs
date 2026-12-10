@@ -1,4 +1,9 @@
+use std::borrow::Borrow;
+use std::fmt;
+
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util_schemas::core::PartialVersion;
+use cargo_util_schemas::lockfile::TomlLockfileMetadata;
 use cargo_util_schemas::manifest::RustVersion;
 
 use crate::util::Graph;
@@ -6,10 +11,6 @@ use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::{Dependency, PackageId, PackageIdSpec, PackageIdSpecQuery, Summary, Target};
-use cargo_util::collections::{HashMap, HashSet};
-use cargo_util_schemas::lockfile::TomlLockfileMetadata;
-use std::borrow::Borrow;
-use std::fmt;
 
 /// Represents a fully-resolved package dependency graph. Each node in the graph
 /// is a package and edges represent dependencies between packages.

@@ -1,5 +1,15 @@
 //! Access to a Git index based registry. See [`GitRegistry`] for details.
 
+use std::cell::{Cell, Ref, RefCell};
+use std::fs::File;
+use std::mem;
+use std::path::Path;
+use std::str;
+
+use anyhow::Context as _;
+use cargo_util::paths;
+use tracing::{debug, trace};
+
 use crate::sources::git;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::resolve_ref;
@@ -13,14 +23,6 @@ use crate::util::network::http::HandleConfiguration;
 use crate::util::{Filesystem, GlobalContext};
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{GitReference, PackageId, SourceId};
-use anyhow::Context as _;
-use cargo_util::paths;
-use std::cell::{Cell, Ref, RefCell};
-use std::fs::File;
-use std::mem;
-use std::path::Path;
-use std::str;
-use tracing::{debug, trace};
 
 /// A remote registry is a registry that lives at a remote URL (such as
 /// crates.io). The git index is cloned locally, and `.crate` files are

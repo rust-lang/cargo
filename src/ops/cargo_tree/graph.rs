@@ -1,5 +1,7 @@
 //! Code for building the graph used by `cargo tree`.
 
+use cargo_util::collections::{HashMap, HashSet};
+
 use super::TreeOptions;
 use crate::compiler::{CompileKind, RustcTargetData};
 use crate::resolver::Resolve;
@@ -8,7 +10,6 @@ use crate::util::CargoResult;
 use crate::util::interning::{INTERNED_DEFAULT, InternedString};
 use crate::workspace::dependency::DepKind;
 use crate::workspace::{FeatureMap, FeatureValue, Package, PackageId, PackageIdSpec, Workspace};
-use cargo_util::collections::{HashMap, HashSet};
 
 #[derive(Debug, Copy, Clone)]
 pub struct NodeId {

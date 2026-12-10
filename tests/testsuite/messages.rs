@@ -2,10 +2,11 @@
 //!
 //! Tests for message caching can be found in `cache_messages`.
 
-use crate::prelude::*;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::{Project, process, project};
 use cargo_util::ProcessError;
+
+use crate::prelude::*;
 
 /// Captures the actual diagnostics displayed by rustc. This is done to avoid
 /// relying on the exact message formatting in rustc.

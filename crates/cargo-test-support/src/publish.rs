@@ -34,16 +34,18 @@
 //! );
 //! ```
 
-use crate::compare::InMemoryDir;
-use crate::registry::{self, FeatureMap, alt_api_path};
-use flate2::read::GzDecoder;
-use snapbox::prelude::*;
 use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::io::{self, SeekFrom, prelude::*};
 use std::path::Path;
+
+use flate2::read::GzDecoder;
+use snapbox::prelude::*;
 use tar::Archive;
+
+use crate::compare::InMemoryDir;
+use crate::registry::{self, FeatureMap, alt_api_path};
 
 fn read_le_u32<R>(mut reader: R) -> io::Result<u32>
 where

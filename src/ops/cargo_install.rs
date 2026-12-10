@@ -1,9 +1,18 @@
-use cargo_util::collections::HashMap;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{env, fmt, fs};
+
+use anyhow::{Context as _, bail};
+use cargo_util::collections::HashMap;
+use cargo_util::paths;
+use cargo_util_schemas::core::PartialVersion;
+use cargo_util_terminal::report::Level;
+use itertools::Itertools;
+use semver::VersionReq;
+use tempfile::Builder as TempFileBuilder;
+use tracing::debug;
 
 use crate::compiler::{CompileKind, DefaultExecutor, Executor, UnitOutput};
 use crate::context::FeatureUnification;
@@ -15,15 +24,6 @@ use crate::util::errors::CargoResult;
 use crate::util::{Filesystem, GlobalContext, Rustc};
 use crate::workspace::{Dependency, Edition, Package, PackageId, SourceId, Target, Workspace};
 use crate::{drop_println, ops};
-
-use anyhow::{Context as _, bail};
-use cargo_util::paths;
-use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::report::Level;
-use itertools::Itertools;
-use semver::VersionReq;
-use tempfile::Builder as TempFileBuilder;
-use tracing::debug;
 
 struct Transaction {
     bins: Vec<PathBuf>,

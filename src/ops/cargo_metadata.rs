@@ -1,3 +1,9 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use cargo_platform::Platform;
+use serde::Serialize;
+
 use crate::compiler::artifact::match_artifacts_kind_with_targets;
 use crate::compiler::{CompileKind, CompileKindFallback, RustcTargetData};
 use crate::ops::{self, Packages};
@@ -7,10 +13,6 @@ use crate::util::interning::InternedString;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::package::SerializedPackage;
 use crate::workspace::{Package, PackageId, PackageIdSpec, Workspace};
-use cargo_platform::Platform;
-use serde::Serialize;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 const VERSION: u32 = 1;
 

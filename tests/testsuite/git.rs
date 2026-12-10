@@ -9,12 +9,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
-use crate::prelude::*;
 use cargo_test_support::git::add_submodule;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Project, sleep_ms, str, t};
 use cargo_test_support::{basic_lib_manifest, basic_manifest, git, main_file, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn cargo_compile_simple_git_dep() {

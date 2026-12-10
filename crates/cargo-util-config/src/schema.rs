@@ -10,13 +10,16 @@
 //! Schema types here should only contain data and simple accessor methods.
 //! Avoid depending on Cargo's `GlobalContext` directly.
 
-use cargo_util::collections::HashMap;
 use std::borrow::Cow;
 use std::ffi::OsStr;
+use std::path::Path;
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::{fmt, hash};
 
+use anyhow::Result;
 use cargo_credential::Secret;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use cargo_util_schemas::manifest::ProfileName;
 use serde::Deserialize;
@@ -24,11 +27,6 @@ use serde::Serialize;
 use serde::de;
 use serde::de::Error;
 use serde_untagged::UntaggedEnumVisitor;
-
-use std::path::Path;
-use std::path::PathBuf;
-
-use anyhow::Result;
 
 use super::CRATES_IO_REGISTRY;
 use super::Definition;

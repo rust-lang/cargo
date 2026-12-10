@@ -1,7 +1,8 @@
 //! Tests for `hint-msrv`
 
-use crate::prelude::*;
 use cargo_test_support::{basic_manifest, project, str};
+
+use crate::prelude::*;
 
 // Test that `hint-msrv` is not available on stable
 #[cargo_test]

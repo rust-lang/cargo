@@ -35,9 +35,10 @@
 //! [`drain_the_queue`]: crate::compiler::job_queue
 //! ["Cargo Target"]: https://doc.rust-lang.org/nightly/cargo/reference/cargo-targets.html
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
+
+use cargo_util::collections::{HashMap, HashSet};
 
 use crate::compiler::UserIntent;
 use crate::compiler::unit_dependencies::build_unit_dependencies;

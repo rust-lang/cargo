@@ -1,6 +1,5 @@
 //! Tests for git authentication.
 
-use cargo_util::collections::HashSet;
 use std::io::BufReader;
 use std::io::prelude::*;
 use std::net::{SocketAddr, TcpListener};
@@ -10,11 +9,13 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::paths;
 use cargo_test_support::project;
 use cargo_test_support::str;
+use cargo_util::collections::HashSet;
+
+use crate::prelude::*;
 
 fn setup_failed_auth_test() -> (SocketAddr, JoinHandle<()>, Arc<AtomicUsize>) {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();

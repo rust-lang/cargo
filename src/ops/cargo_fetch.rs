@@ -1,3 +1,5 @@
+use cargo_util::collections::HashSet;
+
 use crate::compiler::BuildConfig;
 use crate::compiler::RustcTargetData;
 use crate::compiler::UserIntent;
@@ -9,7 +11,6 @@ use crate::resolver::Resolve;
 use crate::util::CargoResult;
 use crate::util::GlobalContext;
 use crate::workspace::{PackageSet, Workspace};
-use cargo_util::collections::HashSet;
 
 pub struct FetchOptions<'a> {
     pub gctx: &'a GlobalContext,

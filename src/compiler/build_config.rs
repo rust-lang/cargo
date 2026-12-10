@@ -1,14 +1,16 @@
-use crate::compiler::CompileKind;
-use crate::context::JobsConfig;
-use crate::util::interning::InternedString;
-use crate::util::{CargoResult, GlobalContext, RustfixDiagnosticServer};
-use anyhow::{Context as _, bail};
-use cargo_util::ProcessBuilder;
-use serde::ser;
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::thread::available_parallelism;
+
+use anyhow::{Context as _, bail};
+use cargo_util::ProcessBuilder;
+use serde::ser;
+
+use crate::compiler::CompileKind;
+use crate::context::JobsConfig;
+use crate::util::interning::InternedString;
+use crate::util::{CargoResult, GlobalContext, RustfixDiagnosticServer};
 
 /// Configuration information for a rustc build.
 #[derive(Debug, Clone)]

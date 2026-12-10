@@ -10,11 +10,11 @@ mod cargo_publish;
 mod cargo_search;
 mod cargo_yank;
 
-use cargo_util::collections::HashSet;
 use std::str;
 
 use anyhow::{Context as _, bail, format_err};
 use cargo_credential::{Operation, Secret};
+use cargo_util::collections::HashSet;
 use crates_io::Registry;
 use url::Url;
 

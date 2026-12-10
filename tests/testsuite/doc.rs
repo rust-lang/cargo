@@ -3,16 +3,16 @@
 use std::fs;
 use std::str;
 
-use crate::prelude::*;
-use crate::utils::cross_compile::disabled as cross_compile_disabled;
-use crate::utils::tools;
-
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::cross_compile;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{basic_lib_manifest, basic_manifest, git, project};
 use cargo_test_support::{rustc_host, symlink_supported};
+
+use crate::prelude::*;
+use crate::utils::cross_compile::disabled as cross_compile_disabled;
+use crate::utils::tools;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct RustdocFingerprint {

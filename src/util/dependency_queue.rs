@@ -9,8 +9,9 @@
 //! some nodes may only require one of the outputs and can start before the
 //! whole node is finished.
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::hash::Hash;
+
+use cargo_util::collections::{HashMap, HashSet};
 
 #[derive(Debug)]
 pub struct DependencyQueue<N: Hash + Eq, E: Hash + Eq, V> {

@@ -1,8 +1,9 @@
 //! Tests for `panic = "immediate-abort"`.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn gated_manifest() {

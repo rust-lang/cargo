@@ -31,6 +31,19 @@
 //! [`CompileMode::RunCustomBuild`]: crate::compiler::CompileMode::RunCustomBuild
 //! [instructions]: https://doc.rust-lang.org/cargo/reference/build-scripts.html#outputs-of-the-build-script
 
+use std::collections::BTreeSet;
+use std::collections::hash_map::Entry;
+use std::path::{Path, PathBuf};
+use std::str;
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Context as _, bail};
+use cargo_platform::Cfg;
+use cargo_util::collections::HashMap;
+use cargo_util::collections::HashSet;
+use cargo_util::paths;
+use cargo_util_schemas::manifest::RustVersion;
+
 use super::{BuildRunner, Job, Unit, Work, fingerprint, get_dynamic_search_path};
 use crate::compiler::CompileMode;
 use crate::compiler::artifact;
@@ -40,17 +53,6 @@ use crate::util::errors::CargoResult;
 use crate::util::internal;
 use crate::util::machine_message::{self, Message};
 use crate::workspace::{PackageId, Target, profiles::ProfileRoot};
-use anyhow::{Context as _, bail};
-use cargo_platform::Cfg;
-use cargo_util::collections::HashMap;
-use cargo_util::collections::HashSet;
-use cargo_util::paths;
-use cargo_util_schemas::manifest::RustVersion;
-use std::collections::BTreeSet;
-use std::collections::hash_map::Entry;
-use std::path::{Path, PathBuf};
-use std::str;
-use std::sync::{Arc, Mutex};
 
 /// A build script instruction that tells Cargo to display an error after the
 /// build script has finished running. Read [the doc] for more.

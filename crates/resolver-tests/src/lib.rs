@@ -25,14 +25,13 @@ use cargo::util::{CargoResult, GlobalContext};
 use cargo::workspace::SourceId;
 use cargo::workspace::dependency::DepKind;
 use cargo::workspace::{Dependency, PackageId, Registry, Summary};
-
-use crate::helpers::{ToPkgId, dep_req, dep_req_kind, pkg_dep, pkg_id};
-use crate::sat::SatResolver;
-
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::string::string_regex;
+
+use crate::helpers::{ToPkgId, dep_req, dep_req_kind, pkg_dep, pkg_id};
+use crate::sat::SatResolver;
 
 pub fn resolve(deps: Vec<Dependency>, registry: &[Summary]) -> CargoResult<Vec<PackageId>> {
     Ok(

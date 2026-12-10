@@ -2,10 +2,11 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::paths;
 use cargo_test_support::registry::{Package, registry_path};
 use cargo_test_support::{basic_manifest, project, str, t};
+
+use crate::prelude::*;
 
 fn setup() {
     let root = paths::root();

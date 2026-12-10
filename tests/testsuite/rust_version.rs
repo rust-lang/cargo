@@ -1,11 +1,11 @@
 //! Tests for targets with `rust-version`.
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
-
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::paths;
 use cargo_test_support::{project, registry::Package, str};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test]
 fn rust_version_satisfied() {

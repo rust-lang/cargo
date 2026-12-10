@@ -2,9 +2,10 @@
 //! in the output, their arguments are quoted properly
 //! so that the command can be run in a terminal.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn features_are_quoted() {

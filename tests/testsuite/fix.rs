@@ -3,14 +3,15 @@
 use std::fs;
 use std::path::Path;
 
-use crate::prelude::*;
-use crate::utils::tools;
 use cargo::workspace::Edition;
 use cargo_test_support::git::{self, init};
 use cargo_test_support::paths;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::str;
 use cargo_test_support::{basic_manifest, is_nightly, project};
+
+use crate::prelude::*;
+use crate::utils::tools;
 
 #[cargo_test]
 fn do_not_fix_broken_builds() {

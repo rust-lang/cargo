@@ -1,8 +1,9 @@
 //! Tests for the `cargo update` command.
 
-use crate::prelude::*;
 use cargo_test_support::registry::{self, Package};
 use cargo_test_support::{basic_lib_manifest, basic_manifest, git, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn minor_update_two_places() {

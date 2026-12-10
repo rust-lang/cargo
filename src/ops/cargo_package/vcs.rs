@@ -1,9 +1,6 @@
 //! Helpers to gather the VCS information for `cargo package`.
 
-use crate::ops::PackageOpts;
-use crate::sources::PathEntry;
-use crate::workspace::{Package, Workspace};
-use crate::{CargoResult, GlobalContext};
+use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 use cargo_util::paths;
@@ -17,8 +14,12 @@ use gix::index::entry::Mode;
 use gix::status::tree_index::TrackRenames;
 use gix::worktree::stack::state::ignore::Source;
 use serde::Serialize;
-use std::path::{Path, PathBuf};
 use tracing::debug;
+
+use crate::ops::PackageOpts;
+use crate::sources::PathEntry;
+use crate::workspace::{Package, Workspace};
+use crate::{CargoResult, GlobalContext};
 
 /// Represents the VCS information when packaging.
 #[derive(Serialize)]

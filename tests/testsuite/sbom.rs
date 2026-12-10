@@ -2,12 +2,13 @@
 
 use std::path::PathBuf;
 
-use crate::prelude::*;
 use cargo_test_support::basic_bin_manifest;
 use cargo_test_support::cargo_test;
 use cargo_test_support::project;
 use cargo_test_support::registry::Package;
 use snapbox::IntoData;
+
+use crate::prelude::*;
 
 const SBOM_FILE_EXTENSION: &str = ".cargo-sbom.json";
 

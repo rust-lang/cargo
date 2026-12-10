@@ -1,5 +1,8 @@
 //! Generate artifact information from unit dependencies for configuring the compiler environment.
 
+use std::ffi::OsString;
+
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util_schemas::core::CrateType;
 
 use crate::CargoResult;
@@ -7,8 +10,6 @@ use crate::compiler::unit_graph::UnitDep;
 use crate::compiler::{BuildRunner, FileFlavor, Unit};
 use crate::workspace::dependency::ArtifactKind;
 use crate::workspace::{Dependency, Target, TargetKind};
-use cargo_util::collections::{HashMap, HashSet};
-use std::ffi::OsString;
 
 /// Return all environment variables for the given unit-dependencies
 /// if artifacts are present.

@@ -1,8 +1,9 @@
 //! Tests for some invalid .cargo/config files.
 
-use crate::prelude::*;
 use cargo_test_support::registry::{self, Package};
 use cargo_test_support::{Project, basic_bin_manifest, basic_manifest, project, rustc_host, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn bad1() {

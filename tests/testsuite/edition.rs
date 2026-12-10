@@ -1,8 +1,9 @@
 //! Tests for edition setting.
 
-use crate::prelude::*;
 use cargo::workspace::Edition;
 use cargo_test_support::{basic_lib_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn edition_works_for_build_script() {

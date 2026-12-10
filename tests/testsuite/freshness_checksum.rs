@@ -10,12 +10,13 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use crate::prelude::*;
 use cargo_test_support::assert_deps_contains;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{basic_lib_manifest, basic_manifest, project, rustc_host, str};
 use filetime::FileTime;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn non_nightly_fails() {

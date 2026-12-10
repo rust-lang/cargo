@@ -1,5 +1,6 @@
-use crate::prelude::*;
 use cargo_test_support::{project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn gated_by_unstable_opts() {

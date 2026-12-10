@@ -1,7 +1,5 @@
 use schemars::JsonSchema;
-
 use serde::{Deserialize, Serialize};
-
 use toml::Value as TomlValue;
 
 #[derive(Serialize, Deserialize)]

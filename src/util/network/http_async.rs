@@ -3,7 +3,6 @@
 //! Requests are executed in parallel using cURL [`Multi`] on
 //! a worker thread that is owned by the Client.
 
-use cargo_util::collections::HashMap;
 use std::io::Cursor;
 use std::io::Read;
 use std::str::FromStr;
@@ -16,6 +15,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use std::time::Instant;
 
+use cargo_util::collections::HashMap;
 use curl::easy::Easy2;
 use curl::easy::Handler;
 use curl::easy::InfoType;

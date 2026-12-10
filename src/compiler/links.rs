@@ -1,9 +1,10 @@
+use cargo_util::collections::{HashMap, HashSet};
+
 use super::unit_graph::UnitGraph;
 use crate::resolver::Resolve;
 use crate::resolver::errors::describe_path;
 use crate::util::errors::CargoResult;
 use crate::workspace::PackageId;
-use cargo_util::collections::{HashMap, HashSet};
 
 /// Validates [`package.links`] field in the manifest file does not conflict
 /// between packages.

@@ -1,5 +1,11 @@
 //! Implementation of `cargo tree`.
 
+use std::str::FromStr;
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use graph::Graph;
+
 use self::format::Pattern;
 use crate::compiler::{CompileKind, RustcTargetData};
 use crate::ops::resolve::SpecsAndResolvedFeatures;
@@ -10,10 +16,6 @@ use crate::util::style;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::{Package, PackageId, PackageIdSpec, PackageIdSpecQuery, Workspace};
 use crate::{drop_print, drop_println};
-use anyhow::Context as _;
-use cargo_util::collections::{HashMap, HashSet};
-use graph::Graph;
-use std::str::FromStr;
 
 mod format;
 mod graph;

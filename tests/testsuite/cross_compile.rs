@@ -2,11 +2,11 @@
 //!
 //! See `cargo_test_support::cross_compile` for more detail.
 
-use crate::prelude::*;
 use cargo_test_support::rustc_host;
 use cargo_test_support::str;
 use cargo_test_support::{basic_bin_manifest, basic_manifest, cross_compile, project};
 
+use crate::prelude::*;
 use crate::utils::cross_compile::{
     can_run_on_host as cross_compile_can_run_on_host, disabled as cross_compile_disabled,
 };

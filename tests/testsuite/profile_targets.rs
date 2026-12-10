@@ -2,8 +2,9 @@
 //! example, the `test` profile applying to test targets, but not other
 //! targets, etc.
 
-use crate::prelude::*;
 use cargo_test_support::{Project, basic_manifest, project, str};
+
+use crate::prelude::*;
 
 fn all_target_project() -> Project {
     // This abuses the `codegen-units` setting so that we can verify exactly

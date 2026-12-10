@@ -1,14 +1,16 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::report::Level;
+use serde::Deserialize;
+
 use super::{
     CV, ConfigKey, ConfigRootRelativeProgramPath, GlobalContext, OptValue, PathAndArgs, StringList,
 };
 use crate::compiler::{BuildOutput, LibraryPath, LinkArgTarget};
 use crate::util::CargoResult;
-use cargo_util::collections::HashMap;
-use cargo_util_terminal::report::Level;
-use serde::Deserialize;
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 /// Config definition of a `[target.'cfg(…)']` table.
 ///

@@ -55,8 +55,6 @@ pub mod unit_dependencies;
 pub mod unit_graph;
 pub mod unused_deps;
 
-use crate::compiler::shared_storage::SharedStorage;
-use cargo_util::collections::{HashMap, HashSet};
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::env;
@@ -70,9 +68,14 @@ use std::sync::{Arc, LazyLock};
 
 use anyhow::{Context as _, Error};
 use cargo_platform::{Cfg, Platform};
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::{ExecStats, ProcessBuilder, ProcessError, paths};
 use cargo_util_schemas::core::CrateType;
+use cargo_util_schemas::manifest::TomlDebugInfo;
+use cargo_util_terminal::Verbosity;
 use cargo_util_terminal::report::{AnnotationKind, Group, Level, Renderer, Snippet};
 use regex::Regex;
+use rustfix::diagnostics::Applicability;
 use tracing::{debug, instrument, trace};
 
 pub use self::build_config::UserIntent;
@@ -100,9 +103,9 @@ use self::output_sbom::build_sbom;
 use self::trim_paths::trim_paths_args;
 use self::trim_paths::trim_paths_args_rustdoc;
 use self::unit_graph::UnitDep;
-
 use crate::compiler::future_incompat::FutureIncompatReport;
 use crate::compiler::locking::LockKey;
+use crate::compiler::shared_storage::SharedStorage;
 use crate::compiler::timings::SectionTiming;
 pub use crate::compiler::unit::Unit;
 pub use crate::compiler::unit::UnitIndex;
@@ -120,11 +123,6 @@ use crate::workspace::TargetKind;
 use crate::workspace::manifest::TargetSourcePath;
 use crate::workspace::profiles::{PanicStrategy, Profile, StripInner};
 use crate::workspace::{Feature, features};
-
-use cargo_util::{ExecStats, ProcessBuilder, ProcessError, paths};
-use cargo_util_schemas::manifest::TomlDebugInfo;
-use cargo_util_terminal::Verbosity;
-use rustfix::diagnostics::Applicability;
 
 const RUSTDOC_CRATE_VERSION_FLAG: &str = "--crate-version";
 

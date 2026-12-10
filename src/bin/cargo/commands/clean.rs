@@ -1,6 +1,4 @@
-use crate::command_prelude::*;
-use crate::util::cache_lock::CacheLockMode;
-use crate::util::time_span::parse_time_span;
+use std::time::Duration;
 
 use cargo::ops::CleanContext;
 use cargo::ops::{self, CleanOptions};
@@ -11,7 +9,10 @@ use cargo::workspace::gc::parse_human_size;
 use cargo::workspace::global_cache_tracker::GlobalCacheTracker;
 use cargo_util::collections::IndexSet;
 use clap_complete::ArgValueCandidates;
-use std::time::Duration;
+
+use crate::command_prelude::*;
+use crate::util::cache_lock::CacheLockMode;
+use crate::util::time_span::parse_time_span;
 
 pub fn cli() -> Command {
     subcommand("clean")

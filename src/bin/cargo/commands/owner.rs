@@ -1,7 +1,7 @@
-use crate::command_prelude::*;
-
 use cargo::ops::{self, OwnersOptions};
 use cargo_credential::Secret;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("owner")

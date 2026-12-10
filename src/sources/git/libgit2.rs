@@ -1,5 +1,16 @@
 //! Git operations through libgit2.
 
+use std::path::Path;
+use std::sync::Once;
+use std::time::{Duration, Instant};
+
+use curl::easy::Easy2;
+use git2::ErrorClass;
+use git2_curl::GitHttpHandler;
+use tracing::debug;
+use tracing::info;
+use url::Url;
+
 use crate::sources::git::utils::GitDatabase;
 use crate::sources::git::utils::note_github_pull_request;
 use crate::sources::git::utils::reinitialize;
@@ -14,17 +25,6 @@ use crate::util::network;
 use crate::util::network::http;
 use crate::util::network::http::HandleConfiguration;
 use crate::util::network::http::needs_custom_http_transport;
-
-use curl::easy::Easy2;
-use git2::ErrorClass;
-use git2_curl::GitHttpHandler;
-use tracing::debug;
-use tracing::info;
-use url::Url;
-
-use std::path::Path;
-use std::sync::Once;
-use std::time::{Duration, Instant};
 
 /// Prepare the authentication callbacks for cloning a git repository.
 ///

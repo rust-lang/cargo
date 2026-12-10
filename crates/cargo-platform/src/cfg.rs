@@ -1,8 +1,9 @@
-use crate::error::{ParseError, ParseErrorKind::*};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::iter;
 use std::str::{self, FromStr};
+
+use crate::error::{ParseError, ParseErrorKind::*};
 
 /// A cfg expression.
 #[derive(Eq, PartialEq, Hash, Ord, PartialOrd, Clone, Debug)]

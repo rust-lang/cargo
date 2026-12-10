@@ -18,15 +18,15 @@ use serde_untagged::UntaggedEnumVisitor;
 
 use crate::core::PackageIdSpec;
 use crate::restricted_names;
+#[cfg(feature = "unstable-schema")]
+use crate::schema::TomlValueWrapper;
 
 mod rust_version;
 
-pub use crate::restricted_names::NameValidationError;
 pub use rust_version::RustVersion;
 pub use rust_version::RustVersionError;
 
-#[cfg(feature = "unstable-schema")]
-use crate::schema::TomlValueWrapper;
+pub use crate::restricted_names::NameValidationError;
 
 /// This type is used to deserialize `Cargo.toml` files.
 #[derive(Default, Clone, Debug, Deserialize, Serialize)]

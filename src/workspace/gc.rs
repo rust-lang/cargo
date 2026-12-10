@@ -19,14 +19,16 @@
 //! module documentation for an in-depth explanation of how global cache
 //! tracking works.
 
+use std::time::Duration;
+
+use anyhow::{Context as _, format_err};
+
 use crate::context::{CargoCacheConfig, GlobalCleanConfig};
 use crate::ops::CleanContext;
 use crate::util::cache_lock::{CacheLock, CacheLockMode};
 use crate::util::time_span::maybe_parse_time_span;
 use crate::workspace::global_cache_tracker::{self, GlobalCacheTracker};
 use crate::{CargoResult, GlobalContext};
-use anyhow::{Context as _, format_err};
-use std::time::Duration;
 
 /// Default max age to auto-clean extracted sources, which can be recovered
 /// without downloading anything.

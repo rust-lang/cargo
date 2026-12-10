@@ -2,11 +2,12 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{basic_lib_manifest, basic_manifest, main_file, project, t};
+
+use crate::prelude::*;
 
 #[cargo_test]
 // I have no idea why this is failing spuriously on Windows;

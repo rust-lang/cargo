@@ -1,6 +1,5 @@
 //! Type definitions for the result of a compilation.
 
-use cargo_util::collections::HashMap;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
@@ -8,6 +7,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use cargo_platform::CfgExpr;
+use cargo_util::collections::HashMap;
 use cargo_util::{ProcessBuilder, paths};
 
 use crate::compiler::BuildContext;

@@ -1,8 +1,9 @@
 //! Filters and their rules to select which Cargo targets will be built.
 
+use cargo_util::is_glob_pattern;
+
 use crate::compiler::UserIntent;
 use crate::workspace::{Target, TargetKind};
-use cargo_util::is_glob_pattern;
 
 #[derive(Debug, PartialEq, Eq, Clone)]
 /// Indicates whether or not the library target gets included.

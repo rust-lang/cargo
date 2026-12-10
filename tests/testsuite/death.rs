@@ -6,8 +6,9 @@ use std::net::TcpListener;
 use std::process::{Child, Stdio};
 use std::thread;
 
-use crate::prelude::*;
 use cargo_test_support::{project, slow_cpu_multiplier};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn ctrl_c_kills_everyone() {

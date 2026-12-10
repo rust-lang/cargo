@@ -21,6 +21,20 @@
 //! The precedence is explained in [`ProfileMaker`].
 //! The algorithm happens within [`ProfileMaker::get_profile`].
 
+use std::collections::BTreeMap;
+use std::hash::Hash;
+use std::ops::RangeInclusive;
+use std::{cmp, fmt, hash};
+
+use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::is_ci;
+use cargo_util_schemas::manifest::{Hints, TomlTrimPaths};
+use cargo_util_schemas::manifest::{
+    ProfilePackageSpec, StringOrBool, TomlDebugInfo, TomlProfile, TomlProfiles,
+};
+use cargo_util_terminal::Shell;
+
 use crate::compiler::{CompileKind, CompileTarget, Unit};
 use crate::context;
 use crate::resolver::Resolve;
@@ -31,18 +45,6 @@ use crate::workspace::dependency::Artifact;
 use crate::workspace::features;
 use crate::workspace::parser::validate_profile;
 use crate::workspace::{PackageId, PackageIdSpec, PackageIdSpecQuery, Target, Workspace};
-use anyhow::{Context as _, bail};
-use cargo_util::collections::{HashMap, HashSet};
-use cargo_util::is_ci;
-use cargo_util_schemas::manifest::{Hints, TomlTrimPaths};
-use cargo_util_schemas::manifest::{
-    ProfilePackageSpec, StringOrBool, TomlDebugInfo, TomlProfile, TomlProfiles,
-};
-use cargo_util_terminal::Shell;
-use std::collections::BTreeMap;
-use std::hash::Hash;
-use std::ops::RangeInclusive;
-use std::{cmp, fmt, hash};
 
 /// Collection of all profiles.
 ///

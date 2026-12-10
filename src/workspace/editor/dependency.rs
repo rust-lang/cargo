@@ -1027,10 +1027,10 @@ impl Display for WorkspaceSource {
 
 #[cfg(test)]
 mod tests {
-    use crate::workspace::editor::manifest::LocalManifest;
     use cargo_util::paths;
 
     use super::*;
+    use crate::workspace::editor::manifest::LocalManifest;
 
     #[test]
     fn to_toml_simple_dep() {

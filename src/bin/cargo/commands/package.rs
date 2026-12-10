@@ -1,9 +1,9 @@
-use crate::command_prelude::*;
-
 use cargo::ops;
 use cargo::ops::PackageMessageFormat;
 use cargo::ops::PackageOpts;
 use clap_complete::ArgValueCandidates;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("package")

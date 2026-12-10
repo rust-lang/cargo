@@ -1,9 +1,10 @@
 //! Tests for build.rs rerun-if-env-changed and rustc-env
 
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn rerun_if_env_changes() {

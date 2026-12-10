@@ -1,3 +1,11 @@
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use cargo_util::collections::{HashSet, IndexMap};
+use cargo_util_schemas::core::PartialVersion;
+use cargo_util_terminal::Verbosity;
+use tracing::debug;
+
 use crate::context::CargoResolverConfig;
 use crate::context::GlobalContext;
 use crate::context::IncompatiblePublishAge;
@@ -14,13 +22,6 @@ use crate::workspace::Registry as _;
 use crate::workspace::registry::PackageRegistry;
 use crate::workspace::{PackageId, PackageIdSpec, PackageIdSpecQuery};
 use crate::workspace::{SourceId, Workspace};
-
-use cargo_util::collections::{HashSet, IndexMap};
-use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::Verbosity;
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
-use tracing::debug;
 
 pub struct UpdateOptions<'a> {
     pub gctx: &'a GlobalContext,

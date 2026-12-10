@@ -1,9 +1,10 @@
 //! Tests for configuration values that point to programs.
 
-use crate::prelude::*;
-use crate::utils::cross_compile::disabled as cross_compile_disabled;
 use cargo_test_support::cross_compile::alternate as cross_compile_alternate;
 use cargo_test_support::{Project, basic_lib_manifest, project, rustc_host, rustc_host_env, str};
+
+use crate::prelude::*;
+use crate::utils::cross_compile::disabled as cross_compile_disabled;
 
 #[cargo_test]
 fn pathless_tools() {

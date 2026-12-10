@@ -1,10 +1,11 @@
 //! Tests for setting custom rustdoc flags.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::rustc_host;
 use cargo_test_support::rustc_host_env;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn parses_env() {

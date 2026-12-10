@@ -1,14 +1,17 @@
-use anyhow::{Context as _, anyhow};
-use cargo::context::TermConfig;
-use cargo::workspace::{CliUnstable, features};
-use cargo::{CargoResult, drop_print, drop_println};
-use cargo_util::collections::HashMap;
-use cargo_util_terminal::report::Level;
-use clap::builder::UnknownArgumentValueParser;
-use itertools::Itertools;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fmt::Write;
+
+use anyhow::{Context as _, anyhow};
+use cargo::context::TermConfig;
+use cargo::util::style;
+use cargo::workspace::{CliUnstable, features};
+use cargo::{CargoResult, drop_print, drop_println};
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::ColorChoice;
+use cargo_util_terminal::report::Level;
+use clap::builder::UnknownArgumentValueParser;
+use itertools::Itertools;
 
 use super::CommandInfo;
 use super::commands;
@@ -17,8 +20,6 @@ use super::third_party_subcommands;
 use super::user_defined_aliases;
 use crate::command_prelude::*;
 use crate::util::is_rustup;
-use cargo::util::style;
-use cargo_util_terminal::ColorChoice;
 
 #[tracing::instrument(skip_all)]
 pub fn main(gctx: &mut GlobalContext) -> CliResult {

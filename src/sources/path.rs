@@ -1,9 +1,19 @@
-use cargo_util::collections::{HashMap, HashSet};
 use std::cell::{Cell, RefCell};
 use std::fmt::{self, Debug, Formatter};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::paths;
+use filetime::FileTime;
+use gix::bstr::{BString, ByteVec};
+use gix::dir::entry::Status;
+use gix::index::entry::Stage;
+use ignore::gitignore::GitignoreBuilder;
+use tracing::{debug, info, trace, warn};
+use walkdir::WalkDir;
 
 use crate::ops;
 use crate::sources::IndexSummary;
@@ -17,15 +27,6 @@ use crate::util::important_paths::find_project_manifest_exact;
 use crate::util::internal;
 use crate::workspace::parser::read_manifest;
 use crate::workspace::{Dependency, EitherManifest, Manifest, Package, PackageId, SourceId};
-use anyhow::Context as _;
-use cargo_util::paths;
-use filetime::FileTime;
-use gix::bstr::{BString, ByteVec};
-use gix::dir::entry::Status;
-use gix::index::entry::Stage;
-use ignore::gitignore::GitignoreBuilder;
-use tracing::{debug, info, trace, warn};
-use walkdir::WalkDir;
 
 /// A source that represents a package gathered at the root
 /// path on the filesystem.

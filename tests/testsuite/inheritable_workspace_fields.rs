@@ -1,10 +1,11 @@
 //! Tests for inheriting Cargo.toml fields with field.workspace = true
 
-use crate::prelude::*;
 use cargo_test_support::registry::{Dependency, Package, RegistryBuilder};
 use cargo_test_support::{
     basic_lib_manifest, basic_manifest, git, paths, project, publish, registry, str,
 };
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn permit_additional_workspace_fields() {

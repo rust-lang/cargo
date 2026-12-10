@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 
+use ConfigValue as CV;
 use anyhow::Context as _;
 use anyhow::Result;
 use anyhow::bail;
@@ -20,8 +21,6 @@ use super::ConfigValue;
 use super::Scope;
 use super::schema::{DetailedIncludeConfig, IncludeConfig};
 use super::{ConfigKey, ConfigReader, ConfigStore};
-
-use ConfigValue as CV;
 
 /// Discovers and loads config files from the filesystem.
 #[derive(Clone, Copy)]

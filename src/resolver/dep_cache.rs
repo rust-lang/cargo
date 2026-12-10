@@ -9,6 +9,16 @@
 //!
 //! This module impl that cache in all the gory details
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::fmt::Write;
+use std::rc::Rc;
+use std::task::Poll;
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use tracing::debug;
+
 use crate::resolver::context::ResolverContext;
 use crate::resolver::errors::describe_path_in_context;
 use crate::resolver::types::{ConflictReason, DepInfo, FeaturesSet};
@@ -25,15 +35,6 @@ use crate::util::interning::{INTERNED_DEFAULT, InternedString};
 use crate::workspace::{
     Dependency, FeatureValue, PackageId, PackageIdSpec, PackageIdSpecQuery, Registry, Summary,
 };
-
-use anyhow::Context as _;
-use cargo_util::collections::{HashMap, HashSet};
-use std::cell::RefCell;
-use std::collections::BTreeSet;
-use std::fmt::Write;
-use std::rc::Rc;
-use std::task::Poll;
-use tracing::debug;
 
 pub struct RegistryQueryerAsync<'a, T: Registry> {
     pub registry: &'a T,

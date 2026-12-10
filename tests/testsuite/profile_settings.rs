@@ -2,9 +2,10 @@
 
 use std::env;
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{project, rustc_host, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn profile_overrides() {
