@@ -154,7 +154,7 @@ impl<'gctx> GitRegistry<'gctx> {
         if self.head.get().is_none() {
             let repo = self.repo()?;
             let repo = repo.as_ref().unwrap();
-            let oid = resolve_ref(&self.index_git_ref, repo)?;
+            let oid = resolve_ref(&self.index_git_ref, repo, self.gctx)?;
             self.head.set(Some(oid));
         }
         Ok(self.head.get().unwrap())

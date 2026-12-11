@@ -203,7 +203,7 @@ impl<'gctx> GitSource<'gctx> {
                     .gctx
                     .offline_flag()
                     .expect("always present when `!network_allowed`");
-                let rev = db.resolve(&git_ref).with_context(|| {
+                let rev = db.resolve(&git_ref, self.gctx).with_context(|| {
                     format!(
                         "failed to lookup reference in preexisting repository, and \
                          can't check for updates in offline mode ({offline_flag})"

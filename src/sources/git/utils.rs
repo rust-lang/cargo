@@ -15,7 +15,9 @@ use url::Url;
 use crate::sources::git::cli::checkout_with_cli;
 use crate::sources::git::cli::fetch_with_cli;
 use crate::sources::git::cli::git_version;
+use crate::sources::git::cli::resolve_ref_with_cli;
 use crate::sources::git::cli::should_checkout_with_cli;
+use crate::sources::git::cli::should_resolve_ref_with_cli;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::libgit2::checkout_with_libgit2;
 use crate::sources::git::libgit2::fetch_with_libgit2;
@@ -116,7 +118,7 @@ impl GitRemote {
             )
             .with_context(|| format!("failed to fetch into: {}", into.display()))?;
 
-            if let Some(rev) = resolve_ref(reference, &db.repo).ok() {
+            if let Ok(rev) = resolve_ref(reference, &db.repo, gctx) {
                 return Ok((db, rev));
             }
         }
@@ -138,7 +140,7 @@ impl GitRemote {
             RemoteKind::GitDependency,
         )
         .with_context(|| format!("failed to clone into: {}", into.display()))?;
-        let rev = resolve_ref(reference, &repo)?;
+        let rev = resolve_ref(reference, &repo, gctx)?;
 
         Ok((
             GitDatabase {
@@ -232,14 +234,22 @@ impl GitDatabase {
     }
 
     /// [`resolve_ref`]s this reference with this database.
-    pub fn resolve(&self, r: &GitReference) -> CargoResult<gix::ObjectId> {
-        resolve_ref(r, &self.repo)
+    pub fn resolve(&self, r: &GitReference, gctx: &GlobalContext) -> CargoResult<gix::ObjectId> {
+        resolve_ref(r, &self.repo, gctx)
     }
 }
 
 /// Resolves [`GitReference`] to an object ID with objects the `repo` currently has.
-pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResult<gix::ObjectId> {
-    resolve_ref_with_libgit2(gitref, repo)
+pub fn resolve_ref(
+    gitref: &GitReference,
+    repo: &git2::Repository,
+    gctx: &GlobalContext,
+) -> CargoResult<gix::ObjectId> {
+    if should_resolve_ref_with_cli(gctx) {
+        resolve_ref_with_cli(gitref, repo.path())
+    } else {
+        resolve_ref_with_libgit2(gitref, repo)
+    }
 }
 
 impl<'a> GitCheckout<'a> {
@@ -868,7 +878,7 @@ fn github_fast_path(
         return Ok(FastPathRev::Indeterminate);
     }
 
-    let local_object = resolve_ref(reference, repo).ok();
+    let local_object = resolve_ref(reference, repo, gctx).ok();
 
     let github_branch_name = match reference {
         GitReference::Branch(branch) => branch,
@@ -1336,8 +1346,15 @@ mod tests {
         }
     }
 
+    /// Resolves `r` with libgit2 and, if `git` is installed, with the git
+    /// CLI too, and checks that both agree.
     fn resolve(f: &ResolveFixture, r: GitReference) -> Option<gix::ObjectId> {
-        resolve_ref(&r, &f.repo).ok()
+        let libgit2 = resolve_ref_with_libgit2(&r, &f.repo).ok();
+        if git_version().is_some() {
+            let cli = resolve_ref_with_cli(&r, f.repo.path()).ok();
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {r:?}");
+        }
+        libgit2
     }
     #[test]
     fn resolve_ref_cases() {
