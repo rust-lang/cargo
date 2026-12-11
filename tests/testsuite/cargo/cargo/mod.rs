@@ -8,7 +8,10 @@ use crate::utils::cargo_exe;
 #[cargo_test]
 fn case() {
     let dir = tempfile::tempdir().unwrap();
-    let cargo_cargo = dir.path().join("cargo-cargo");
+    let cargo_cargo = dir
+        .path()
+        .join("cargo-cargo")
+        .with_extension(std::env::consts::EXE_EXTENSION);
     fs::copy(cargo_exe(), cargo_cargo).unwrap();
     snapbox::cmd::Command::cargo_ui()
         .arg("cargo")
