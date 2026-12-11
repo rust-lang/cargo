@@ -1120,6 +1120,7 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
 fn walk_inner(
     path: &Path,
     is_root: bool,
+    // Injected only so tests can simulate the `lstat` fallback.
     file_type: &dyn Fn(&fs::DirEntry) -> io::Result<fs::FileType>,
     callback: &mut dyn FnMut(&Path) -> CargoResult<bool>,
 ) -> CargoResult<()> {
