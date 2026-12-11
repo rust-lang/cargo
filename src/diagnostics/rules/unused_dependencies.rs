@@ -9,7 +9,7 @@ use cargo_util_terminal::report::Group;
 use cargo_util_terminal::report::Level;
 use cargo_util_terminal::report::Origin;
 use cargo_util_terminal::report::Snippet;
-use tracing::{debug, instrument, trace};
+use tracing::{debug, instrument};
 
 use super::STYLE;
 use crate::CargoResult;
@@ -253,7 +253,7 @@ fn lint_package_build_results(
                     if let Some(state) = states.get(&DepKind::Normal)
                         && state.externs.contains_key(ext)
                     {
-                        trace!(
+                        debug!(
                             "pkg {} v{} ({dep_kind:?}): ignoring unused extern `{ext}`, inherited from normal dependency",
                             pkg_id.name(),
                             pkg_id.version(),

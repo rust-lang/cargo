@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use cargo_util::collections::IndexMap;
 use cargo_util::collections::IndexSet;
-use tracing::{instrument, trace};
+use tracing::{debug, instrument, trace};
 
 use super::BuildContext;
 use super::unit::Unit;
@@ -51,7 +51,7 @@ impl UnusedDepState {
             let pkg_id = root.pkg.package_id();
             let dep_kind = dep_kind_of(root);
             if !bcx.selected_dep_kinds.contains(dep_kind) {
-                trace!(
+                debug!(
                     "pkg {} v{} ({dep_kind:?}): ignoring unused deps due to non-exhaustive units",
                     pkg_id.name(),
                     pkg_id.version(),
@@ -84,7 +84,7 @@ impl UnusedDepState {
                 // like bin and staticlib when running `cargo test`
                 //
                 // This would be messier if lib's supported `required-features`
-                trace!(
+                debug!(
                     "pkg {} v{} ({dep_kind:?}): ignoring unused deps due to the lib's build being skipped",
                     pkg_id.name(),
                     pkg_id.version(),
