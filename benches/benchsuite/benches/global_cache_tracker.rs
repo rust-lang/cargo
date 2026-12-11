@@ -1,11 +1,12 @@
 //! Benchmarks for the global cache tracker.
 
+use std::fs;
+use std::path::{Path, PathBuf};
+
 use cargo::util::GlobalContext;
 use cargo::util::cache_lock::CacheLockMode;
 use cargo::util::interning::InternedString;
 use cargo::workspace::global_cache_tracker::{self, DeferredGlobalLastUse, GlobalCacheTracker};
-use std::fs;
-use std::path::{Path, PathBuf};
 
 // Samples of real-world data.
 const GLOBAL_CACHE_SAMPLE: &str = "global-cache-tracker/global-cache-sample";

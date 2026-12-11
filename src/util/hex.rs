@@ -1,7 +1,8 @@
-use super::StableHasher;
 use std::fs::File;
 use std::hash::{Hash, Hasher};
 use std::io::Read;
+
+use super::StableHasher;
 
 pub fn to_hex(num: u64) -> String {
     hex::encode(num.to_le_bytes())

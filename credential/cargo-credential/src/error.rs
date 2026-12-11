@@ -1,5 +1,6 @@
-use serde::{Deserialize, Serialize};
 use std::error::Error as StdError;
+
+use serde::{Deserialize, Serialize};
 use thiserror::Error as ThisError;
 
 /// Credential provider error type.

@@ -9,9 +9,10 @@ use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
 
-use crate::prelude::*;
 use cargo_test_support::containers::{Container, ContainerHandle, MkFile};
 use cargo_test_support::{Project, paths, process, project, str};
+
+use crate::prelude::*;
 
 // Isolate OpenSSH from the machine's configuration and use the test's HOME.
 // Force ECDSA to match the host key used by these fixtures.

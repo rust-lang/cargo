@@ -6,12 +6,11 @@
 
 #[cfg(windows)]
 mod win {
-    use cargo_credential::{Action, CacheControl, CredentialResponse, RegistryInfo, read_token};
-    use cargo_credential::{Credential, Error};
     use std::ffi::OsStr;
-
     use std::os::windows::ffi::OsStrExt;
 
+    use cargo_credential::{Action, CacheControl, CredentialResponse, RegistryInfo, read_token};
+    use cargo_credential::{Credential, Error};
     use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
     use windows_sys::Win32::Foundation::FILETIME;
     use windows_sys::Win32::Foundation::TRUE;

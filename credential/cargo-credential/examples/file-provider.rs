@@ -2,10 +2,11 @@
 //! This is not secure
 #![allow(clippy::disallowed_types)]
 
+use std::{collections::HashMap, fs::File, io::ErrorKind};
+
 use cargo_credential::{
     Action, CacheControl, Credential, CredentialResponse, RegistryInfo, Secret,
 };
-use std::{collections::HashMap, fs::File, io::ErrorKind};
 type Error = Box<dyn std::error::Error + Send + Sync + 'static>;
 
 struct FileCredential;

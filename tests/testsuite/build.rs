@@ -7,10 +7,6 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::process::Stdio;
 
-use crate::prelude::*;
-use crate::utils::cargo_exe;
-use crate::utils::cargo_process;
-use crate::utils::tools;
 use cargo::GlobalContext;
 use cargo::compiler::UserIntent;
 use cargo::ops::CompileOptions;
@@ -25,6 +21,11 @@ use cargo_test_support::{
 };
 use cargo_util::paths::dylib_path_envvar;
 use cargo_util_terminal::Shell;
+
+use crate::prelude::*;
+use crate::utils::cargo_exe;
+use crate::utils::cargo_process;
+use crate::utils::tools;
 
 #[cargo_test]
 fn cargo_compile_simple() {
@@ -2706,8 +2707,9 @@ fn recompile_space_in_name() {
 #[cfg(unix)]
 #[cargo_test]
 fn credentials_is_unreadable() {
-    use cargo_test_support::paths::home;
     use std::os::unix::prelude::*;
+
+    use cargo_test_support::paths::home;
     let p = project()
         .file("Cargo.toml", &basic_manifest("foo", "0.1.0"))
         .file("src/lib.rs", "")

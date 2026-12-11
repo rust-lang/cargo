@@ -1,7 +1,8 @@
 //! -Zadvanced-env tests
 
-use crate::prelude::*;
 use cargo_test_support::{paths, project, registry::Package};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn source_config_env() {

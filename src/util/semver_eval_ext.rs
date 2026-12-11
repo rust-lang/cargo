@@ -275,8 +275,9 @@ fn matches_caret_prerelease(cmp: &Comparator, ver: &Version) -> bool {
 
 #[cfg(test)]
 mod matches_prerelease_semantic {
-    use crate::util::semver_ext::VersionReqExt;
     use semver::{Version, VersionReq};
+
+    use crate::util::semver_ext::VersionReqExt;
 
     fn assert_match_all(req: &VersionReq, versions: &[&str]) {
         for string in versions {

@@ -1,11 +1,12 @@
 //! Tests for the `cargo logout` command.
 
-use super::login::check_token;
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::paths;
 use cargo_test_support::registry::TestRegistry;
 use cargo_test_support::{registry, str};
+
+use super::login::check_token;
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn simple_logout_test(registry: &TestRegistry, reg: Option<&str>, flag: &str, note: &str) {
     let msg = reg.unwrap_or("crates-io");

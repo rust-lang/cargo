@@ -2,15 +2,13 @@ use std::io::IsTerminal;
 
 use cargo::util::GlobalContext;
 use cargo_util::is_ci;
-
+use proptest::prelude::*;
 use resolver_tests::{
     PrettyPrintRegistry,
     helpers::{dep_req, registry, remove_dep},
     registry_strategy, resolve, resolve_and_validated, resolve_with_global_context,
     sat::SatResolver,
 };
-
-use proptest::prelude::*;
 
 // NOTE: proptest is a form of fuzz testing. It generates random input and makes sure that
 // certain universal truths are upheld. Therefore, it can pass when there is a problem,

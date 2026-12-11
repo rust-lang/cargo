@@ -2,15 +2,14 @@ use std::fmt;
 use std::str::FromStr;
 use std::sync::Mutex;
 
+use ConfigValue as CV;
 use anyhow::{Result, anyhow, bail};
+use cargo_util::collections::HashMap;
 use cargo_util_terminal::Shell;
 
 use super::de::Deserializer;
 use super::{ConfigError, OptValue, Value};
 use crate::{ConfigKey, ConfigStore, ConfigValue, Definition, Env, is_nonmergeable_list};
-use cargo_util::collections::HashMap;
-
-use ConfigValue as CV;
 
 /// Reads configuration values from the loaded store and the environment.
 #[derive(Clone, Copy)]

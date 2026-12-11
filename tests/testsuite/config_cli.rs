@@ -1,16 +1,16 @@
 //! Tests for the --config CLI option.
 
-use cargo_util::collections::HashMap;
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths;
 use cargo_test_support::str;
+use cargo_util::collections::HashMap;
 
 use super::config::{
     GlobalContextBuilder, assert_error, read_output, write_config_at, write_config_toml,
 };
+use crate::prelude::*;
 
 #[cargo_test]
 fn basic() {

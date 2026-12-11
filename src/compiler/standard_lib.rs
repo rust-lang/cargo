@@ -1,5 +1,10 @@
 //! Code for building the standard library.
 
+use std::path::PathBuf;
+
+use cargo_util::collections::{HashMap, HashSet};
+
+use super::BuildConfig;
 use crate::compiler::UnitInterner;
 use crate::compiler::unit_dependencies::IsArtifact;
 use crate::compiler::{CompileKind, CompileMode, RustcTargetData, Unit};
@@ -10,11 +15,6 @@ use crate::resolver::features::{CliFeatures, FeaturesFor, ResolvedFeatures};
 use crate::util::errors::CargoResult;
 use crate::workspace::profiles::{Profiles, UnitFor};
 use crate::workspace::{PackageId, PackageSet, Workspace};
-
-use cargo_util::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-
-use super::BuildConfig;
 
 fn std_crates<'a>(crates: &'a [String], default: &'static str, units: &[Unit]) -> HashSet<&'a str> {
     let mut crates = HashSet::from_iter(crates.iter().map(|s| s.as_str()));

@@ -1,6 +1,5 @@
 //! Tests for `include` config field.
 
-use crate::prelude::*;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::str;
 
@@ -8,6 +7,7 @@ use super::config::GlobalContextBuilder;
 use super::config::assert_error;
 use super::config::write_config_at;
 use super::config::write_config_toml;
+use crate::prelude::*;
 
 #[cargo_test]
 fn simple() {

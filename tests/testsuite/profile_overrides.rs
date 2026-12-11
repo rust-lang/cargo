@@ -1,8 +1,9 @@
 //! Tests for profile overrides (build-override and per-package overrides).
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{basic_lib_manifest, basic_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn profile_override_basic() {

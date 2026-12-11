@@ -1,5 +1,5 @@
-use crate::cli;
-use crate::command_prelude::*;
+use std::str::FromStr;
+
 use anyhow::{bail, format_err};
 use cargo::ops::Packages;
 use cargo::ops::cargo_tree::{self, DisplayDepth, EdgeKind};
@@ -9,7 +9,9 @@ use cargo::workspace::dependency::DepKind;
 use cargo_util::collections::HashSet;
 use cargo_util_terminal::report::Level;
 use clap_complete::ArgValueCandidates;
-use std::str::FromStr;
+
+use crate::cli;
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("tree")

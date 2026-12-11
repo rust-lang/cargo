@@ -1,12 +1,13 @@
 //! Tests for the `cargo rustc` command.
 
-use crate::prelude::*;
 use cargo_test_support::basic_bin_manifest;
 use cargo_test_support::basic_lib_manifest;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
 use cargo_test_support::target_spec_json;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn build_lib_for_foo() {

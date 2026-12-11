@@ -1,17 +1,19 @@
-use crate::util::CargoResult;
-use crate::util::closest_msg;
-use crate::util::interning::InternedString;
-use crate::workspace::{Dependency, PackageId, SourceId};
-use anyhow::bail;
-use cargo_util::collections::{HashMap, HashSet};
-use cargo_util_schemas::manifest::FeatureName;
-use cargo_util_schemas::manifest::RustVersion;
-use semver::Version;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::mem;
 use std::sync::Arc;
+
+use anyhow::bail;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util_schemas::manifest::FeatureName;
+use cargo_util_schemas::manifest::RustVersion;
+use semver::Version;
+
+use crate::util::CargoResult;
+use crate::util::closest_msg;
+use crate::util::interning::InternedString;
+use crate::workspace::{Dependency, PackageId, SourceId};
 
 /// Subset of a `Manifest`. Contains only the most important information about
 /// a package.

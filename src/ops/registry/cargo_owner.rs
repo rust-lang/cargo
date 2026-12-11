@@ -6,14 +6,13 @@ use anyhow::Context as _;
 use cargo_credential::Operation;
 use cargo_credential::Secret;
 
+use super::RegistryOrIndex;
 use crate::CargoResult;
 use crate::GlobalContext;
 use crate::drop_print;
 use crate::drop_println;
 use crate::util::important_paths::find_root_manifest_for_wd;
 use crate::workspace::Workspace;
-
-use super::RegistryOrIndex;
 
 pub struct OwnersOptions {
     pub krate: Option<String>,

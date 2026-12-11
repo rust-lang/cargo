@@ -1,3 +1,10 @@
+use std::collections::BTreeSet;
+
+use anyhow::format_err;
+use cargo_util::collections::HashMap;
+use cargo_util::collections::HashSet;
+use tracing::debug;
+
 use super::RequestedFeatures;
 use super::dep_cache::RegistryQueryer;
 use super::errors::ActivateResult;
@@ -5,11 +12,6 @@ use super::types::{ActivationsKey, ConflictMap, ConflictReason, FeaturesSet, Res
 use crate::util::Graph;
 use crate::util::interning::{INTERNED_DEFAULT, InternedString};
 use crate::workspace::{Dependency, PackageId, Registry, Summary};
-use anyhow::format_err;
-use cargo_util::collections::HashMap;
-use cargo_util::collections::HashSet;
-use std::collections::BTreeSet;
-use tracing::debug;
 
 // A `Context` is basically a bunch of local resolution information which is
 // kept around for all `BacktrackFrame` instances. As a result, this runs the

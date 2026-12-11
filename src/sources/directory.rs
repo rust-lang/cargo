@@ -1,7 +1,11 @@
-use cargo_util::collections::HashMap;
 use std::cell::OnceCell;
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
+
+use anyhow::Context as _;
+use cargo_util::collections::HashMap;
+use cargo_util::{Sha256, paths};
+use serde::Deserialize;
 
 use crate::sources::IndexSummary;
 use crate::sources::PathSource;
@@ -13,10 +17,6 @@ use crate::util::OnceExt;
 use crate::util::VersionReqMatchMode;
 use crate::util::errors::CargoResult;
 use crate::workspace::{Dependency, Package, PackageId, SourceId};
-
-use anyhow::Context as _;
-use cargo_util::{Sha256, paths};
-use serde::Deserialize;
 
 /// `DirectorySource` contains a number of crates on the file system. It was
 /// designed for representing vendored dependencies for `cargo vendor`.

@@ -658,8 +658,9 @@ fn supports_term_integration(stream: &dyn IsTerminal) -> bool {
 
 #[cfg(unix)]
 mod imp {
-    use super::{Shell, TtyWidth};
     use std::mem;
+
+    use super::{Shell, TtyWidth};
 
     pub fn stderr_width() -> TtyWidth {
         unsafe {

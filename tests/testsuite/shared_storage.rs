@@ -2,12 +2,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::prelude::*;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths::ReadOnly;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{paths, prelude::*, project, str, t};
 use snapbox::Redactions;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn disabled_without_unstable_flag() {

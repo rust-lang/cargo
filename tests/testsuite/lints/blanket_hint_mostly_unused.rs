@@ -1,6 +1,7 @@
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test(nightly, reason = "-Zhint-mostly-unused is unstable")]
 fn named_profile_blanket() {

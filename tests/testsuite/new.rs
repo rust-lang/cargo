@@ -3,10 +3,11 @@
 use std::env;
 use std::fs::{self, File};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::paths;
 use cargo_test_support::str;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn create_default_gitconfig() {
     // This helps on Windows where libgit2 is very aggressive in attempting to

@@ -2,7 +2,6 @@
 //!
 //! [1]: https://doc.rust-lang.org/nightly/cargo/reference/registry-web-api.html#publish
 
-use cargo_util::collections::HashMap;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -14,6 +13,7 @@ use anyhow::Context as _;
 use anyhow::bail;
 use cargo_credential::Operation;
 use cargo_credential::Secret;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use cargo_util_terminal::report::Level;
 use crates_io::NewCrate;
@@ -21,6 +21,7 @@ use crates_io::NewCrateDependency;
 use crates_io::Registry;
 use itertools::Itertools;
 
+use super::super::check_dep_has_version;
 use crate::CargoResult;
 use crate::GlobalContext;
 use crate::context::JobsConfig;
@@ -53,8 +54,6 @@ use crate::workspace::Workspace;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::manifest::ManifestMetadata;
 use crate::workspace::parser::prepare_for_publish;
-
-use super::super::check_dep_has_version;
 
 pub struct PublishOpts<'gctx> {
     pub gctx: &'gctx GlobalContext,
@@ -927,13 +926,12 @@ fn validate_registry(pkgs: &[&Package], reg_or_index: Option<&RegistryOrIndex>) 
 
 #[cfg(test)]
 mod tests {
+    use super::PublishPlan;
     use crate::{
         sources::CRATES_IO_INDEX,
         util::{Graph, IntoUrl},
         workspace::{PackageId, SourceId},
     };
-
-    use super::PublishPlan;
 
     fn pkg_id(name: &str) -> PackageId {
         let loc = CRATES_IO_INDEX.into_url().unwrap();

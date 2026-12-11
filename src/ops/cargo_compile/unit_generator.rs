@@ -1,7 +1,12 @@
-use cargo_util::collections::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::fmt::Write;
 
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::is_glob_pattern;
+
+use super::Packages;
+use super::compile_filter::{CompileFilter, FilterRule, LibRule};
+use super::packages::build_glob;
 use crate::compiler::DepKindSet;
 use crate::compiler::UserIntent;
 use crate::compiler::rustdoc::RustdocScrapeExamples;
@@ -15,11 +20,6 @@ use crate::workspace::Workspace;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::profiles::{Profiles, UnitFor};
 use crate::workspace::{FeatureValue, Package, PackageSet, Summary, Target};
-use cargo_util::is_glob_pattern;
-
-use super::Packages;
-use super::compile_filter::{CompileFilter, FilterRule, LibRule};
-use super::packages::build_glob;
 
 /// A proposed target.
 ///

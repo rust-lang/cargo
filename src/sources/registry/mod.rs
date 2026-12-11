@@ -182,7 +182,6 @@
 //! ```
 //!
 
-use cargo_util::collections::HashSet;
 use std::cell::RefCell;
 use std::fs;
 use std::fs::{File, OpenOptions};
@@ -192,6 +191,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use cargo_util::collections::HashSet;
 use cargo_util::paths;
 use cargo_util_terminal::report::Level;
 use flate2::read::GzDecoder;

@@ -1,6 +1,8 @@
-use super::semver_eval_ext;
-use semver::{Comparator, Op, Version, VersionReq};
 use std::fmt::{self, Display};
+
+use semver::{Comparator, Op, Version, VersionReq};
+
+use super::semver_eval_ext;
 
 pub trait VersionExt {
     fn is_prerelease(&self) -> bool;

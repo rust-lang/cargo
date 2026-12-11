@@ -1,17 +1,11 @@
 //! [`BuildRunner`] is the mutable state used during the build process.
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::compiler::compilation::{self, UnitOutput};
-use crate::compiler::locking::LockManager;
-use crate::compiler::{self, Unit, UserIntent, artifact};
-use crate::util::cache_lock::CacheLockMode;
-use crate::util::errors::CargoResult;
-use crate::workspace::PackageId;
 use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::paths;
 use cargo_util_terminal::report::{Level, Message};
 use filetime::FileTime;
@@ -27,9 +21,16 @@ use super::lto::Lto;
 use super::unit_graph::UnitDep;
 use super::unused_deps::UnusedDepState;
 use super::{BuildContext, Compilation, CompileKind, CompileMode, Executor, FileFlavor};
+use crate::compiler::compilation::{self, UnitOutput};
+use crate::compiler::locking::LockManager;
+use crate::compiler::{self, Unit, UserIntent, artifact};
+use crate::util::cache_lock::CacheLockMode;
+use crate::util::errors::CargoResult;
+use crate::workspace::PackageId;
 
 mod compilation_files;
 use self::compilation_files::CompilationFiles;
+
 pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
 
 /// Collection of all the stuff that is needed to perform a build.

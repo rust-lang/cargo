@@ -1,11 +1,11 @@
 //! Tests for caching compiler diagnostics.
 
-use crate::prelude::*;
-use crate::utils::tools;
 use cargo_test_support::str;
 use cargo_test_support::{basic_manifest, project, registry::Package};
 
 use super::messages::raw_rustc_output;
+use crate::prelude::*;
+use crate::utils::tools;
 
 fn as_str(bytes: &[u8]) -> &str {
     std::str::from_utf8(bytes).expect("valid utf-8")

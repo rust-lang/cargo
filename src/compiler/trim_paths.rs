@@ -10,6 +10,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use cargo_util::ProcessBuilder;
+use cargo_util::collections::HashSet;
 use cargo_util_schemas::manifest::TomlTrimPaths;
 use serde::Serialize;
 use tracing::debug;
@@ -19,7 +20,6 @@ use super::Unit;
 use crate::util::errors::CargoResult;
 use crate::util::hex;
 use crate::util::path_args;
-use cargo_util::collections::HashSet;
 
 /// The current version of the unremap file.
 const CURRENT_UNREMAP_VERSION: u8 = 1;

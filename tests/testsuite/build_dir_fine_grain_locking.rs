@@ -11,12 +11,13 @@
 //! Note: This file is mirrored by build_dir.rs which contains the same tests with
 //! no unstable feature. New tests should be added to both when applicable.
 
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX};
 use std::path::PathBuf;
 
-use crate::prelude::*;
 use cargo_test_support::registry::{Package, RegistryBuilder};
 use cargo_test_support::{paths, prelude::*, project, str};
-use std::env::consts::{DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn binary_with_debug() {

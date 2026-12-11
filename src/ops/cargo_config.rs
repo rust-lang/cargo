@@ -1,13 +1,15 @@
 //! Implementation of `cargo config` subcommand.
 
-use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext};
-use crate::util::errors::CargoResult;
-use crate::{drop_eprintln, drop_println};
-use anyhow::{Error, bail, format_err};
-use serde_json::json;
 use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
+
+use anyhow::{Error, bail, format_err};
+use serde_json::json;
+
+use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext};
+use crate::util::errors::CargoResult;
+use crate::{drop_eprintln, drop_println};
 
 pub enum ConfigFormat {
     Toml,

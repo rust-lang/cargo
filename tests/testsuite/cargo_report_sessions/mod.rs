@@ -2,12 +2,12 @@
 
 mod help;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
-
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test]
 fn gated_stable_channel() {

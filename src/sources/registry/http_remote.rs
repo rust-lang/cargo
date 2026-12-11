@@ -1,5 +1,27 @@
 //! Access to a HTTP-based crate registry. See [`HttpRegistry`] for details.
 
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::fs;
+use std::fs::File;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::str;
+use std::time::Duration;
+
+use anyhow::Context as _;
+use cargo_credential::Operation;
+use cargo_util::collections::HashSet;
+use cargo_util::paths;
+use futures::lock::Mutex;
+use http::HeaderName;
+use http::HeaderValue;
+use http::Response;
+use tracing::debug;
+use tracing::trace;
+use tracing::warn;
+use url::Url;
+
 use crate::sources::registry::LoadResponse;
 use crate::sources::registry::MaybeLock;
 use crate::sources::registry::RegistryConfig;
@@ -20,26 +42,6 @@ use crate::util::network::retry::RetryResult;
 use crate::workspace::PackageId;
 use crate::workspace::SourceId;
 use crate::workspace::global_cache_tracker;
-use anyhow::Context as _;
-use cargo_credential::Operation;
-use cargo_util::collections::HashSet;
-use cargo_util::paths;
-use futures::lock::Mutex;
-use http::HeaderName;
-use http::HeaderValue;
-use http::Response;
-use std::cell::Cell;
-use std::cell::RefCell;
-use std::fs;
-use std::fs::File;
-use std::io::ErrorKind;
-use std::path::Path;
-use std::str;
-use std::time::Duration;
-use tracing::debug;
-use tracing::trace;
-use tracing::warn;
-use url::Url;
 
 // HTTP headers
 const ETAG: &'static str = "etag";

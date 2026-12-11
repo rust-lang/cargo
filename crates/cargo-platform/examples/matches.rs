@@ -3,9 +3,10 @@
 
 #![allow(clippy::print_stdout)]
 
-use cargo_platform::{Cfg, Platform};
 use std::process::Command;
 use std::str::FromStr;
+
+use cargo_platform::{Cfg, Platform};
 
 static EXAMPLES: &[&str] = &[
     "cfg(windows)",

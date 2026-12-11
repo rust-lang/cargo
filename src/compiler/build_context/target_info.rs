@@ -7,6 +7,19 @@
 //! * [`RustcTargetData::info`] to get a [`TargetInfo`] for an in-depth query.
 //! * [`TargetInfo::rustc_outputs`] to get a list of supported file types.
 
+use std::cell::RefCell;
+use std::collections::hash_map::Entry;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::str::{self, FromStr};
+
+use anyhow::Context as _;
+use cargo_platform::{Cfg, CfgExpr};
+use cargo_util::ProcessBuilder;
+use cargo_util::collections::HashMap;
+use cargo_util_schemas::core::CrateType;
+use serde::Deserialize;
+
 use crate::compiler::CompileKind;
 use crate::compiler::CompileMode;
 use crate::compiler::CompileTarget;
@@ -17,19 +30,6 @@ use crate::util::interning::InternedString;
 use crate::util::{CargoResult, Rustc};
 use crate::workspace::features;
 use crate::workspace::{Dependency, Package, Target, TargetKind, Workspace};
-
-use anyhow::Context as _;
-use cargo_platform::{Cfg, CfgExpr};
-use cargo_util::ProcessBuilder;
-use cargo_util_schemas::core::CrateType;
-use serde::Deserialize;
-
-use cargo_util::collections::HashMap;
-use std::cell::RefCell;
-use std::collections::hash_map::Entry;
-use std::path::PathBuf;
-use std::rc::Rc;
-use std::str::{self, FromStr};
 
 /// Information about the platform target gleaned from querying rustc.
 ///

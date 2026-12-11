@@ -114,6 +114,19 @@
 //!
 //! There are checks for read-only filesystems, which is generally ignored.
 
+use std::collections::hash_map;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::paths;
+use cargo_util_terminal::Verbosity;
+use rusqlite::{Connection, ErrorCode, params};
+use serde::de::DeserializeOwned;
+use tracing::{debug, trace};
+use walkdir::{DirEntry, WalkDir};
+
 use crate::compiler::layout::SharedStorageLayout;
 use crate::compiler::shared_storage::{BuildManifest, UnitOutputEntry};
 use crate::ops::CleanContext;
@@ -123,17 +136,6 @@ use crate::util::sqlite::{self, Migration, basic_migration};
 use crate::util::{Filesystem, Progress, ProgressStyle};
 use crate::workspace::gc::GcOpts;
 use crate::{CargoResult, GlobalContext};
-use anyhow::{Context as _, bail};
-use cargo_util::collections::{HashMap, HashSet};
-use cargo_util::paths;
-use cargo_util_terminal::Verbosity;
-use rusqlite::{Connection, ErrorCode, params};
-use serde::de::DeserializeOwned;
-use std::collections::hash_map;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
-use tracing::{debug, trace};
-use walkdir::{DirEntry, WalkDir};
 
 /// The filename of the database.
 const GLOBAL_CACHE_FILENAME: &str = ".global-cache";

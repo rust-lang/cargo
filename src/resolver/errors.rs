@@ -2,6 +2,11 @@ use std::fmt;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use anyhow::Error;
+
+use super::VersionPreferences;
+use super::context::ResolverContext;
+use super::types::{ConflictMap, ConflictReason};
 use crate::sources::IndexSummary;
 use crate::sources::path::RecursivePathSource;
 use crate::sources::source::QueryKind;
@@ -9,11 +14,6 @@ use crate::util::edit_distance::{closest, edit_distance};
 use crate::util::errors::CargoResult;
 use crate::util::{GlobalContext, OptVersionReq, VersionExt};
 use crate::workspace::{Dependency, PackageId, Registry, Summary};
-use anyhow::Error;
-
-use super::VersionPreferences;
-use super::context::ResolverContext;
-use super::types::{ConflictMap, ConflictReason};
 
 /// Error during resolution providing a path of `PackageId`s.
 pub struct ResolveError {

@@ -3,11 +3,12 @@
 use std::cmp;
 use std::time::{Duration, Instant};
 
-use crate::context::ProgressWhen;
-use crate::util::{CargoResult, GlobalContext};
 use anstyle_progress::TermProgress;
 use cargo_util_terminal::Shell;
 use unicode_width::UnicodeWidthChar;
+
+use crate::context::ProgressWhen;
+use crate::util::{CargoResult, GlobalContext};
 
 /// CLI progress bar.
 ///

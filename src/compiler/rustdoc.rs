@@ -1,15 +1,16 @@
 //! Utilities for building with rustdoc.
 
+use cargo_util::ProcessBuilder;
+use cargo_util::collections::HashMap;
+use cargo_util::collections::HashSet;
+use url::Url;
+
 use crate::compiler::build_runner::BuildRunner;
 use crate::compiler::unit::Unit;
 use crate::compiler::{BuildContext, CompileKind};
 use crate::context::{RustdocExternMap, RustdocExternMode};
 use crate::sources::CRATES_IO_REGISTRY;
 use crate::util::errors::{CargoResult, internal};
-use cargo_util::ProcessBuilder;
-use cargo_util::collections::HashMap;
-use cargo_util::collections::HashSet;
-use url::Url;
 
 /// Recursively generate html root url for all units and their children.
 ///

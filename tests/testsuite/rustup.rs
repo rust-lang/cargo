@@ -8,12 +8,13 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::paths::{cargo_home, home, root};
 use cargo_test_support::registry::Package;
 use cargo_test_support::{execs, process, project, str};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 /// Helper to generate an executable.
 fn make_exe(dest: &Path, name: &str, contents: &str, env: &[(&str, PathBuf)]) -> PathBuf {

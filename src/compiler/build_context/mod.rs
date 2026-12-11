@@ -1,5 +1,7 @@
 //! [`BuildContext`] is a (mostly) static information about a build task.
 
+use cargo_util::collections::{HashMap, HashSet};
+
 use crate::compiler::BuildConfig;
 use crate::compiler::CompileKind;
 use crate::compiler::Unit;
@@ -14,7 +16,6 @@ use crate::workspace::PackageSet;
 use crate::workspace::Workspace;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::profiles::Profiles;
-use cargo_util::collections::{HashMap, HashSet};
 
 mod target_info;
 pub use self::target_info::FileFlavor;

@@ -1,12 +1,13 @@
-use cargo_platform::Platform;
-use semver::VersionReq;
-use serde::Serialize;
-use serde::ser;
 use std::borrow::Cow;
 use std::fmt;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use cargo_platform::Platform;
+use semver::VersionReq;
+use serde::Serialize;
+use serde::ser;
 use tracing::trace;
 
 use crate::compiler::{CompileKind, CompileTarget};

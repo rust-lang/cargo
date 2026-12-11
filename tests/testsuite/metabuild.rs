@@ -2,11 +2,12 @@
 
 use std::str;
 
-use crate::prelude::*;
 use cargo_test_support::{
     Project, basic_lib_manifest, basic_manifest, is_coarse_mtime, project, registry::Package,
     rustc_host, str,
 };
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn metabuild_gated() {

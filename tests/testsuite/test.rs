@@ -2,14 +2,14 @@
 
 use std::fs;
 
-use crate::prelude::*;
-use crate::utils::cargo_exe;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{basic_bin_manifest, basic_lib_manifest, basic_manifest, project, str};
 use cargo_test_support::{cross_compile, paths};
 use cargo_test_support::{rustc_host, rustc_host_env};
 use cargo_util::paths::dylib_path_envvar;
 
+use crate::prelude::*;
+use crate::utils::cargo_exe;
 use crate::utils::cross_compile::can_run_on_host as cross_compile_can_run_on_host;
 
 #[cargo_test]

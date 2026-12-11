@@ -430,10 +430,11 @@ enum ErrorKind {
 
 #[cfg(test)]
 mod tests {
+    use url::Url;
+
     use super::ErrorKind;
     use super::PackageIdSpec;
     use crate::core::{GitReference, SourceKind};
-    use url::Url;
 
     #[track_caller]
     fn ok(spec: &str, expected: PackageIdSpec, expected_rendered: &str) {

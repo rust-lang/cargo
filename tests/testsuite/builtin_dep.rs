@@ -1,6 +1,7 @@
-use crate::prelude::*;
 use cargo_test_support::registry;
 use cargo_test_support::{project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn builtin_dep_accepted() {

@@ -6,12 +6,13 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::assert_deterministic_mtime;
 use cargo_test_support::git;
 use cargo_test_support::registry::{self, Package, RegistryBuilder};
 use cargo_test_support::str;
 use cargo_test_support::{Project, basic_lib_manifest, basic_manifest, paths, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn vendor_simple() {

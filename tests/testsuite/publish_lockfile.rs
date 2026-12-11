@@ -2,12 +2,13 @@
 
 use std::fs::File;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{
     basic_manifest, git, paths, project, publish::validate_crate_contents, str,
 };
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn pl_manifest(name: &str, version: &str, extra: &str) -> String {
     format!(

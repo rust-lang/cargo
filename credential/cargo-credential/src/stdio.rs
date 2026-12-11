@@ -23,14 +23,16 @@ enum Stdio {
 
 #[cfg(windows)]
 mod imp {
-    use super::Stdio;
     use std::{fs::File, io::Error, os::windows::prelude::AsRawHandle};
+
     use windows_sys::Win32::{
         Foundation::{HANDLE, INVALID_HANDLE_VALUE},
         System::Console::{
             GetStdHandle, STD_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
         },
     };
+
+    use super::Stdio;
     pub const OUT_DEVICE: &str = "CONOUT$";
     pub const IN_DEVICE: &str = "CONIN$";
     pub const NULL_DEVICE: &str = "NUL";
@@ -81,9 +83,11 @@ mod imp {
 
 #[cfg(unix)]
 mod imp {
-    use super::Stdio;
-    use libc::{STDIN_FILENO, STDOUT_FILENO, close, dup, dup2};
     use std::{fs::File, io::Error, os::fd::AsRawFd};
+
+    use libc::{STDIN_FILENO, STDOUT_FILENO, close, dup, dup2};
+
+    use super::Stdio;
     pub const IN_DEVICE: &str = "/dev/tty";
     pub const OUT_DEVICE: &str = "/dev/tty";
     pub const NULL_DEVICE: &str = "/dev/null";

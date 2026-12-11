@@ -1,3 +1,6 @@
+use std::path::Path;
+use std::sync::LazyLock;
+
 use benchsuite::{Fixtures, WorkspacePath, fixtures};
 use cargo::GlobalContext;
 use cargo::compiler::{CompileKind, RustcTargetData};
@@ -5,8 +8,6 @@ use cargo::ops::WorkspaceResolve;
 use cargo::resolver::features::{FeatureOpts, FeatureResolver};
 use cargo::resolver::{CliFeatures, ForceAllTargets, HasDevUnits, ResolveBehavior};
 use cargo::workspace::{PackageIdSpec, Workspace};
-use std::path::Path;
-use std::sync::LazyLock;
 
 static FIXTURES: LazyLock<Fixtures> = LazyLock::new(|| fixtures!());
 

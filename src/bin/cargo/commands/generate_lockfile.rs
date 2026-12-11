@@ -1,9 +1,8 @@
+use cargo::ops;
 use clap_complete::engine::ArgValueCompleter;
 use clap_complete::engine::CompletionCandidate;
 
 use crate::command_prelude::*;
-
-use cargo::ops;
 
 pub fn cli() -> Command {
     subcommand("generate-lockfile")

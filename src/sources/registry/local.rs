@@ -1,15 +1,17 @@
 //! Access to a registry on the local filesystem. See [`LocalRegistry`] for more.
 
-use crate::sources::registry::{LoadResponse, MaybeLock, RegistryConfig, RegistryData};
-use crate::util::errors::CargoResult;
-use crate::util::{Filesystem, GlobalContext};
-use crate::workspace::PackageId;
-use cargo_util::{Sha256, paths};
 use std::cell::Cell;
 use std::fs::File;
 use std::io::SeekFrom;
 use std::io::{self, prelude::*};
 use std::path::Path;
+
+use cargo_util::{Sha256, paths};
+
+use crate::sources::registry::{LoadResponse, MaybeLock, RegistryConfig, RegistryData};
+use crate::util::errors::CargoResult;
+use crate::util::{Filesystem, GlobalContext};
+use crate::workspace::PackageId;
 
 /// A local registry is a registry that lives on the filesystem as a set of
 /// `.crate` files with an `index` directory in the [same format] as a remote

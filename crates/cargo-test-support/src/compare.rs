@@ -41,16 +41,18 @@
 //!   a problem.
 //! - Carriage returns are removed, which can help when running on Windows.
 
-use crate::cross_compile::try_alternate;
-use crate::paths;
-use crate::rustc_host;
-use anyhow::{Result, bail};
-use snapbox::Data;
-use snapbox::IntoData;
 use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::str;
+
+use anyhow::{Result, bail};
+use snapbox::Data;
+use snapbox::IntoData;
+
+use crate::cross_compile::try_alternate;
+use crate::paths;
+use crate::rustc_host;
 
 /// This makes it easier to write regex replacements that are guaranteed to only
 /// get compiled once

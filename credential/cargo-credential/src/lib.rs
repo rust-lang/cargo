@@ -43,17 +43,19 @@
 #![allow(clippy::print_stderr)]
 #![allow(clippy::print_stdout)]
 
+use std::{fmt::Display, io};
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::{fmt::Display, io};
 
 mod error;
 mod secret;
 mod stdio;
 
+use stdio::stdin_stdout_to_console;
+
 pub use error::Error;
 pub use secret::Secret;
-use stdio::stdin_stdout_to_console;
 
 /// Message sent by the credential helper on startup
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

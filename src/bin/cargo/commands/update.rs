@@ -1,8 +1,8 @@
-use crate::command_prelude::*;
-
 use anyhow::anyhow;
 use cargo::ops::{self, UpdateOptions};
 use cargo::util::print_available_packages;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("update")

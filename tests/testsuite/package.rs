@@ -3,8 +3,6 @@
 use std::fs::{self, File, read_to_string};
 use std::path::Path;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::publish::validate_crate_contents;
 use cargo_test_support::registry::{self, Package};
 use cargo_test_support::{
@@ -13,6 +11,9 @@ use cargo_test_support::{
 };
 use flate2::read::GzDecoder;
 use tar::Archive;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test]
 fn simple() {

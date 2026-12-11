@@ -1,7 +1,8 @@
 //! Tests for invalid --manifest-path arguments.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_bin_manifest, main_file, project, str};
+
+use crate::prelude::*;
 
 #[track_caller]
 fn assert_bad_manifest_path(command: &str, manifest_path_argument: &str, stderr: impl IntoData) {

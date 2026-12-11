@@ -1,9 +1,10 @@
 //! Tests for selecting pre-release versions with `update --precise`.
 
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn requires_nightly_cargo() {

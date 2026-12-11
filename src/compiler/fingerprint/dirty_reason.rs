@@ -1,13 +1,13 @@
-use cargo_util::collections::HashMap;
 use std::fmt;
 use std::fmt::Debug;
 
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::Shell;
 use serde::Serialize;
 
 use super::*;
 use crate::compiler::UnitIndex;
 use crate::context::FingerprintMethod;
-use cargo_util_terminal::Shell;
 
 /// Tells a better story of why a build is considered "dirty" that leads
 /// to a recompile. Usually constructed via [`Fingerprint::compare`].
@@ -341,10 +341,11 @@ impl DirtyReason {
 // In the future we might decouple this from the actual log message schema.
 #[cfg(test)]
 mod json_schema {
-    use super::*;
     use snapbox::IntoData;
     use snapbox::assert_data_eq;
     use snapbox::str;
+
+    use super::*;
 
     fn to_json<T: Serialize>(value: &T) -> String {
         serde_json::to_string_pretty(value).unwrap()

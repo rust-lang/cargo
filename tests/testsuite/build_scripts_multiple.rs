@@ -1,11 +1,13 @@
 //! Tests for multiple build scripts feature.
 
-use crate::prelude::*;
+use std::fs::File;
+
 use cargo_test_support::git;
 use cargo_test_support::publish::validate_crate_contents;
 use cargo_test_support::str;
 use cargo_test_support::{Project, project};
-use std::fs::File;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn build_without_feature_enabled_aborts_with_error() {

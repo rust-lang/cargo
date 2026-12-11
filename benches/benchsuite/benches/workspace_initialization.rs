@@ -1,6 +1,7 @@
+use std::sync::LazyLock;
+
 use benchsuite::{Fixtures, WorkspacePath, fixtures};
 use cargo::workspace::Workspace;
-use std::sync::LazyLock;
 
 static FIXTURES: LazyLock<Fixtures> = LazyLock::new(|| fixtures!());
 

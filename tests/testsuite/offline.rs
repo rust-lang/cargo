@@ -1,12 +1,13 @@
 //! Tests for --offline flag.
 
-use crate::prelude::*;
 use cargo::workspace::SourceId;
 use cargo_test_support::{
     Execs, basic_manifest, git, main_file, paths, project,
     registry::{self, Package, RegistryBuilder},
     str,
 };
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn offline_unused_target_dep() {

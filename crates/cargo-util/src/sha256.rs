@@ -1,9 +1,11 @@
-use super::paths;
-use anyhow::{Context, Result};
-use sha2::{Digest, Sha256 as Sha2_sha256};
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
+
+use anyhow::{Context, Result};
+use sha2::{Digest, Sha256 as Sha2_sha256};
+
+use super::paths;
 
 pub struct Sha256(Sha2_sha256);
 

@@ -1,14 +1,14 @@
-use cargo::util::{self, CargoResult, closest_msg, command_prelude};
-use cargo::workspace::features;
-use cargo_util::{ProcessBuilder, ProcessError};
-use cargo_util_schemas::manifest::StringOrVec;
-use cargo_util_terminal::Shell;
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use cargo::util::{self, CargoResult, closest_msg, command_prelude};
+use cargo::workspace::features;
+use cargo_util::{ProcessBuilder, ProcessError};
+use cargo_util_schemas::manifest::StringOrVec;
+use cargo_util_terminal::Shell;
 #[cfg(feature = "jemalloc")]
 use tikv_jemallocator::Jemalloc;
 

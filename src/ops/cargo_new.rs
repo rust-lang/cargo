@@ -1,20 +1,22 @@
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::{fmt, slice};
+
+use anyhow::{Context as _, anyhow};
+use cargo_util::paths::{self, write_atomic};
+use cargo_util_schemas::manifest::PackageName;
+use cargo_util_terminal::Shell;
+use home::home_dir;
+use toml_edit::{Array, Value};
+
 use crate::context::{CargoNewConfig, VersionControl};
 use crate::util::errors::CargoResult;
 use crate::util::important_paths::find_root_manifest_for_wd;
 use crate::util::{FossilRepo, GitRepo, HgRepo, PijulRepo, existing_vcs_repo};
 use crate::util::{GlobalContext, restricted_names};
 use crate::workspace::{Edition, Workspace};
-use anyhow::{Context as _, anyhow};
-use cargo_util::paths::{self, write_atomic};
-use cargo_util_schemas::manifest::PackageName;
-use cargo_util_terminal::Shell;
-use home::home_dir;
-use std::collections::BTreeMap;
-use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, ErrorKind};
-use std::path::{Path, PathBuf};
-use std::{fmt, slice};
-use toml_edit::{Array, Value};
 
 #[derive(Debug)]
 pub struct NewOptions {

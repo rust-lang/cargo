@@ -1,18 +1,18 @@
 //! Tests for directory sources.
 
-use cargo_util::collections::HashMap;
-
 use std::fs;
 use std::str;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::git;
 use cargo_test_support::paths;
 use cargo_test_support::registry::{Package, cksum};
 use cargo_test_support::str;
 use cargo_test_support::{ProjectBuilder, basic_manifest, project, t};
+use cargo_util::collections::HashMap;
 use serde::Serialize;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn setup() {
     let root = paths::root();

@@ -2,6 +2,7 @@
 //!
 //! [`--unit-graph`]: https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#unit-graph
 
+use cargo_util::collections::HashMap;
 use cargo_util_schemas::core::PackageIdSpec;
 
 use crate::GlobalContext;
@@ -13,7 +14,6 @@ use crate::util::interning::InternedString;
 use crate::workspace::Target;
 use crate::workspace::dependency::Dependency;
 use crate::workspace::profiles::{Profile, UnitFor};
-use cargo_util::collections::HashMap;
 
 /// The dependency graph of Units.
 pub type UnitGraph = HashMap<Unit, Vec<UnitDep>>;

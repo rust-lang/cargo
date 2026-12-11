@@ -2,11 +2,11 @@
 
 use std::fmt::Write;
 
-use crate::prelude::*;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::{basic_manifest, project, str};
 
 use super::features2::switch_to_resolver_2;
+use crate::prelude::*;
 
 #[cargo_test]
 fn virtual_no_default_features() {

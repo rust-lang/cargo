@@ -3,12 +3,11 @@
 //! There is no web API for logout at this moment. Instead, it's just an
 //! operation for `cargo logout`.
 
+use super::RegistryOrIndex;
+use super::get_source_id;
 use crate::CargoResult;
 use crate::GlobalContext;
 use crate::util::auth;
-
-use super::RegistryOrIndex;
-use super::get_source_id;
 
 pub fn registry_logout(
     gctx: &GlobalContext,

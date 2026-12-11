@@ -6,8 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo::workspace::SourceId;
 use cargo_test_support::assert_deterministic_mtime;
 use cargo_test_support::paths::{self, ReadOnly};
@@ -17,6 +15,9 @@ use cargo_test_support::registry::{
 use cargo_test_support::{basic_manifest, project, str};
 use cargo_test_support::{git, t};
 use cargo_util::paths::remove_dir_all;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn setup_http() -> TestRegistry {
     RegistryBuilder::new().http_index().build()

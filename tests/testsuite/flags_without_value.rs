@@ -9,11 +9,11 @@
 //! Note that any flag that take zero values, e.g, `clap::Arg::num_args(0..)`,
 //! may also have the same issue.
 
-use crate::prelude::*;
-
 use cargo_test_support::project;
 use cargo_test_support::registry;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn repeated_occurrence_without_a_value() {

@@ -3,7 +3,11 @@
 //! [`HttpRegistry`]: super::http_remote::HttpRegistry
 //! [`GitRegistry`]: super::git_remote::GitRegistry
 
-use crate::util::interning::InternedString;
+use std::fs::{self, File, OpenOptions};
+use std::io::SeekFrom;
+use std::io::prelude::*;
+use std::str;
+
 use anyhow::Context as _;
 use cargo_credential::Operation;
 use cargo_util::Sha256;
@@ -14,13 +18,10 @@ use crate::sources::registry::RegistryConfig;
 use crate::util::auth;
 use crate::util::cache_lock::CacheLockMode;
 use crate::util::errors::CargoResult;
+use crate::util::interning::InternedString;
 use crate::util::{Filesystem, GlobalContext};
 use crate::workspace::PackageId;
 use crate::workspace::global_cache_tracker;
-use std::fs::{self, File, OpenOptions};
-use std::io::SeekFrom;
-use std::io::prelude::*;
-use std::str;
 
 /// Checks if `pkg` is downloaded and ready under the directory at `cache_path`.
 /// If not, returns a URL to download it from.

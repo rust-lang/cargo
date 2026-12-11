@@ -1,8 +1,9 @@
 //! Tests for the -Zrustdoc-map feature.
 
-use crate::prelude::*;
 use cargo_test_support::registry::{self, Package};
 use cargo_test_support::{Project, paths, project, str};
+
+use crate::prelude::*;
 
 fn basic_project() -> Project {
     Package::new("bar", "1.0.0")

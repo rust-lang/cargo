@@ -1,8 +1,9 @@
-use crate::prelude::*;
 use cargo::compiler::Lto;
 use cargo_test_support::RawOutput;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Project, basic_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn with_deps() {

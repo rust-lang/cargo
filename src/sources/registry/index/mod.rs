@@ -20,6 +20,22 @@
 //!
 //! To learn the rationale behind this multi-layer index metadata loading,
 //! see [the documentation of the on-disk index cache](cache).
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::rc::Rc;
+use std::str;
+
+use cargo_util::collections::HashMap;
+use cargo_util::registry::make_dep_path;
+use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency};
+use cargo_util_schemas::manifest::RustVersion;
+use futures::channel::oneshot;
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use tracing::info;
+
 use crate::sources::registry::{LoadResponse, RegistryData};
 use crate::util::IntoUrl;
 use crate::util::VersionReqMatchMode;
@@ -28,20 +44,6 @@ use crate::util::{CargoResult, Filesystem, GlobalContext, OptVersionReq, interna
 use crate::workspace::dependency::{Artifact, DepKind};
 use crate::workspace::{CliUnstable, Dependency};
 use crate::workspace::{PackageId, SourceId, Summary};
-use cargo_util::collections::HashMap;
-use cargo_util::registry::make_dep_path;
-use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency};
-use cargo_util_schemas::manifest::RustVersion;
-use futures::channel::oneshot;
-use semver::Version;
-use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::path::Path;
-use std::rc::Rc;
-use std::str;
-use tracing::info;
 
 mod cache;
 use self::cache::CacheManager;

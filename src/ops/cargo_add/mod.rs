@@ -15,6 +15,7 @@ use cargo_util_schemas::core::PartialVersion;
 use cargo_util_schemas::manifest::PathBaseName;
 use cargo_util_schemas::manifest::RustVersion;
 use cargo_util_terminal::Shell;
+use crate_spec::CrateSpec;
 use itertools::Itertools;
 use toml_edit::Item as TomlItem;
 
@@ -50,7 +51,6 @@ use crate::workspace::editor::manifest::DepTable;
 use crate::workspace::editor::manifest::LocalManifest;
 use crate::workspace::parser::lookup_path_base;
 use crate::workspace::registry::PackageRegistry;
-use crate_spec::CrateSpec;
 
 const MAX_FEATURE_PRINTS: usize = 30;
 

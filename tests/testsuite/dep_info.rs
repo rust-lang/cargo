@@ -3,13 +3,14 @@
 
 use std::path::Path;
 
-use crate::prelude::*;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{assert_deps, assert_deps_contains};
 use cargo_test_support::{basic_bin_manifest, basic_manifest, main_file, project, rustc_host};
 use filetime::FileTime;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn build_dep_info() {

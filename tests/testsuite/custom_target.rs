@@ -2,11 +2,12 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
 use cargo_test_support::target_spec_json;
+
+use crate::prelude::*;
 
 const MINIMAL_LIB: &str = r#"
 #![allow(internal_features)]

@@ -1,5 +1,6 @@
-use crate::prelude::*;
 use cargo_test_support::file;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn case() {

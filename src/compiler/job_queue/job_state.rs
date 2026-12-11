@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use cargo_util::ProcessBuilder;
 
+use super::{Artifact, DiagDedupe, Job, JobId, Message};
 use crate::compiler::future_incompat::FutureBreakageItem;
 use crate::compiler::locking::LockKey;
 use crate::compiler::timings::SectionTiming;
@@ -14,8 +15,6 @@ use crate::context::WarningHandling;
 use crate::util::Queue;
 use crate::util::interning::InternedString;
 use crate::{CargoResult, compiler::locking::LockManager};
-
-use super::{Artifact, DiagDedupe, Job, JobId, Message};
 
 /// A `JobState` is constructed by `JobQueue::run` and passed to `Job::run`. It includes everything
 /// necessary to communicate between the main thread and the execution of the job.

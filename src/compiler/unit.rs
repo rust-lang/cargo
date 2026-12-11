@@ -1,5 +1,13 @@
 //! Types and impls for [`Unit`].
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::ops::Deref;
+use std::rc::Rc;
+
+use cargo_util::collections::HashSet;
 use cargo_util_schemas::core::CrateType;
 use serde::Deserialize;
 use serde::Serialize;
@@ -12,13 +20,6 @@ use crate::util::interning::InternedString;
 use crate::workspace::Package;
 use crate::workspace::manifest::{Target, TargetKind};
 use crate::workspace::profiles::Profile;
-use cargo_util::collections::HashSet;
-use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::fmt;
-use std::hash::{Hash, Hasher};
-use std::ops::Deref;
-use std::rc::Rc;
 
 /// Stable identifier for referencing a [`Unit`].
 ///

@@ -1,6 +1,5 @@
 //! Tests for workspace member errors.
 
-use crate::prelude::*;
 use cargo::compiler::UserIntent;
 use cargo::context::GlobalContext;
 use cargo::ops::{self, CompileOptions};
@@ -12,6 +11,8 @@ use cargo_test_support::project;
 use cargo_test_support::registry;
 use cargo_test_support::str;
 use cargo_util_terminal::Shell;
+
+use crate::prelude::*;
 
 /// Tests inclusion of a `ManifestError` pointing to a member manifest
 /// when that manifest fails to deserialize.

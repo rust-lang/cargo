@@ -1,6 +1,7 @@
+use std::{hash::Hash, ops::Deref, task::Poll};
+
 use cargo_util::collections::HashMap;
 use futures::{FutureExt, future::LocalBoxFuture, stream::FuturesUnordered};
-use std::{hash::Hash, ops::Deref, task::Poll};
 
 /// A local (!Send) adapter for caching and executing an async method
 /// from a non-async context.
@@ -103,8 +104,9 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::LocalPollAdapter;
     use std::{rc::Rc, task::Poll};
+
+    use super::LocalPollAdapter;
 
     /// Future that yields once.
     fn yield_once() -> impl std::future::Future<Output = ()> {

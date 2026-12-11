@@ -2,11 +2,12 @@
 
 use std::fs::File;
 
-use crate::prelude::*;
 use cargo_test_support::publish::validate_crate_contents;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::{basic_manifest, project};
 use cargo_test_support::{rustc_host, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn feature_activates_missing_feature() {

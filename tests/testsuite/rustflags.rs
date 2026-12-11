@@ -2,12 +2,13 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{
     RawOutput, basic_manifest, paths, project, project_in_home, rustc_host, str,
 };
 use snapbox::assert_data_eq;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn env_rustflags_normal_source() {

@@ -1,11 +1,13 @@
 //! Man-page formatter.
 
-use crate::EventIter;
-use crate::util::{header_text, parse_name_and_section};
+use std::fmt::Write;
+
 use anyhow::{Error, bail};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Tag, TagEnd};
-use std::fmt::Write;
 use url::Url;
+
+use crate::EventIter;
+use crate::util::{header_text, parse_name_and_section};
 
 pub struct ManFormatter {
     url: Option<Url>,

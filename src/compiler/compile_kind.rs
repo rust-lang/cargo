@@ -1,17 +1,19 @@
 //! Type definitions for cross-compilation.
 
-use crate::util::errors::CargoResult;
-use crate::util::interning::InternedString;
-use crate::util::{GlobalContext, StableHasher, try_canonicalize};
-use crate::workspace::Target;
-use anyhow::Context as _;
-use anyhow::bail;
-use cargo_util::ProcessBuilder;
-use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
+
+use anyhow::Context as _;
+use anyhow::bail;
+use cargo_util::ProcessBuilder;
+use serde::Serialize;
+
+use crate::util::errors::CargoResult;
+use crate::util::interning::InternedString;
+use crate::util::{GlobalContext, StableHasher, try_canonicalize};
+use crate::workspace::Target;
 
 /// Indicator for how a unit is being compiled.
 ///

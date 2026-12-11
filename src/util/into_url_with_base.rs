@@ -1,6 +1,6 @@
-use crate::util::{CargoResult, IntoUrl};
-
 use url::Url;
+
+use crate::util::{CargoResult, IntoUrl};
 
 /// A type that can be interpreted as a relative Url and converted to
 /// a Url.

@@ -1,18 +1,20 @@
 //! This module contains all code sporting `gitoxide` for operations on `git` repositories and it mirrors
 //! `utils` closely for now. One day it can be renamed into `utils` once `git2` isn't required anymore.
 
-use crate::util::HumanBytes;
-use crate::util::network::http::HttpTimeout;
-use crate::util::{MetricsCounter, Progress, network};
-use crate::{CargoResult, GlobalContext};
-use cargo_util::paths;
-use gix::bstr::{BString, ByteSlice};
 use std::cell::RefCell;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
+
+use cargo_util::paths;
+use gix::bstr::{BString, ByteSlice};
 use tracing::debug;
+
+use crate::util::HumanBytes;
+use crate::util::network::http::HttpTimeout;
+use crate::util::{MetricsCounter, Progress, network};
+use crate::{CargoResult, GlobalContext};
 
 /// For the time being, `repo_path` makes it easy to instantiate a gitoxide repo just for fetching.
 /// In future this may change to be the gitoxide repository itself.
@@ -494,9 +496,10 @@ pub(crate) fn fetch_with_gitoxide(
 
 #[cfg(test)]
 mod tests {
-    use super::{CredentialError, amend_authentication_hints, has_shallow_lock_file};
     use gix::error::ErrorExt;
     use gix::protocol::transport::client::{AuthenticationRequired, Error};
+
+    use super::{CredentialError, amend_authentication_hints, has_shallow_lock_file};
 
     #[test]
     fn authentication_hints_preserve_causes_and_distinguish_network_errors() {

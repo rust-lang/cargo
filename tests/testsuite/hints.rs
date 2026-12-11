@@ -1,8 +1,9 @@
 //! Tests for hints.
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Execs, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn empty_hints_no_warn() {

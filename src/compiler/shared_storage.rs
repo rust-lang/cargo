@@ -232,9 +232,9 @@ fn is_same_filesystem(dir1: &Path, dir2: &Path) -> std::io::Result<bool> {
             use std::fs::OpenOptions;
             use std::os::windows::fs::OpenOptionsExt;
             use std::os::windows::io::AsRawHandle;
+
             use windows_sys::Win32::Storage::FileSystem::{
-                BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
-                GetFileInformationByHandle,
+                BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, GetFileInformationByHandle,
             };
 
             // FIXME: Ideally we use std if/when https://github.com/rust-lang/rust/issues/63010 is

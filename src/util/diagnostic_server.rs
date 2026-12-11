@@ -1,7 +1,6 @@
 //! A small TCP server to handle collection of diagnostics information in a
 //! cross-platform way for the `cargo fix` command.
 
-use cargo_util::collections::HashSet;
 use std::io::{BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -11,6 +10,7 @@ use std::thread::{self, JoinHandle};
 
 use anyhow::{Context as _, Error};
 use cargo_util::ProcessBuilder;
+use cargo_util::collections::HashSet;
 use cargo_util_terminal::report::Group;
 use cargo_util_terminal::report::Level;
 use cargo_util_terminal::report::Origin;

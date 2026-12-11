@@ -38,6 +38,13 @@
 //! [new feature resolver]: https://doc.rust-lang.org/nightly/cargo/reference/resolver.html#feature-resolver-version-2
 //! [`resolve_ws_with_opts`]: crate::ops::resolve_ws_with_opts
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use anyhow::{Context, bail};
+use cargo_util::collections::{HashMap, HashSet};
+use itertools::Itertools;
+
 use crate::compiler::{CompileKind, CompileTarget, RustcTargetData};
 use crate::resolver::types::FeaturesSet;
 use crate::resolver::{Resolve, ResolveBehavior};
@@ -45,11 +52,6 @@ use crate::util::CargoResult;
 use crate::util::interning::{INTERNED_DEFAULT, InternedString};
 use crate::workspace::dependency::{ArtifactTarget, DepKind, Dependency};
 use crate::workspace::{FeatureValue, PackageId, PackageIdSpec, PackageSet, Workspace};
-use anyhow::{Context, bail};
-use cargo_util::collections::{HashMap, HashSet};
-use itertools::Itertools;
-use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 /// The key used in various places to store features for a particular dependency.
 /// The actual discrimination happens with the [`FeaturesFor`] type.

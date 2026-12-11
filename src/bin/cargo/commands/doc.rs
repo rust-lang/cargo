@@ -1,6 +1,6 @@
-use crate::command_prelude::*;
-
 use cargo::ops::{self, DocOptions, OutputFormat};
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("doc")

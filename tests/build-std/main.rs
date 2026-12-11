@@ -20,6 +20,9 @@
 
 #![allow(clippy::disallowed_methods)]
 
+use std::env;
+use std::path::{Path, PathBuf};
+
 use cargo_test_support::Execs;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::paths;
@@ -29,8 +32,6 @@ use cargo_test_support::snapbox::assert_data_eq;
 use cargo_test_support::str;
 use cargo_test_support::target_spec_json;
 use cargo_test_support::{Project, prelude::*};
-use std::env;
-use std::path::{Path, PathBuf};
 
 fn enable_build_std(e: &mut Execs, arg: Option<&str>, isolated: bool) {
     if !isolated {

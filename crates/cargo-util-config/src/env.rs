@@ -1,9 +1,9 @@
 //! Encapsulates snapshotting of environment variables.
 
-use cargo_util::collections::{BuildHasher, HashMap};
 use std::ffi::{OsStr, OsString};
 
 use anyhow::{Result, anyhow, bail};
+use cargo_util::collections::{BuildHasher, HashMap};
 
 /// A snapshot of the environment variables available to `GlobalContext`.
 ///

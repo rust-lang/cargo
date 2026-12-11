@@ -1,11 +1,11 @@
 //! Crate name parsing.
 
 use anyhow::Context as _;
+use cargo_util_schemas::manifest::PackageName;
 
 use super::Dependency;
 use crate::CargoResult;
 use crate::workspace::editor::dependency::RegistrySource;
-use cargo_util_schemas::manifest::PackageName;
 
 /// User-specified crate
 ///

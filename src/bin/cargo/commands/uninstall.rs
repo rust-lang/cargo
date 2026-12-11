@@ -1,9 +1,9 @@
-use crate::command_prelude::*;
+use std::collections::BTreeSet;
 
 use cargo::{CargoResult, ops, workspace::PackageId};
 use clap_complete::ArgValueCandidates;
 
-use std::collections::BTreeSet;
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("uninstall")

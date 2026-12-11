@@ -6,11 +6,12 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::prelude::*;
 use cargo_test_support::ProjectBuilder;
 use cargo_test_support::cross_compile;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::{Execs, paths, project, rustc_host, str};
+
+use crate::prelude::*;
 
 struct Setup {
     rustc_wrapper: PathBuf,

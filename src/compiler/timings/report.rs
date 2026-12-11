@@ -1,19 +1,18 @@
 //! Render HTML report from timing tracking data.
 
-use cargo_util::collections::HashMap;
-use cargo_util::collections::HashSet;
 use std::borrow::Cow;
 use std::io::Write;
 
+use cargo_util::collections::HashMap;
+use cargo_util::collections::HashSet;
 use cargo_util::collections::IndexMap;
 use itertools::Itertools as _;
 
+use super::CompilationSection;
+use super::UnitData;
 use crate::CargoResult;
 use crate::compiler::UnitIndex;
 use crate::util::HumanBytes;
-
-use super::CompilationSection;
-use super::UnitData;
 
 /// Name of an individual compilation section.
 #[derive(Clone, Hash, Eq, PartialEq)]

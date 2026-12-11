@@ -2,12 +2,13 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::git;
 use cargo_test_support::publish::validate_alt_upload;
 use cargo_test_support::registry::{self, Package, RegistryBuilder};
 use cargo_test_support::str;
 use cargo_test_support::{basic_manifest, paths, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn depend_on_alt_registry() {

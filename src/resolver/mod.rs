@@ -58,24 +58,24 @@
 //! that we're implementing something that probably shouldn't be allocating all
 //! over the place.
 
-use cargo_util::collections::{HashMap, HashSet};
-use rustc_hash::FxBuildHasher;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use tracing::{debug, trace};
 
-use crate::context::GlobalContext;
-use crate::util::errors::CargoResult;
-use crate::util::network::PollExt;
-use crate::workspace::PackageIdSpec;
-use crate::workspace::{Dependency, PackageId, Registry, Summary};
+use cargo_util::collections::{HashMap, HashSet};
+use rustc_hash::FxBuildHasher;
+use tracing::{debug, trace};
 
 use self::context::ResolverContext;
 use self::dep_cache::RegistryQueryer;
 use self::features::RequestedFeatures;
 use self::types::{ConflictMap, ConflictReason, DepsFrame};
 use self::types::{FeaturesSet, RcVecIter, RemainingDeps, ResolverProgress};
+use crate::context::GlobalContext;
+use crate::util::errors::CargoResult;
+use crate::util::network::PollExt;
+use crate::workspace::PackageIdSpec;
+use crate::workspace::{Dependency, PackageId, Registry, Summary};
 
 pub use self::errors::{ActivateError, ActivateResult, ResolveError};
 pub use self::features::{CliFeatures, ForceAllTargets, HasDevUnits};

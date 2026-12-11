@@ -17,9 +17,10 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use cargo_test_support::{Execs, basic_manifest, paths, project, str};
+
 use crate::prelude::*;
 use crate::utils::tools;
-use cargo_test_support::{Execs, basic_manifest, paths, project, str};
 
 /// The action that the `rustc` shim should take in the current sequence of
 /// events.

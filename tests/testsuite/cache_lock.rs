@@ -2,12 +2,12 @@
 
 use std::thread::JoinHandle;
 
-use crate::prelude::*;
 use cargo::util::cache_lock::{CacheLockMode, CacheLocker};
 use cargo_test_support::paths;
 use cargo_test_support::{retry, thread_wait_timeout, threaded_timeout};
 
 use crate::config::GlobalContextBuilder;
+use crate::prelude::*;
 
 /// Helper to verify that it is OK to acquire the given lock (it shouldn't block).
 fn verify_lock_is_ok(mode: CacheLockMode) {

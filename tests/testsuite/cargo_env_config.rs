@@ -1,9 +1,10 @@
 //! Tests for `[env]` config.
 
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::str;
 use cargo_test_support::{basic_bin_manifest, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn env_basic() {

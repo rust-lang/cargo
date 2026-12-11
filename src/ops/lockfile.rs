@@ -1,14 +1,14 @@
 use std::io::prelude::*;
 
+use anyhow::Context as _;
+use cargo_util_schemas::lockfile::TomlLockfile;
+
 use crate::compiler::layout::outer_first;
 use crate::resolver::encode::into_resolve;
 use crate::resolver::{Resolve, ResolveVersion};
 use crate::util::Filesystem;
 use crate::util::errors::CargoResult;
 use crate::workspace::Workspace;
-
-use anyhow::Context as _;
-use cargo_util_schemas::lockfile::TomlLockfile;
 
 pub const LOCKFILE_NAME: &str = "Cargo.lock";
 

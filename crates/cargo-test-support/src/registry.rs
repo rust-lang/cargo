@@ -42,13 +42,6 @@
 //! // p.cargo("run").with_stdout_data(str!["24"]).run();
 //! ```
 
-use crate::git::repo;
-use crate::paths;
-use crate::publish::{create_index_line, write_to_index};
-use cargo_util::Sha256;
-use cargo_util::paths::append;
-use flate2::Compression;
-use flate2::write::GzEncoder;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs::{self, File};
@@ -56,8 +49,17 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
+
+use cargo_util::Sha256;
+use cargo_util::paths::append;
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use tar::{Builder, Header};
 use url::Url;
+
+use crate::git::repo;
+use crate::paths;
+use crate::publish::{create_index_line, write_to_index};
 
 /// Path to the local index for pseudo-crates.io.
 ///

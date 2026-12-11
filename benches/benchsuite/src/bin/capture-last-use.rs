@@ -13,15 +13,16 @@
 //! unless there is a change in the schema or the benchmark.
 #![allow(clippy::disallowed_types)]
 
-use cargo::GlobalContext;
-use cargo::util::cache_lock::CacheLockMode;
-use cargo::workspace::global_cache_tracker::{self, DeferredGlobalLastUse, GlobalCacheTracker};
-use rand::prelude::*;
 use std::collections::HashMap;
 use std::fs;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
+
+use cargo::GlobalContext;
+use cargo::util::cache_lock::CacheLockMode;
+use cargo::workspace::global_cache_tracker::{self, DeferredGlobalLastUse, GlobalCacheTracker};
+use rand::prelude::*;
 
 fn main() {
     // Set up config.

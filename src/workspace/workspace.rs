@@ -1,4 +1,3 @@
-use cargo_util::collections::{HashMap, HashSet, IndexSet};
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -6,9 +5,15 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use anyhow::{Context as _, anyhow, bail};
+use cargo_util::collections::{HashMap, HashSet, IndexSet};
+use cargo_util::paths;
+use cargo_util::paths::normalize_path;
+use cargo_util_schemas::manifest::RustVersion;
+use cargo_util_schemas::manifest::{TomlDependency, TomlManifest, TomlProfiles};
 use cargo_util_terminal::report::Level;
 use glob::glob;
 use itertools::Itertools;
+use pathdiff::diff_paths;
 use tracing::debug;
 use url::Url;
 
@@ -35,12 +40,6 @@ use crate::workspace::{
     Patch, PatchLocation,
 };
 use crate::workspace::{EitherManifest, Package, SourceId, VirtualManifest};
-
-use cargo_util::paths;
-use cargo_util::paths::normalize_path;
-use cargo_util_schemas::manifest::RustVersion;
-use cargo_util_schemas::manifest::{TomlDependency, TomlManifest, TomlProfiles};
-use pathdiff::diff_paths;
 
 /// The core abstraction in Cargo for working with a workspace of crates.
 ///

@@ -37,8 +37,9 @@ impl<const N: usize> MetricsCounter<N> {
 
 #[cfg(test)]
 mod tests {
-    use super::MetricsCounter;
     use std::time::{Duration, Instant};
+
+    use super::MetricsCounter;
 
     #[test]
     fn counter() {

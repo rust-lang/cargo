@@ -1,11 +1,3 @@
-use crate::process_error::ProcessError;
-use crate::read2;
-
-use anyhow::{Context, Result};
-use jobserver::Client;
-use shell_escape::escape;
-use tempfile::NamedTempFile;
-
 use std::collections::BTreeMap;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -14,6 +6,14 @@ use std::io::{self, Write};
 use std::iter::once;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Output};
+
+use anyhow::{Context, Result};
+use jobserver::Client;
+use shell_escape::escape;
+use tempfile::NamedTempFile;
+
+use crate::process_error::ProcessError;
+use crate::read2;
 
 /// Metrics gathered while running a process
 ///
@@ -661,11 +661,13 @@ fn close_tempfile_and_log_error(file: NamedTempFile) {
 
 #[cfg(unix)]
 mod imp {
-    use super::{ProcessBuilder, ProcessError, close_tempfile_and_log_error, debug_force_argfile};
-    use anyhow::Result;
     use std::io;
     use std::os::unix::process::{CommandExt, ExitStatusExt};
     use std::process::ExitStatus;
+
+    use anyhow::Result;
+
+    use super::{ProcessBuilder, ProcessError, close_tempfile_and_log_error, debug_force_argfile};
 
     pub fn exec_replace(process_builder: &ProcessBuilder) -> Result<()> {
         let mut error;
@@ -752,13 +754,15 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    use super::{ProcessBuilder, ProcessError};
-    use anyhow::Result;
     use std::io;
     use std::process::ExitStatus;
+
+    use anyhow::Result;
     use windows_sys::Win32::Foundation::{FALSE, TRUE};
     use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
     use windows_sys::core::BOOL;
+
+    use super::{ProcessBuilder, ProcessError};
 
     unsafe extern "system" fn ctrlc_handler(_: u32) -> BOOL {
         // Do nothing; let the child process handle it.
@@ -785,6 +789,7 @@ mod imp {
         mut child: std::process::Child,
     ) -> io::Result<(ExitStatus, Option<u64>)> {
         use std::os::windows::io::AsRawHandle;
+
         use windows_sys::Win32::System::ProcessStatus::{
             GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
         };
@@ -807,8 +812,9 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
-    use super::ProcessBuilder;
     use std::fs;
+
+    use super::ProcessBuilder;
 
     #[test]
     fn argfile_build_succeeds() {

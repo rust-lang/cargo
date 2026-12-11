@@ -2,12 +2,13 @@
 
 use std::fs;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::project;
 use cargo_test_support::registry;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn setup(name: &str, version: &str) {
     let dir = registry::api_path().join(format!("api/v1/crates/{}/{}", name, version));

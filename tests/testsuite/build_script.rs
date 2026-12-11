@@ -8,12 +8,6 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::thread;
 
-use crate::prelude::*;
-use crate::utils::cargo_exe;
-use crate::utils::cross_compile::{
-    can_run_on_host as cross_compile_can_run_on_host, disabled as cross_compile_disabled,
-};
-use crate::utils::tools;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths::cargo_home;
 use cargo_test_support::registry::Package;
@@ -22,6 +16,13 @@ use cargo_test_support::{basic_manifest, cross_compile, is_coarse_mtime, project
 use cargo_test_support::{git, rustc_host, sleep_ms, slow_cpu_multiplier, symlink_supported};
 use cargo_util::paths::dylib_path_envvar;
 use cargo_util::paths::{self, remove_dir_all};
+
+use crate::prelude::*;
+use crate::utils::cargo_exe;
+use crate::utils::cross_compile::{
+    can_run_on_host as cross_compile_can_run_on_host, disabled as cross_compile_disabled,
+};
+use crate::utils::tools;
 
 #[cargo_test]
 fn custom_build_script_failed() {

@@ -12,12 +12,13 @@
 //! the same tests with fine grain locking enabled.
 //! New tests should be added to all when applicable.
 
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX};
 use std::path::PathBuf;
 
-use crate::prelude::*;
 use cargo_test_support::registry::{Package, RegistryBuilder};
 use cargo_test_support::{paths, prelude::*, project, str};
-use std::env::consts::{DLL_PREFIX, DLL_SUFFIX, EXE_SUFFIX};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn binary_with_debug() {

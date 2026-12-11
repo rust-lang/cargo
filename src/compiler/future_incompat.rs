@@ -33,6 +33,15 @@
 //! [1]: https://doc.rust-lang.org/nightly/cargo/reference/future-incompat-report.html
 //! [2]: https://github.com/rust-lang/rust/blob/9bb6e60d1f1360234aae90c97964c0fa5524f141/compiler/rustc_errors/src/json.rs#L312-L315
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::io::{Read, Write};
+
+use anyhow::{Context, bail, format_err};
+use cargo_util::collections::{HashMap, HashSet};
+use futures::stream::FuturesUnordered;
+use serde::{Deserialize, Serialize};
+
 use crate::compiler::BuildContext;
 use crate::sources::IndexSummary;
 use crate::sources::SourceConfigMap;
@@ -40,13 +49,6 @@ use crate::sources::source::QueryKind;
 use crate::util::CargoResult;
 use crate::util::cache_lock::CacheLockMode;
 use crate::workspace::{Dependency, PackageId, Workspace};
-use anyhow::{Context, bail, format_err};
-use cargo_util::collections::{HashMap, HashSet};
-use futures::stream::FuturesUnordered;
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
-use std::io::{Read, Write};
 
 pub const REPORT_PREAMBLE: &str = "\
 The following warnings were discovered during the build. These warnings are an

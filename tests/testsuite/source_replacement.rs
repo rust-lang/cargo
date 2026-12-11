@@ -2,10 +2,11 @@
 
 use std::fs;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::registry::{Package, RegistryBuilder, TestRegistry};
 use cargo_test_support::{paths, project, str, t};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn setup_replacement(config: &str) -> TestRegistry {
     let crates_io = RegistryBuilder::new()

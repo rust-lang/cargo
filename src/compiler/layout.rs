@@ -114,12 +114,14 @@
 //! When cross-compiling, the layout is the same, except it appears in
 //! `target/$TUPLE`.
 
+use std::path::{Path, PathBuf};
+
+use cargo_util::paths;
+
 use crate::compiler::CompileTarget;
 use crate::util::flock::is_on_nfs_mount;
 use crate::util::{CargoResult, FileLock};
 use crate::workspace::Workspace;
-use cargo_util::paths;
-use std::path::{Path, PathBuf};
 
 /// Contains the paths of all target output locations.
 ///

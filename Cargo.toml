@@ -32,7 +32,7 @@ cargo-credential = { version = "0.5.0", path = "credential/cargo-credential" }
 cargo-credential-libsecret = { version = "0.6.0", path = "credential/cargo-credential-libsecret" }
 cargo-credential-macos-keychain = { version = "0.5.0", path = "credential/cargo-credential-macos-keychain" }
 cargo-credential-wincred = { version = "0.5.0", path = "credential/cargo-credential-wincred" }
-cargo-platform = { path = "crates/cargo-platform", version = "0.3.3" }
+cargo-platform = { path = "crates/cargo-platform", version = "0.3.6" }
 cargo-test-macro = { version = "0.4.15", path = "crates/cargo-test-macro" }
 cargo-test-support = { version = "0.12.0", path = "crates/cargo-test-support" }
 cargo-util = { version = "0.4.0", path = "crates/cargo-util" }
@@ -92,7 +92,7 @@ regex = "1.12.3"
 rusqlite = { version = "0.42.0", features = ["bundled"] }
 rustc-hash = "2.1.2"
 rustc-stable-hash = "0.1.2"
-rustfix = { version = "0.9.8", path = "crates/rustfix" }
+rustfix = { version = "0.9.9", path = "crates/rustfix" }
 same-file = "1.0.6"
 schemars = "1.2.1"
 security-framework = "3.7.0"

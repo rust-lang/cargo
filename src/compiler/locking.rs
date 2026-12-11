@@ -1,20 +1,21 @@
 //! This module handles the locking logic during compilation.
 
+use std::{
+    fmt::{Display, Formatter},
+    path::PathBuf,
+    sync::RwLock,
+};
+
+use anyhow::bail;
+use cargo_util::collections::HashMap;
+use tracing::instrument;
+
 use crate::util::flock;
 use crate::{
     CargoResult,
     compiler::{BuildRunner, Unit},
     util::{FileLock, Filesystem},
 };
-
-use anyhow::bail;
-use cargo_util::collections::HashMap;
-use std::{
-    fmt::{Display, Formatter},
-    path::PathBuf,
-    sync::RwLock,
-};
-use tracing::instrument;
 
 /// A struct to store the lock handles for build units during compilation.
 pub struct LockManager {

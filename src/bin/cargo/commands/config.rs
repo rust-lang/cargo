@@ -1,5 +1,6 @@
-use crate::command_prelude::*;
 use cargo::ops::cargo_config;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("config")

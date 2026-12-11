@@ -1,3 +1,5 @@
+pub use cargo_util_schemas::core::{GitReference, PackageIdSpec, SourceKind};
+
 pub use self::dependency::{Dependency, Patch, PatchLocation, SerializedDependency};
 pub use self::features::{CliUnstable, Edition, Feature, Features};
 pub use self::manifest::{EitherManifest, VirtualManifest};
@@ -12,7 +14,6 @@ pub use self::workspace::{
     MaybePackage, Workspace, WorkspaceConfig, WorkspaceRootConfig, find_workspace_root,
     find_workspace_root_with_membership_check, resolve_relative_path,
 };
-pub use cargo_util_schemas::core::{GitReference, PackageIdSpec, SourceKind};
 
 pub mod dependency;
 pub mod editor;

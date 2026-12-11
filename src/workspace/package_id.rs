@@ -1,4 +1,3 @@
-use cargo_util::collections::HashSet;
 use std::fmt::{self, Formatter};
 use std::hash;
 use std::hash::Hash;
@@ -7,6 +6,7 @@ use std::ptr;
 use std::sync::Mutex;
 use std::sync::OnceLock;
 
+use cargo_util::collections::HashSet;
 use serde::de;
 use serde::ser;
 

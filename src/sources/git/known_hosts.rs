@@ -22,8 +22,9 @@
 //! added (it just adds a little complexity). For example, hostname patterns,
 //! and revoked markers. See "FIXME" comments littered in this file.
 
-use crate::CargoResult;
-use crate::context::{Definition, GlobalContext, Value};
+use std::fmt::{Display, Write};
+use std::path::{Path, PathBuf};
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
@@ -32,8 +33,9 @@ use cargo_util::is_glob_pattern;
 use git2::CertificateCheckStatus;
 use git2::cert::{Cert, SshHostKeyType};
 use hmac::Mac;
-use std::fmt::{Display, Write};
-use std::path::{Path, PathBuf};
+
+use crate::CargoResult;
+use crate::context::{Definition, GlobalContext, Value};
 
 /// These are host keys that are hard-coded in cargo to provide convenience.
 ///

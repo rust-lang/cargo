@@ -1,5 +1,6 @@
-use crate::command_prelude::*;
 use cargo::ops;
+
+use crate::command_prelude::*;
 
 const PRINT_ARG_NAME: &str = "print";
 const CRATE_TYPE_ARG_NAME: &str = "crate-type";

@@ -4,11 +4,12 @@ use std::fs;
 use std::path::Path;
 use std::str::from_utf8;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{basic_manifest, paths, project};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test]
 fn help() {

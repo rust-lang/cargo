@@ -4,10 +4,11 @@
 // because MSVC link.exe just gives a warning on unknown flags (how helpful!),
 // and other linkers will return an error.
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{basic_bin_manifest, basic_lib_manifest, basic_manifest, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn build_script_extra_link_arg_bin() {

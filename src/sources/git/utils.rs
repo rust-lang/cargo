@@ -1,6 +1,18 @@
 //! Utilities for handling git repositories, mainly around
 //! authentication/cloning.
 
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::str;
+
+use anyhow::{Context as _, anyhow};
+use cargo_util::paths;
+use git2::ObjectType;
+use http::{Request, StatusCode};
+use tracing::debug;
+use url::Url;
+
 use crate::sources::git::cli::checkout_with_cli;
 use crate::sources::git::cli::fetch_with_cli;
 use crate::sources::git::cli::git_version;
@@ -16,18 +28,6 @@ use crate::util::IntoUrl;
 use crate::util::errors::CargoResult;
 use crate::util::errors::GitCliError;
 use crate::workspace::{GitReference, SourceId};
-
-use anyhow::{Context as _, anyhow};
-use cargo_util::paths;
-use git2::ObjectType;
-use http::{Request, StatusCode};
-use tracing::debug;
-use url::Url;
-
-use std::borrow::Cow;
-use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::str;
 
 /// A file indicates that if present, `git reset` has been done and a repo
 /// checkout is ready to go. See [`CheckoutGuard`] for why we need this.

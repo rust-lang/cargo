@@ -9,6 +9,7 @@ use cargo_credential::Operation;
 use cargo_credential::Secret;
 use cargo_util_terminal::report::Level;
 
+use super::RegistryOrIndex;
 use crate::context::GlobalContext;
 use crate::sources::IndexSummary;
 use crate::sources::RegistrySource;
@@ -21,8 +22,6 @@ use crate::util::important_paths::find_root_manifest_for_wd;
 use crate::workspace::Dependency;
 use crate::workspace::SourceId;
 use crate::workspace::Workspace;
-
-use super::RegistryOrIndex;
 
 pub fn yank(
     gctx: &GlobalContext,

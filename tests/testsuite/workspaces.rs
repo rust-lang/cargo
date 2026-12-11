@@ -3,12 +3,13 @@
 use std::env;
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{
     ProjectBuilder, basic_lib_manifest, basic_manifest, git, paths, project, project_in_home,
 };
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn simple_explicit() {

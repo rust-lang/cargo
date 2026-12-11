@@ -1,10 +1,23 @@
-use cargo_util::collections::HashMap;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::SeekFrom;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, bail};
+use cargo_util::collections::HashMap;
+use cargo_util::paths;
+use cargo_util_schemas::index::{IndexPackage, RegistryDependency};
+use cargo_util_schemas::messages;
+use cargo_util_terminal::report::{Group, Level};
+use cargo_util_terminal::{Shell, Verbosity};
+use flate2::{Compression, GzBuilder};
+use futures::TryStreamExt;
+use futures::stream::FuturesUnordered;
+use tar::{Builder, EntryType, Header, HeaderMode};
+use tracing::debug;
+use unicase::Ascii as UncasedAscii;
 
 use crate::context::JobsConfig;
 use crate::ops::lockfile::LOCKFILE_NAME;
@@ -33,18 +46,6 @@ use crate::workspace::manifest::Target;
 use crate::workspace::parser::prepare_for_publish;
 use crate::workspace::{Package, PackageId, PackageSet, SourceId};
 use crate::{drop_println, ops};
-use anyhow::{Context as _, bail};
-use cargo_util::paths;
-use cargo_util_schemas::index::{IndexPackage, RegistryDependency};
-use cargo_util_schemas::messages;
-use cargo_util_terminal::report::{Group, Level};
-use cargo_util_terminal::{Shell, Verbosity};
-use flate2::{Compression, GzBuilder};
-use futures::TryStreamExt;
-use futures::stream::FuturesUnordered;
-use tar::{Builder, EntryType, Header, HeaderMode};
-use tracing::debug;
-use unicase::Ascii as UncasedAscii;
 
 mod vcs;
 mod verify;

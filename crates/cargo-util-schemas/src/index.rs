@@ -1,7 +1,9 @@
-use crate::manifest::RustVersion;
+use std::{borrow::Cow, collections::BTreeMap};
+
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::BTreeMap};
+
+use crate::manifest::RustVersion;
 
 /// A single line in the index representing a single version of a package.
 #[derive(Deserialize, Serialize)]

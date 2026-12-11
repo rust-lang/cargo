@@ -1,7 +1,8 @@
-///! General utilities.
-use crate::EventIter;
+//! General utilities.
 use anyhow::{Context, Error, bail, format_err};
 use pulldown_cmark::{CowStr, Event, TagEnd};
+
+use crate::EventIter;
 
 /// Splits the text `foo(1)` into "foo" and `1`.
 pub fn parse_name_and_section(text: &str) -> Result<(&str, u8), Error> {

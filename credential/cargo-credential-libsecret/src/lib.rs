@@ -6,15 +6,16 @@
 mod linux {
     //! Implementation of the libsecret credential helper.
 
+    use std::ffi::{CStr, CString};
+    use std::os::raw::{c_char, c_int};
+    use std::ptr::{null, null_mut};
+
     use anyhow::Context;
     use cargo_credential::{
         Action, CacheControl, Credential, CredentialResponse, Error, RegistryInfo, Secret,
         read_token,
     };
     use libloading::{Library, Symbol};
-    use std::ffi::{CStr, CString};
-    use std::os::raw::{c_char, c_int};
-    use std::ptr::{null, null_mut};
 
     #[allow(non_camel_case_types)]
     type gchar = c_char;

@@ -113,7 +113,6 @@
 mod job;
 mod job_state;
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -124,13 +123,13 @@ use std::time::Duration;
 use std::{env, io};
 
 use anyhow::{Context as _, format_err};
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util_schemas::manifest::TomlDebugInfo;
+use cargo_util_terminal::Shell;
 use jobserver::{Acquired, HelperThread};
 use semver::Version;
 use tracing::{debug, trace};
 
-pub use self::job::Freshness::{self, Dirty, Fresh};
-pub use self::job::{Job, Work};
-pub use self::job_state::JobState;
 use super::BuildContext;
 use super::BuildRunner;
 use super::CompileMode;
@@ -153,8 +152,10 @@ use crate::util::machine_message::{self, Message as _};
 use crate::util::{self, internal};
 use crate::util::{DependencyQueue, GlobalContext, Progress, ProgressStyle, Queue};
 use crate::workspace::{PackageId, TargetKind};
-use cargo_util_schemas::manifest::TomlDebugInfo;
-use cargo_util_terminal::Shell;
+
+pub use self::job::Freshness::{self, Dirty, Fresh};
+pub use self::job::{Job, Work};
+pub use self::job_state::JobState;
 
 /// This structure is backed by the `DependencyQueue` type and manages the
 /// queueing of compilation steps for each package. Packages enqueue units of

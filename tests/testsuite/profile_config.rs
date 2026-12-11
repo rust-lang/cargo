@@ -1,8 +1,9 @@
 //! Tests for profiles defined in config files.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_lib_manifest, paths, project, str};
 use cargo_util_schemas::manifest::TomlDebugInfo;
+
+use crate::prelude::*;
 
 // TODO: this should be remove once -Zprofile-rustflags is stabilized
 #[cargo_test]
@@ -374,11 +375,13 @@ fn named_config_profile() {
     // Exercises config named profiles.
     // foo -> middle -> bar -> dev
     // middle exists in Cargo.toml, the others in .cargo/config.toml
-    use super::config::GlobalContextBuilder;
+    use std::fs;
+
     use cargo::compiler::CompileKind;
     use cargo::workspace::profiles::{Profiles, UnitFor};
     use cargo::workspace::{PackageId, Workspace};
-    use std::fs;
+
+    use super::config::GlobalContextBuilder;
     paths::root().join(".cargo").mkdir_p();
     fs::write(
         paths::root().join(".cargo/config.toml"),

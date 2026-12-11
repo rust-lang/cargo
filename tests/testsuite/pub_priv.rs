@@ -1,9 +1,10 @@
 //! Tests for public/private dependencies.
 
-use crate::prelude::*;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::{git, str};
 use cargo_test_support::{project, registry};
+
+use crate::prelude::*;
 
 #[cargo_test(nightly, reason = "exported_private_dependencies lint is unstable")]
 fn exported_priv_warning() {

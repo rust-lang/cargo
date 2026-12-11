@@ -65,7 +65,6 @@
 //! read the environment variable due to ambiguity. (See `ConfigMapAccess` for
 //! more details.)
 
-use cargo_util::collections::{HashMap, HashSet};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -75,8 +74,21 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
+use anyhow::{Context as _, anyhow, bail, format_err};
+use cargo_credential::Secret;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::paths;
+use cargo_util_schemas::manifest::RegistryName;
+use cargo_util_terminal::{Shell, Verbosity};
+use itertools::Itertools;
+use jiff::Timestamp;
+use url::Url;
+
 use self::ConfigValue as CV;
 use crate::compiler::shared_storage;
+use crate::config::ConfigLoader;
+use crate::config::ConfigReader;
+use crate::config::Env;
 use crate::ops::RegistryCredentialConfig;
 use crate::sources::CRATES_IO_INDEX;
 use crate::sources::CRATES_IO_REGISTRY;
@@ -91,18 +103,6 @@ use crate::util::{Filesystem, IntoUrl, IntoUrlWithBase, Rustc};
 use crate::workspace::global_cache_tracker::{DeferredGlobalLastUse, GlobalCacheTracker};
 use crate::workspace::{CliUnstable, SourceId, Workspace, WorkspaceRootConfig, features};
 
-use anyhow::{Context as _, anyhow, bail, format_err};
-use cargo_credential::Secret;
-use cargo_util::paths;
-use cargo_util_schemas::manifest::RegistryName;
-use cargo_util_terminal::{Shell, Verbosity};
-use itertools::Itertools;
-use jiff::Timestamp;
-use url::Url;
-
-use crate::config::ConfigLoader;
-use crate::config::ConfigReader;
-use crate::config::Env;
 pub use crate::config::{
     ConfigError, ConfigKey, ConfigStore, ConfigValue, Definition, OptValue, Scope, Value,
 };

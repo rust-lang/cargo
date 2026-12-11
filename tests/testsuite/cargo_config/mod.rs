@@ -1,11 +1,13 @@
 //! Tests for the `cargo config` command.
 
-use super::config::write_config_at;
-use crate::prelude::*;
-use cargo_test_support::paths;
-use cargo_test_support::str;
 use std::fs;
 use std::path::PathBuf;
+
+use cargo_test_support::paths;
+use cargo_test_support::str;
+
+use super::config::write_config_at;
+use crate::prelude::*;
 
 mod help;
 

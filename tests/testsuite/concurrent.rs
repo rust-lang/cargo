@@ -7,14 +7,15 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::{env, str};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::git;
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{basic_manifest, execs, project, retry, sleep_ms, slow_cpu_multiplier};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn pkg(name: &str, vers: &str) {
     Package::new(name, vers)

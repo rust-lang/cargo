@@ -10,11 +10,11 @@ use std::io::prelude::*;
 use std::net::TcpListener;
 use std::process::Stdio;
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{basic_manifest, project, rustc_host, rustc_host_env, str};
 
 use super::death;
+use crate::prelude::*;
 
 #[cargo_test(nightly, reason = "requires -Zchecksum-hash-algorithm")]
 fn checksum_build_compatible_with_mtime_build() {
