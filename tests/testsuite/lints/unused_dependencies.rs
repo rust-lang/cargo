@@ -62,21 +62,13 @@ fn unused_dep_normal_bin() {
         .run();
 
     // Incomplete coverage: the bin is built only as a unit test
-    // FIXME: Suppress normal dependency warnings when coverage is incomplete.
     p.cargo("test --no-run")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [COMPILING] unused v0.1.0
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[WARNING] unused dependency `unused`
- --> Cargo.toml:9:13
-  |
-9 |             unused = "0.1.0"
-  |             ^^^^^^
-  |
-  = [NOTE] `cargo::unused_dependencies` is set to `warn` in `[lints]`
-[HELP] consider removing the dependency on `unused`
-[WARNING] `foo` (manifest) generated 1 warning
+[ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Development): ignoring unused extern `unused`, untracked dependent
 [FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/main.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 
@@ -470,26 +462,36 @@ fn unused_dep_lib_bins() {
 "#]])
         .run();
 
+    // FIXME: The binaries use `bins_used` outside their unit tests.
     p.cargo("test --no-run")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(
             str![[r#"
 [ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [COMPILING] bins_used v0.1.0
 [COMPILING] unused v0.1.0
 [COMPILING] lib_used v0.1.0
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
+[WARNING] unused dependency `bins_used`
+  --> Cargo.toml:11:13
+   |
+11 |             bins_used = "0.1.0"
+   |             ^^^^^^^^^
+   |
+   = [NOTE] `cargo::unused_dependencies` is set to `warn` in `[lints]`
+[HELP] consider removing the dependency on `bins_used`
+[HELP] to still use for development builds, move to `dev-dependencies`
 [WARNING] unused dependency `unused`
  --> Cargo.toml:9:13
   |
 9 |             unused = "0.1.0"
   |             ^^^^^^
   |
-  = [NOTE] `cargo::unused_dependencies` is set to `warn` in `[lints]`
 [HELP] consider removing the dependency on `unused`
-[ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Development): ignoring unused extern `bins_used`, inherited from normal dependency
 [ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Development): ignoring unused extern `unused`, inherited from normal dependency
-[WARNING] `foo` (manifest) generated 1 warning
+[WARNING] `foo` (manifest) generated 2 warnings
 [FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/lib.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 [EXECUTABLE] unittests src/bin/bar.rs (target/debug/build/foo/[HASH]/out/bar-[HASH][EXE])
@@ -642,15 +644,12 @@ fn unused_dep_static_lib_only() {
         .with_stderr_data(
             str![[r#"
 [ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
-[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Normal): ignoring unused deps due to the lib's build being skipped
-[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Normal): ignoring unused deps due to the lib's build being skipped
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [COMPILING] lib_used v0.1.0
 [COMPILING] bins_used v0.1.0
 [COMPILING] unused v0.1.0
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Normal): ignoring unused extern `lib_used`, untracked dependent
-[ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Normal): ignoring unused extern `unused`, untracked dependent
-[ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Development): ignoring unused extern `bins_used`, untracked dependent
 [ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Development): ignoring unused extern `unused`, untracked dependent
 [FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/lib.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
@@ -897,7 +896,7 @@ fn dev_dep_used_only_by_bench_in_bin_package() {
         .file("benches/foo.rs", "use used as _;")
         .build();
 
-    // FIXME(#17865): Skipping the bench should not make the dev-dependency look unused.
+    // Incomplete coverage: the bench is omitted
     p.cargo("test --no-run")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -905,27 +904,21 @@ fn dev_dep_used_only_by_bench_in_bin_package() {
 [LOCKING] 1 package to highest compatible version
 [DOWNLOADING] crates ...
 [DOWNLOADED] used v0.1.0 (registry `dummy-registry`)
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [COMPILING] used v0.1.0
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[WARNING] unused dependency `used`
- --> Cargo.toml:8:13
-  |
-8 |             used = "0.1.0"
-  |             ^^^^
-  |
-  = [NOTE] `cargo::unused_dependencies` is set to `warn` in `[lints]`
-[HELP] consider removing the dependency on `used`
-[WARNING] `foo` (manifest) generated 1 warning
+[ELAPSED]s DEBUG lint_build_results: cargo::diagnostics::rules::unused_dependencies: pkg foo v0.1.0 (Development): ignoring unused extern `used`, untracked dependent
 [FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/main.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 
 "#]])
         .run();
 
-    // No shared unused externs: the bench pulls in the regular bin, which never receives `used`
+    // Dev-dependency used: the bench imports `used`
     p.cargo("test --no-run --all-targets")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
 [FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
@@ -967,8 +960,6 @@ fn normal_dep_used_only_by_bin_unit_tests() {
         )
         .build();
 
-    // Counted as normal usage: the bin unit test imports `used_dev`
-    // FIXME: Suggest moving `used_dev` to dev-dependencies.
     p.cargo("build --all-targets")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -976,8 +967,19 @@ fn normal_dep_used_only_by_bin_unit_tests() {
 [LOCKING] 1 package to highest compatible version
 [DOWNLOADING] crates ...
 [DOWNLOADED] used_dev v0.1.0 (registry `dummy-registry`)
+[ELAPSED]s DEBUG UnusedDepState::new: cargo::compiler::unused_deps: pkg foo v0.1.0 (Development): ignoring unused deps due to non-exhaustive units
 [COMPILING] used_dev v0.1.0
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
+[WARNING] unused dependency `used_dev`
+ --> Cargo.toml:8:13
+  |
+8 |             used_dev = "0.1.0"
+  |             ^^^^^^^^
+  |
+  = [NOTE] `cargo::unused_dependencies` is set to `warn` in `[lints]`
+[HELP] consider removing the dependency on `used_dev`
+[HELP] to still use for development builds, move to `dev-dependencies`
+[WARNING] `foo` (manifest) generated 1 warning
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
