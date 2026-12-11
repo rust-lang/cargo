@@ -1134,7 +1134,10 @@ fn walk_inner(
         Ok(dirs) => dirs,
         Err(ref e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
         // A nested directory can be removed after its parent listed it.
-        Err(ref e) if !is_root && e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(ref e) if !is_root && e.kind() == io::ErrorKind::NotFound => {
+            trace!("skipping removed directory {}", path.display());
+            return Ok(());
+        }
         Err(e) => {
             let cx = format!("failed to read directory `{}`", path.display());
             let e = anyhow::Error::from(e);
