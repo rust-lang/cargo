@@ -188,10 +188,10 @@ fn dep_kind_of(unit: &Unit) -> DepKind {
             _ => DepKind::Normal,
         },
         TargetKind::Bin => DepKind::Normal,
-        TargetKind::Test => DepKind::Development,
-        TargetKind::Bench => DepKind::Development,
-        TargetKind::ExampleLib(_) => DepKind::Development,
-        TargetKind::ExampleBin => DepKind::Development,
+        TargetKind::Test
+        | TargetKind::Bench
+        | TargetKind::ExampleLib(_)
+        | TargetKind::ExampleBin => DepKind::Development,
         TargetKind::CustomBuild => DepKind::Build,
     }
 }
