@@ -1147,6 +1147,10 @@ fn walk_inner(
         let dir = dir?;
         let is_dir = match file_type(&dir) {
             Ok(ty) => ty.is_dir(),
+            Err(ref e) if e.kind() == io::ErrorKind::NotFound => {
+                trace!("skipping removed entry {}", dir.path().display());
+                continue;
+            }
             Err(e) => return Err(e.into()),
         };
         if is_dir {
@@ -1287,18 +1291,19 @@ mod tests {
             |entry: &fs::DirEntry| fs::symlink_metadata(entry.path()).map(|m| m.file_type());
 
         let mut visited = Vec::new();
-        let err = walk_inner(root, true, &file_type, &mut |dir| {
+        walk_inner(root, true, &file_type, &mut |dir| {
             if dir == children[0] {
                 fs::remove_dir(&children[1]).unwrap();
             }
             visited.push(dir.to_path_buf());
             Ok(true)
         })
-        .unwrap_err();
+        .unwrap();
 
-        assert_eq!(visited, [root.to_path_buf(), children[0].clone()]);
-        let io_err = err.downcast_ref::<io::Error>().unwrap();
-        assert_eq!(io_err.kind(), io::ErrorKind::NotFound);
+        assert_eq!(
+            visited,
+            [root.to_path_buf(), children[0].clone(), children[2].clone()]
+        );
     }
 
     #[test]
