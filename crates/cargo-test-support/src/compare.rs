@@ -191,6 +191,11 @@ fn add_test_support_redactions(subs: &mut snapbox::Redactions) {
 }
 
 fn add_regex_redactions(subs: &mut snapbox::Redactions) {
+    subs.insert(
+        "[ELAPSED]",
+        regex!(r"(?m)^(?<redacted> *[0-9]+\.[0-9]{9})s +(?:TRACE|DEBUG|INFO|WARN|ERROR) "),
+    )
+    .unwrap();
     // For e2e tests
     subs.insert(
         "[ELAPSED]",
@@ -699,6 +704,17 @@ mod test {
         let mut subs = snapbox::Redactions::new();
         add_regex_redactions(&mut subs);
 
+        assert_data_eq!(
+            subs.redact(
+                "   0.123456789s DEBUG foo
+1234.000000000s  INFO bar"
+            ),
+            str![[r#"
+[ELAPSED]s DEBUG foo
+[ELAPSED]s  INFO bar
+"#]]
+            .raw()
+        );
         assert_data_eq!(
             subs.redact("[FINISHED] `release` profile [optimized] target(s) in 5.5s"),
             str!["[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s"].raw()
