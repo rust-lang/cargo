@@ -2411,3 +2411,265 @@ fn cargo_home_moved_trim_paths_object_with_diagnostics() {
 "#]])
         .run();
 }
+
+#[cfg(target_os = "linux")]
+#[cargo_test(requires = "readelf")]
+fn symlinked_workspace() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+
+                [profile.dev]
+                incremental = false
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    let link = paths::root().join("workspace-link");
+    std::os::unix::fs::symlink(p.root(), &link).unwrap();
+
+    let canonical = p.root().canonicalize().unwrap();
+
+    let read_debuginfo = || {
+        command_output(
+            std::process::Command::new("readelf")
+                .arg("--debug-dump=info")
+                .arg(p.bin("foo")),
+            "readelf",
+        )
+        .stdout
+    };
+
+    // Without trimming, the canonical workspace path is present.
+    p.cargo("build --manifest-path")
+        .arg(link.join("Cargo.toml"))
+        .run();
+
+    assert!(String::from_utf8_lossy(&read_debuginfo()).contains(canonical.to_str().unwrap()));
+
+    p.cargo("clean").run();
+
+    // Object trimming currently misses the canonical workspace path.
+    p.cargo("build --manifest-path")
+        .arg(link.join("Cargo.toml"))
+        .arg("--config")
+        .arg(r#"profile.dev.trim-paths="object""#)
+        .run();
+
+    assert!(String::from_utf8_lossy(&read_debuginfo()).contains(canonical.to_str().unwrap()));
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn canonical_alias_does_not_override_workspace_remap() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+
+                [profile.dev]
+                trim-paths = "object"
+            "#,
+        )
+        .file(
+            "build.rs",
+            r#"
+                fn main() {
+                    let source = std::env::current_dir()
+                        .unwrap()
+                        .canonicalize()
+                        .unwrap()
+                        .join("src/included.rs");
+                    println!("cargo:rustc-env=SOURCE={}", source.display());
+                }
+            "#,
+        )
+        .file("src/included.rs", "fn source() -> &'static str { file!() }")
+        .file(
+            "src/main.rs",
+            r#"
+                include!(env!("SOURCE"));
+                fn main() {
+                    println!("{}", source());
+                }
+            "#,
+        )
+        .build();
+
+    let link = paths::root().join("build-link");
+    std::os::unix::fs::symlink(p.root(), &link).unwrap();
+
+    p.cargo("run")
+        .env("CARGO_BUILD_BUILD_DIR", &link)
+        .with_stdout_data(str![[r#"
+./src/included.rs
+
+"#]])
+        .run();
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn symlinked_build_dir() {
+    canonicalized_build_dir(
+        true,
+        str![[r#"
+[ROOT]/build-real/debug/build/foo/[HASH]/out/verbatim.rs
+
+"#]],
+    );
+}
+
+#[cfg(windows)]
+#[cargo_test]
+fn canonicalized_build_dir_windows() {
+    canonicalized_build_dir(
+        false,
+        str![[r#"
+//?/[ROOT]/build-real/debug/build/foo/[HASH]/out/verbatim.rs
+/cargo/build-dir/debug/build/foo/[HASH]/out/nonverbatim.rs
+
+"#]],
+    );
+}
+
+#[cfg(windows)]
+#[cargo_test]
+fn symlinked_build_dir_windows() {
+    if cargo_test_support::symlink_supported() {
+        canonicalized_build_dir(
+            true,
+            str![[r#"
+//?/[ROOT]/build-real/debug/build/foo/[HASH]/out/verbatim.rs
+[ROOT]/build-real/debug/build/foo/[HASH]/out/nonverbatim.rs
+
+"#]],
+        );
+    }
+}
+
+#[cfg(any(unix, windows))]
+fn canonicalized_build_dir(symlink: bool, expected: impl snapbox::IntoData) {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+
+                [profile.dev]
+                trim-paths = "object"
+            "#,
+        )
+        .file(
+            "build.rs",
+            r#"
+            fn main() {
+                let out = std::path::PathBuf::from(
+                    std::env::var_os("OUT_DIR").unwrap()
+                ).canonicalize().unwrap();
+
+                for name in ["verbatim", "nonverbatim"] {
+                    if name == "nonverbatim" && !cfg!(windows) {
+                        continue;
+                    }
+                    let source = out.join(format!("{name}.rs"));
+                    std::fs::write(&source, format!(
+                        "fn {name}() -> &'static str {{ file!() }}"
+                    )).unwrap();
+
+                    let path = source.to_str().unwrap();
+                    let path = if name == "nonverbatim" {
+                        path.strip_prefix(r"\\?\").unwrap()
+                    } else {
+                        path
+                    };
+                    println!("cargo:rustc-env={name}={path}");
+                }
+            }
+        "#,
+        )
+        .file(
+            "src/main.rs",
+            r#"
+            include!(env!("verbatim"));
+            #[cfg(windows)]
+            include!(env!("nonverbatim"));
+            fn main() {
+                println!("{}", verbatim().replace('\\', "/"));
+                #[cfg(windows)]
+                println!("{}", nonverbatim().replace('\\', "/"));
+            }
+        "#,
+        )
+        .build();
+
+    let real = paths::root().join("build-real");
+    std::fs::create_dir_all(&real).unwrap();
+    let build_dir = if symlink {
+        let link = paths::root().join("build-link");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(&real, &link).unwrap();
+        link
+    } else {
+        real
+    };
+
+    p.cargo("run")
+        .env("CARGO_BUILD_BUILD_DIR", &build_dir)
+        .with_stdout_data(expected)
+        .run();
+}
+
+#[cfg(target_os = "linux")]
+#[cargo_test]
+fn symlinked_cargo_home() {
+    Package::new("bar", "0.0.1")
+        .file("Cargo.toml", &basic_manifest("bar", "0.0.1"))
+        .file("src/lib.rs", "pub fn f() {}")
+        .publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+
+                [dependencies]
+                bar = "0.0.1"
+
+                [profile.dev]
+                trim-paths = "object"
+                incremental = false
+            "#,
+        )
+        .file("src/main.rs", "extern crate bar; fn main() { bar::f(); }")
+        .build();
+
+    let home = paths::cargo_home();
+    let link = paths::root().join("cargo-home-link");
+    std::os::unix::fs::symlink(&home, &link).unwrap();
+
+    p.cargo("build").env("CARGO_HOME", &home).run();
+    let original = std::fs::read(p.bin("foo")).unwrap();
+    p.cargo("clean").run();
+    p.cargo("build").env("CARGO_HOME", &link).run();
+    assert!(original != std::fs::read(p.bin("foo")).unwrap());
+}
