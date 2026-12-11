@@ -1114,12 +1114,13 @@ fn nested_paths(manifest: &Manifest) -> Vec<PathBuf> {
 }
 
 fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> CargoResult<()> {
-    walk_inner(path, true, callback)
+    walk_inner(path, true, &fs::DirEntry::file_type, callback)
 }
 
 fn walk_inner(
     path: &Path,
     is_root: bool,
+    file_type: &dyn Fn(&fs::DirEntry) -> io::Result<fs::FileType>,
     callback: &mut dyn FnMut(&Path) -> CargoResult<bool>,
 ) -> CargoResult<()> {
     if !callback(path)? {
@@ -1144,8 +1145,12 @@ fn walk_inner(
     dirs.sort_unstable_by_key(|d| d.as_ref().ok().map(|d| d.file_name()));
     for dir in dirs {
         let dir = dir?;
-        if dir.file_type()?.is_dir() {
-            walk_inner(&dir.path(), false, callback)?;
+        let is_dir = match file_type(&dir) {
+            Ok(ty) => ty.is_dir(),
+            Err(e) => return Err(e.into()),
+        };
+        if is_dir {
+            walk_inner(&dir.path(), false, file_type, callback)?;
         }
     }
     Ok(())
@@ -1268,6 +1273,45 @@ mod tests {
         let mut expected = vec![root.to_path_buf()];
         expected.extend(children);
         assert_eq!(visited, expected);
+    }
+
+    #[test]
+    fn walk_with_nested_dir_removed_before_file_type() {
+        let root = tempfile::TempDir::new().unwrap();
+        let root = root.path();
+        let children = ["a", "b", "c"].map(|name| root.join(name));
+        for dir in &children {
+            fs::create_dir(dir).unwrap();
+        }
+        let file_type =
+            |entry: &fs::DirEntry| fs::symlink_metadata(entry.path()).map(|m| m.file_type());
+
+        let mut visited = Vec::new();
+        let err = walk_inner(root, true, &file_type, &mut |dir| {
+            if dir == children[0] {
+                fs::remove_dir(&children[1]).unwrap();
+            }
+            visited.push(dir.to_path_buf());
+            Ok(true)
+        })
+        .unwrap_err();
+
+        assert_eq!(visited, [root.to_path_buf(), children[0].clone()]);
+        let io_err = err.downcast_ref::<io::Error>().unwrap();
+        assert_eq!(io_err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn walk_errors_on_other_file_type_errors() {
+        let root = tempfile::TempDir::new().unwrap();
+        fs::create_dir(root.path().join("a")).unwrap();
+        let file_type =
+            |_: &fs::DirEntry| -> io::Result<fs::FileType> { Err(io::ErrorKind::Other.into()) };
+
+        let err = walk_inner(root.path(), true, &file_type, &mut |_| Ok(true)).unwrap_err();
+
+        let io_err = err.downcast_ref::<io::Error>().unwrap();
+        assert_eq!(io_err.kind(), io::ErrorKind::Other);
     }
 
     #[test]
