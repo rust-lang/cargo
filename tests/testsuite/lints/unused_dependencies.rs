@@ -263,6 +263,7 @@ fn unused_dep_lib_bins() {
 "#]])
         .run();
 
+    // Incomplete coverage: the lib is built as a non-root unit
     p.cargo("check --bins")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -426,6 +427,7 @@ fn unused_dep_static_lib_only() {
 "#]])
         .run();
 
+    // Incomplete coverage: the static lib is not selected as a root and is skipped entirely
     p.cargo("check --bins")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -467,6 +469,7 @@ fn unused_dep_static_lib_only() {
 "#]])
         .run();
 
+    // Incomplete coverage: the static lib is built only as a unit test
     p.cargo("test --no-run")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(
@@ -747,8 +750,7 @@ fn unused_dep_dev_but_explicit_used_dep_normal() {
         )
         .build();
 
-    // No warning because the dependency is used at test time by the unit tests and the two
-    // dependencies are indistinguishable
+    // Normal dependency used: the bin imports `used_once` and dev targets are omitted
     p.cargo("check")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -799,6 +801,7 @@ fn optional_dependency() {
         )
         .build();
 
+    // Inactive dependencies: neither optional dependency is enabled
     p.cargo("check")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -1103,7 +1106,7 @@ fn unused_dev_deps() {
         )
         .build();
 
-    // doesn't check any tests, still no unused dev dep warnings
+    // Incomplete coverage: dev targets are omitted
     p.cargo("check")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -1115,7 +1118,7 @@ fn unused_dev_deps() {
 "#]])
         .run();
 
-    // doesn't check doctests, still no unused dev dep warnings
+    // Incomplete coverage: doctests are omitted
     p.cargo("check --all-targets")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(
@@ -1148,7 +1151,7 @@ fn unused_dev_deps() {
         )
         .run();
 
-    // doesn't test doctests and benches and thus doesn't create unused dev dep warnings
+    // Incomplete coverage: doctests and benches are omitted
     p.cargo("test --no-run")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(
@@ -1175,7 +1178,7 @@ fn unused_dev_deps() {
         )
         .run();
 
-    // doesn't test doctests, still no unused dev dep warnings
+    // Incomplete coverage: doctests are omitted
     p.cargo("test --no-run --all-targets")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -1195,8 +1198,7 @@ fn unused_dev_deps() {
 "#]])
         .run();
 
-    // tests everything including doctests, but not
-    // the benches
+    // Incomplete coverage: benches are omitted
     p.cargo("test")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(str![[r#"
@@ -1471,6 +1473,7 @@ fn pinned_transitive_dep() {
         )
         .build();
 
+    // Inactive direct dependency: the pin on `transitive` is behind `cfg(false)`
     p.cargo("check")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(
@@ -1546,6 +1549,7 @@ pub fn fun() -> &'static str {
         )
         .build();
 
+    // Transitive dependency: the direct declaration enables `transitive/a` for `intermediate`
     p.cargo("check")
         .env("CARGO_LOG", CARGO_LOG)
         .with_stderr_data(
