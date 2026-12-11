@@ -1,4 +1,4 @@
-///! General utilities.
+//! General utilities.
 use crate::EventIter;
 use anyhow::{Context, Error, bail, format_err};
 use pulldown_cmark::{CowStr, Event, TagEnd};
