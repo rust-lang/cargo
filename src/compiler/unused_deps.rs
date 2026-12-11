@@ -182,12 +182,11 @@ pub struct ExternState {
 
 fn dep_kind_of(unit: &Unit) -> DepKind {
     match unit.target.kind() {
-        TargetKind::Lib(_) => match unit.mode {
+        TargetKind::Lib(_) | TargetKind::Bin => match unit.mode {
             // To support lib.rs with #[cfg(test)] use foo_crate as _;
             CompileMode::Test => DepKind::Development,
             _ => DepKind::Normal,
         },
-        TargetKind::Bin => DepKind::Normal,
         TargetKind::Test
         | TargetKind::Bench
         | TargetKind::ExampleLib(_)
