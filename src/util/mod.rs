@@ -60,6 +60,7 @@ mod lockserver;
 pub mod log_message;
 pub mod logger;
 pub mod machine_message;
+pub(crate) mod memory;
 pub mod network;
 mod once;
 pub mod open;

@@ -16,7 +16,7 @@ pub use self::read2::read2;
 pub mod collections;
 mod du;
 pub mod paths;
-mod process_builder;
+pub mod process_builder;
 mod process_error;
 mod read2;
 pub mod registry;
