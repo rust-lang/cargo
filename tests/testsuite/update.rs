@@ -169,7 +169,7 @@ fn conservative() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] serde v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();
@@ -536,7 +536,7 @@ fn update_precise_do_not_force_update_deps() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] serde v0.2.1 -> v0.2.2
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();
@@ -922,7 +922,7 @@ fn dry_run_update() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] serde v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 [WARNING] not updating lockfile due to dry run
 
 "#]])
@@ -1551,8 +1551,8 @@ dependencies = [
     p.cargo("update")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[DOWNGRADING] bar v0.1.1 -> v0.1.0
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]])
         .run();
@@ -1566,9 +1566,9 @@ version = 4
 
 [[package]]
 name = "bar"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1d74e64b633a70e85165be49ae45a2c2ed12015c29123c1192de631adfd511a"
+checksum = "066d47ecb87b8f5fecfbf8767aab6f6dc392b248d8e7f2c3f3bf547577cdc1b0"
 
 [[package]]
 name = "foo"
@@ -1579,6 +1579,31 @@ dependencies = [
 
 "##]],
     );
+
+    p.cargo("update --verbose")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[RUNNING] `git [..] fetch [..]`
+From [ROOTURL]/registry
+ = [up to date]      HEAD       -> origin/HEAD
+[LOCKING] 0 packages to highest compatible versions
+[UNCHANGED] bar v0.1.1 (yanked)
+[NOTE] to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
+
+"#]])
+        .run();
+
+    // A newer non-yanked version is published.
+    Package::new("bar", "0.1.2").publish();
+
+    p.cargo("update")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[UPDATING] bar v0.1.1 -> v0.1.2
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1620,6 +1645,43 @@ fn precise_yanked_multiple_presence() {
     // Use yanked version.
     let lockfile = p.read_lockfile();
     assert!(lockfile.contains("\nname = \"bar\"\nversion = \"0.1.1\""));
+}
+
+#[cargo_test]
+fn update_yanked_transitive_dependency_with_exact_requirement() {
+    Package::new("bar", "0.1.0").publish();
+    Package::new("bar", "0.1.1").publish();
+    Package::new("parent", "0.1.0")
+        .dep("bar", "=0.1.1")
+        .publish();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+
+                [dependencies]
+                parent = "0.1"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("generate-lockfile").run();
+
+    registry::registry_path().join("3").rm_rf();
+    Package::new("bar", "0.1.0").publish();
+    Package::new("bar", "0.1.1").yanked(true).publish();
+
+    p.cargo("update bar")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
+
+"#]])
+        .run();
 }
 
 /// This pins down today's behavior.
@@ -2194,7 +2256,7 @@ fn update_with_missing_feature() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();

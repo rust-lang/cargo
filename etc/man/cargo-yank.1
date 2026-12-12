@@ -80,6 +80,40 @@ T}:T{
 T}
 .TE
 .sp
+.sp
+With a lockfile, a yanked version already in \fBCargo.lock\fR stays in use.
+The following table identifies what \fBcargo\-update\fR(1) does
+for the requirement \fBbar = "1.5.0"\fR when the version in \fBCargo.lock\fR is yanked:
+
+.TS
+allbox tab(:);
+lt lt.
+T{
+Yanked Version in \fBCargo.lock\fR
+T}:T{
+\fBcargo update\fR
+T}
+T{
+\fB1.5.0\fR
+T}:T{
+Update to \fB1.5.2\fR
+T}
+T{
+\fB1.5.1\fR
+T}:T{
+Update to \fB1.5.2\fR
+T}
+T{
+\fB1.5.2\fR
+T}:T{
+Keep \fB1.5.2\fR
+T}
+.TE
+.sp
+.sp
+\fBcargo update\fR only moves to a newer version and never back to an older one.
+Projects would stay on the yanked \fB1.5.2\fR
+until a newer compatible version such as \fB1.5.3\fR is published.
 .SS "When to yank"
 Crates should only be yanked in exceptional circumstances, for example, an
 accidental publish, unintentional SemVer breakages, or a significantly
@@ -88,9 +122,11 @@ is typically a less disruptive mechanism to inform users and encourage them
 to upgrade, and avoids the possibility of significant downstream disruption
 irrespective of susceptibility to the vulnerability in question.
 .sp
-A common workflow is to yank a crate having already published a semver
-compatible version, to reduce the probability of preventing dependent
-crates from compiling.
+It is highly recommended to publish a newer SemVer\-compatible version
+before yanking, even when older compatible versions remain,
+because \fBcargo update\fR does not downgrade to an older version.
+For example, to roll back a broken \fB1.5.2\fR,
+publish \fB1.5.3\fR with the contents of \fB1.5.1\fR and then yank \fB1.5.2\fR\&.
 .sp
 When addressing copyright, licensing, or personal data issues with a published
 crate, simply yanking it may not suffice. In such cases, contact the maintainers
@@ -246,4 +282,4 @@ cargo yank foo@1.0.7
 .RE
 .RE
 .SH "SEE ALSO"
-\fBcargo\fR(1), \fBcargo\-login\fR(1), \fBcargo\-publish\fR(1)
+\fBcargo\fR(1), \fBcargo\-login\fR(1), \fBcargo\-publish\fR(1), \fBcargo\-update\fR(1)

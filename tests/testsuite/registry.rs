@@ -1028,10 +1028,8 @@ fn yanks_in_lockfiles_are_ok_http() {
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1046,10 +1044,8 @@ fn yanks_in_lockfiles_are_ok_git() {
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1086,10 +1082,7 @@ fn yanks_in_lockfiles_are_ok(expected_check: impl IntoData, expected_update: imp
 
     p.cargo("check").with_stderr_data(expected_check).run();
 
-    p.cargo("update")
-        .with_status(101)
-        .with_stderr_data(expected_update)
-        .run();
+    p.cargo("update").with_stderr_data(expected_update).run();
 }
 
 #[cargo_test]
@@ -1102,16 +1095,15 @@ fn yanks_in_lockfiles_are_ok_for_other_update_http() {
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[LOCKING] 1 package to highest compatible version
+[UPDATING] baz v0.0.1 -> v0.0.2
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[UPDATING] baz v0.0.1 -> v0.0.2
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1126,16 +1118,15 @@ fn yanks_in_lockfiles_are_ok_for_other_update_git() {
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[LOCKING] 1 package to highest compatible version
+[UPDATING] baz v0.0.1 -> v0.0.2
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[UPDATING] baz v0.0.1 -> v0.0.2
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1181,10 +1172,7 @@ fn yanks_in_lockfiles_are_ok_for_other_update(
 
     Package::new("baz", "0.0.2").publish();
 
-    p.cargo("update")
-        .with_status(101)
-        .with_stderr_data(expected_update)
-        .run();
+    p.cargo("update").with_stderr_data(expected_update).run();
 
     p.cargo("update baz")
         .with_stderr_data(expected_other_update)
@@ -2838,7 +2826,7 @@ fn update_multiple_packages_http() {
 [LOCKING] 2 packages to highest compatible versions
 [UPDATING] a v0.1.0 -> v0.1.1
 [UPDATING] b v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]],
         str![[r#"
@@ -2870,7 +2858,7 @@ fn update_multiple_packages_git() {
 [LOCKING] 2 packages to highest compatible versions
 [UPDATING] a v0.1.0 -> v0.1.1
 [UPDATING] b v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]],
         str![[r#"

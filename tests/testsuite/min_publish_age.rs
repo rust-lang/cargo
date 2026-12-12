@@ -1,5 +1,6 @@
 //! Tests for the `min-publish-age` feature (RFC 3923).
 
+use cargo_test_support::basic_manifest;
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::paths;
 use cargo_test_support::project;
@@ -314,6 +315,77 @@ From [ROOTURL]/registry
 
 "#]])
         .run();
+
+    // Already allowed in lockfile should not be changed even explicit deny.
+    p.cargo("update age-dep --verbose")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "deny")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[RUNNING] `git [..] fetch [..]`
+From [ROOTURL]/registry
+ = [up to date]      HEAD       -> origin/HEAD
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[UNCHANGED] age-dep v1.1.0 (published 2 days ago, minimum age 7 days)
+[NOTE] to see how you depend on a package, run `cargo tree --invert <dep>@<ver>`
+
+"#]])
+        .run();
+
+    // ...though generate-lockfile will generate a brand new lockfile
+    p.cargo("generate-lockfile")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "deny")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version as of 7 days ago
+[ADDING] age-dep v1.0.0 (available: v1.1.0, published 2 days ago)
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn report_unchanged_too_new_also_latest_version() {
+    publish_age_dep();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                age-dep = "1"
+            "#,
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [registry]
+                global-min-publish-age = "7 days"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("generate-lockfile")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
+        .run();
+
+    // The locked 1.1.0 is too new and also the latest
+    p.cargo("update")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[NOTE] pass `--verbose` to see 1 unchanged dependency too new per `min-publish-age`
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -524,6 +596,124 @@ dependencies = [
 
 "##]],
     );
+}
+
+#[cargo_test]
+fn locked_version_with_unused_patch_changed() {
+    // 14 days before `NOW`
+    Package::new("age-dep", "1.0.0")
+        .pubtime("2006-07-25T00:00:00Z")
+        .publish();
+    // 2 days before `NOW`, and add a new API
+    Package::new("age-dep", "1.1.0")
+        .pubtime("2006-08-06T00:00:00Z")
+        .file("src/lib.rs", "pub fn new_in_1_1() {}")
+        .publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                age-dep = "1"
+
+                [patch.crates-io]
+                age-dep = { path = "age-dep" }
+            "#,
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [registry]
+                global-min-publish-age = "7 days"
+            "#,
+        )
+        .file("src/lib.rs", "pub fn f() { age_dep::new_in_1_1() }")
+        .file("age-dep/Cargo.toml", &basic_manifest("age-dep", "2.0.0"))
+        .file("age-dep/src/lib.rs", "")
+        .build();
+
+    p.cargo("generate-lockfile")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
+        .run();
+
+    p.change_file("age-dep/Cargo.toml", &basic_manifest("age-dep", "3.0.0"));
+
+    p.cargo("check")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[WARNING] patch `age-dep v3.0.0 ([ROOT]/foo/age-dep)` was not used in the crate graph
+[HELP] Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+[DOWNLOADING] crates ...
+[DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
+[CHECKING] age-dep v1.1.0
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn patch_wins_over_locked_too_new_version() {
+    publish_age_dep();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                age-dep = "1"
+
+                [patch.crates-io]
+                age-dep = { path = "age-dep" }
+            "#,
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [registry]
+                global-min-publish-age = "7 days"
+            "#,
+        )
+        .file("src/lib.rs", "pub fn f() { age_dep::patched() }")
+        .file("age-dep/Cargo.toml", &basic_manifest("age-dep", "2.0.0"))
+        .file("age-dep/src/lib.rs", "pub fn patched() {}")
+        .build();
+
+    p.cargo("generate-lockfile")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
+        .run();
+
+    // The patch one applies and wins over the higher and locked 1.1.0.
+    p.change_file("age-dep/Cargo.toml", &basic_manifest("age-dep", "1.0.5"));
+
+    p.cargo("check")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version as of 7 days ago
+[ADDING] age-dep v1.0.5 ([ROOT]/foo/age-dep)
+[CHECKING] age-dep v1.0.5 ([ROOT]/foo/age-dep)
+[CHECKING] foo v0.0.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -946,7 +1136,21 @@ dependencies = [
 
 #[cargo_test]
 fn update_precise_with_allow_then_update_all() {
-    publish_age_dep();
+    // 14 days before `NOW`
+    Package::new("age-dep", "1.0.0")
+        .pubtime("2006-07-25T00:00:00Z")
+        .publish();
+    // 2 days before `NOW`
+    Package::new("age-dep", "1.1.0")
+        .pubtime("2006-08-06T00:00:00Z")
+        .publish();
+    // 1.1.0 backport was published after 1.2.0
+    Package::new("age-dep", "1.2.0")
+        .pubtime("2006-08-03T00:00:00Z")
+        .publish();
+    Package::new("age-dep", "1.3.0")
+        .pubtime("2006-08-07T00:00:00Z")
+        .publish();
 
     let p = project()
         .file(
@@ -1011,8 +1215,9 @@ dependencies = [
         .env("__CARGO_TEST_INVOCATION_TIME", NOW)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version as of 7 days ago
-[DOWNGRADING] age-dep v1.1.0 -> v1.0.0 (available: v1.1.0, published 2 days ago)
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency too new per `min-publish-age`
 
 "#]])
         .run();
@@ -1026,9 +1231,9 @@ version = 4
 
 [[package]]
 name = "age-dep"
-version = "1.0.0"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ae3b03cd24159da0e7d0960dbed4e7f527143655d062da2ddc4b61f2d3dc4d8"
+checksum = "8d91735a13d9c9d4eb250c7e77dc3248a1f7d15f79ec5836602f3bdc589bda05"
 
 [[package]]
 name = "foo"
@@ -1039,6 +1244,17 @@ dependencies = [
 
 "##]],
     );
+
+    // 2 days later, 1.2.0 reaches the 7-day min-publish-age
+    p.cargo("update age-dep")
+        .env("__CARGO_TEST_INVOCATION_TIME", "2006-08-10T00:00:00Z")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version as of 7 days ago
+[UPDATING] age-dep v1.1.0 -> v1.2.0 (available: v1.3.0, published 3 days ago)
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1097,6 +1313,7 @@ fn update_precise_with_allow_then_update_other() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version as of 7 days ago
 [UPDATING] other-dep v1.0.0 -> v1.0.1
+[NOTE] pass `--verbose` to see 1 unchanged dependency too new per `min-publish-age`
 
 "#]])
         .run();
@@ -1130,6 +1347,66 @@ checksum = "5b2253a3945f1af20c26f567191fa88622ce2161d9f574810d658e8a7c7329d9"
 
 "##]],
     );
+}
+
+#[cargo_test]
+fn update_transitive_dependency_with_exact_requirement() {
+    // 14 days before `NOW`
+    Package::new("age-dep", "1.0.0")
+        .pubtime("2006-07-25T00:00:00Z")
+        .publish();
+    // 2 days before `NOW`
+    Package::new("age-dep", "1.1.0")
+        .pubtime("2006-08-06T00:00:00Z")
+        .publish();
+    Package::new("parent", "1.0.0")
+        .dep("age-dep", "=1.1.0")
+        .publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                parent = "1"
+            "#,
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [registry]
+                global-min-publish-age = "7 days"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("generate-lockfile")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .env("CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE", "allow")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[ADDING] age-dep v1.1.0 (published 2 days ago, minimum age 7 days)
+
+"#]])
+        .run();
+
+    // `parent` stays locked and requires exactly the too-new 1.1.0,
+    // so there is no other version to select.
+    p.cargo("update age-dep")
+        .env("__CARGO_TEST_INVOCATION_TIME", NOW)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions as of 7 days ago
+[NOTE] pass `--verbose` to see 1 unchanged dependency too new per `min-publish-age`
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
