@@ -45,8 +45,8 @@ clap_complete = { version = "4.6.0", features = ["unstable-dynamic"] }
 color-print = "0.3.7"
 core-foundation = { version = "0.10.1", features = ["mac_os_10_7_support"] }
 crates-io = { version = "0.41.3", path = "crates/crates-io" }
-curl = "0.4.49"
-curl-sys = "0.4.88"
+curl = "0.4.51"
+curl-sys = "0.4.91"
 divan = "0.1.21"
 filetime = "0.2.27"
 flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
@@ -249,6 +249,7 @@ cargo-credential-libsecret.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 cargo-credential-macos-keychain.workspace = true
+curl = { workspace = true, features = ["spnego"] }
 
 [target.'cfg(not(windows))'.dependencies]
 openssl = { workspace = true, optional = true }
@@ -295,7 +296,7 @@ default = ["http-transport-curl"]
 vendored-openssl = ["openssl/vendored"]
 vendored-libgit2 = ["libgit2-sys/vendored"]
 # This is primarily used by rust-lang/rust distributing cargo the executable.
-all-static = ['vendored-openssl', 'curl/static-curl', 'curl/force-system-lib-on-osx', 'vendored-libgit2']
+all-static = ['vendored-openssl', 'curl/static-curl', 'curl/apple-sectrust', 'vendored-libgit2']
 # Exactly one of 'http-transport-curl' or 'http-transport-reqwest' must be enabled
 # when using Cargo as a library. By default, it is 'http-transport-curl'.
 http-transport-curl = ["gix/blocking-http-transport-curl"]
