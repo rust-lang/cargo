@@ -53,6 +53,8 @@ Run the specified example.
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{> options-profile }}

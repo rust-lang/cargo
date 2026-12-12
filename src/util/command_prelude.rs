@@ -49,6 +49,10 @@ pub mod heading {
     pub const MANIFEST_OPTIONS: &str = "Manifest Options";
 }
 
+pub mod group {
+    pub const PROFILE: &str = "PROFILE";
+}
+
 pub trait CommandExt: Sized {
     fn _arg(self, arg: Arg) -> Self;
 
@@ -286,20 +290,16 @@ pub trait CommandExt: Sized {
         self._arg(
             flag("release", release)
                 .short('r')
-                .conflicts_with("profile")
+                .group(group::PROFILE)
                 .help_heading(heading::COMPILATION_OPTIONS),
         )
     }
 
-    fn arg_debug(self, command: &'static str) -> Self {
-        let msg =
-            format!("to enable the debug profile for `cargo {command}`, pass `--profile debug`");
-        let value_parser = UnknownArgumentValueParser::suggest(msg);
+    fn arg_debug(self, debug: &'static str) -> Self {
         self._arg(
-            flag("debug", "")
-                .conflicts_with("profile")
-                .value_parser(value_parser)
-                .hide(true),
+            flag("debug", debug)
+                .group(group::PROFILE)
+                .help_heading(heading::COMPILATION_OPTIONS),
         )
     }
 
@@ -307,6 +307,7 @@ pub trait CommandExt: Sized {
         self._arg(
             opt("profile", profile)
                 .value_name("PROFILE-NAME")
+                .group(group::PROFILE)
                 .help_heading(heading::COMPILATION_OPTIONS)
                 .add(clap_complete::ArgValueCandidates::new(|| {
                     let candidates = get_profile_candidates();
