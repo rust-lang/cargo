@@ -1360,10 +1360,22 @@ impl PathAndArgs {
 /// ```
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "unstable-schema", schemars(extend("type" = ["array", "string"])))]
-#[derive(Debug, Deserialize, Serialize, Clone)]
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize, Clone)]
 pub struct StringList(Vec<String>);
 
 impl StringList {
+    pub fn new(list: Vec<String>) -> Self {
+        Self(list)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.as_slice().is_empty()
+    }
+
+    pub fn into_inner(self) -> Vec<String> {
+        self.0
+    }
+
     pub fn as_slice(&self) -> &[String] {
         &self.0
     }
