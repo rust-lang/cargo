@@ -10,6 +10,7 @@ use tracing::debug;
 
 use crate::context::ProgressWhen;
 use crate::sources::git::utils::GitDatabase;
+use crate::sources::git::utils::gix_to_git2_oid;
 use crate::sources::git::utils::note_git_config;
 use crate::sources::git::utils::note_github_pull_request;
 use crate::sources::git::utils::note_ssh_config;
@@ -115,6 +116,30 @@ impl std::str::FromStr for GitVersion {
             patch,
         })
     }
+}
+
+pub(super) fn should_fetch_with_cli(gctx: &GlobalContext) -> CargoResult<bool> {
+    Ok(gctx
+        .net_config()?
+        .git_fetch_with_cli
+        .unwrap_or_else(|| git_version().is_some()))
+}
+
+/// Read an advertised ref using the same transport and credentials as Git fetch.
+pub(super) fn probe_remote_object_format(url: &str) -> CargoResult<git2::ObjectFormat> {
+    let output = ProcessBuilder::new("git")
+        .args(&["ls-remote", "--", url])
+        .exec_with_output()?;
+    let id = output
+        .stdout
+        .split(|&b| b == b'\t')
+        .next()
+        .unwrap_or_default();
+    let oid = std::str::from_utf8(id)
+        .ok()
+        .and_then(super::utils::rev_to_oid)
+        .ok_or_else(|| anyhow::anyhow!("no valid ref advertised by Git repository `{url}`"))?;
+    Ok(gix_to_git2_oid(oid)?.object_format())
 }
 
 /// Attempts to use `git` CLI installed on the system to fetch a repository,

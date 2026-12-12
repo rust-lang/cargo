@@ -17,6 +17,7 @@ use crate::sources::git::cli::checkout_with_cli;
 use crate::sources::git::cli::fetch_with_cli;
 use crate::sources::git::cli::git_version;
 use crate::sources::git::cli::should_checkout_with_cli;
+use crate::sources::git::cli::should_fetch_with_cli;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::libgit2::checkout_with_libgit2;
 use crate::sources::git::libgit2::fetch_with_libgit2;
@@ -103,6 +104,7 @@ impl GitRemote {
         db: Option<GitDatabase>,
         manifest_reference: &GitReference,
         reference: &GitReference,
+        object_format: git2::ObjectFormat,
         gctx: &GlobalContext,
     ) -> CargoResult<(GitDatabase, gix::ObjectId)> {
         if let Some(mut db) = db {
@@ -128,7 +130,7 @@ impl GitRemote {
             paths::remove_dir_all(into)?;
         }
         paths::create_dir_all(into)?;
-        let mut repo = init(into, true)?;
+        let mut repo = init(into, true, object_format)?;
         fetch(
             &mut repo,
             self.url(),
@@ -229,6 +231,11 @@ impl GitDatabase {
     /// Checks if the database contains the object of this `oid`..
     pub fn contains(&self, oid: gix::ObjectId) -> bool {
         self.repo.revparse_single(&oid.to_string()).is_ok()
+    }
+
+    /// Gets the object format for this database.
+    pub fn object_format(&self) -> git2::ObjectFormat {
+        self.repo.object_format()
     }
 
     /// [`resolve_ref`]s this reference with this database.
@@ -441,7 +448,10 @@ note: please report this at <https://github.com/rust-lang/cargo/issues/17758>",
                 Err(..) => {
                     let path = parent.workdir().unwrap().join(child.path());
                     let _ = paths::remove_dir_all(&path);
-                    init(&path, false)?
+                    // Inherit the parent repo's object format.
+                    // Git does not support mixed-format submodules as of Git 2.54.
+                    // https://github.com/git/git/blob/94f057755b7941b321fd11fec1b2e3ca5313a4e0/object-file.c#L1747
+                    init(&path, false, head.object_format())?
                 }
             };
             // Fetch submodule database and checkout to target revision
@@ -708,11 +718,8 @@ pub fn fetch(
     }
 
     debug!("doing a fetch for {remote_url}");
-    let result = if gctx
-        .net_config()?
-        .git_fetch_with_cli
-        .unwrap_or_else(|| git_version().is_some())
-    {
+    let format = repo.object_format();
+    let result = if should_fetch_with_cli(gctx)? {
         fetch_with_cli(repo, remote_url, &refspecs, tags, shallow, gctx)
     } else {
         if gctx.net_config()?.git_fetch_with_cli.is_none() && git_version().is_none() {
@@ -725,6 +732,9 @@ https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli"
             )?;
         }
         if gctx.cli_unstable().gitoxide.map_or(false, |git| git.fetch) {
+            if matches!(format, git2::ObjectFormat::Sha256) {
+                anyhow::bail!("gitoxide does not yet support SHA256 repositories");
+            }
             fetch_with_gitoxide(repo, remote_url, refspecs, tags, shallow, gctx)
         } else {
             fetch_with_libgit2(repo, remote_url, refspecs, tags, shallow, gctx)
@@ -836,6 +846,7 @@ fn clean_repo_temp_files(repo: &git2::Repository) {
 /// Reinitializes a given Git repository. This is useful when a Git repository
 /// seems corrupted and we want to start over.
 pub(crate) fn reinitialize(repo: &mut git2::Repository) -> CargoResult<()> {
+    let format = repo.object_format();
     // Here we want to drop the current repository object pointed to by `repo`,
     // so we initialize temporary repository in a sub-folder, blow away the
     // existing git folder, and then recreate the git repo. Finally we blow away
@@ -844,7 +855,7 @@ pub(crate) fn reinitialize(repo: &mut git2::Repository) -> CargoResult<()> {
     debug!("reinitializing git repo at {:?}", path);
     let tmp = path.join("tmp");
     let bare = !repo.path().ends_with(".git");
-    *repo = init(&tmp, false)?;
+    *repo = init(&tmp, false, format)?;
     for entry in path.read_dir()? {
         let entry = entry?;
         if entry.file_name().to_str() == Some("tmp") {
@@ -853,19 +864,20 @@ pub(crate) fn reinitialize(repo: &mut git2::Repository) -> CargoResult<()> {
         let path = entry.path();
         drop(paths::remove_file(&path).or_else(|_| paths::remove_dir_all(&path)));
     }
-    *repo = init(&path, bare)?;
+    *repo = init(&path, bare, format)?;
     paths::remove_dir_all(&tmp)?;
     Ok(())
 }
 
 /// Initializes a Git repository at `path`.
-fn init(path: &Path, bare: bool) -> CargoResult<git2::Repository> {
+fn init(path: &Path, bare: bool, format: git2::ObjectFormat) -> CargoResult<git2::Repository> {
     let mut opts = git2::RepositoryInitOptions::new();
     // Skip anything related to templates, they just call all sorts of issues as
     // we really don't want to use them yet they insist on being used. See #6240
     // for an example issue that comes up.
     opts.external_template(false);
     opts.bare(bare);
+    opts.object_format(format);
     Ok(git2::Repository::init_opts(&path, &opts)?)
 }
 
@@ -1308,9 +1320,8 @@ mod tests {
 
     #[test]
     fn rev_to_oid_sha256_length() {
-        // only SHA1 is enabled for now
         let sha256 = "0123456789abcdef".repeat(4);
-        assert!(rev_to_oid(&sha256).is_none());
+        assert_eq!(rev_to_oid(&sha256).unwrap().to_string(), sha256);
     }
 
     #[test]
@@ -1345,7 +1356,7 @@ pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
 /// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
 ///
 /// Temporary while migrating off libgit2; see #17824.
-fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+pub(crate) fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
     Ok(git2::Oid::from_bytes(id.as_slice())?)
 }
 

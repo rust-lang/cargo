@@ -1413,9 +1413,9 @@ dependencies = [
 
 [[package]]
 name = "git2"
-version = "0.21.0"
+version = "0.22.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddddbf932745a6be37109b6112d3ee09696106f848449069d3a57bba937ab82e"
+checksum = "06c51f4f6454318c6650261721e7f2785d34fd1e3688650740eabb90543bdbb1"
 dependencies = [
  "bitflags 2.13.0",
  "libc",
@@ -1428,9 +1428,9 @@ dependencies = [
 
 [[package]]
 name = "git2-curl"
-version = "0.22.1"
+version = "0.23.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96ab7589056d2981577153df746056a195c14c91abd5119bcc235f86d1a217e0"
+checksum = "cb02918e5c9965914163ee412a6e93c0c44f9756fb07dfc88b46909d590c4ec4"
 dependencies = [
  "curl",
  "git2",
@@ -1764,6 +1764,7 @@ dependencies = [
  "gix-error",
  "gix-utils",
  "sha1dc",
+ "sha2 0.11.0",
 ]
 
 [[package]]
@@ -2908,9 +2909,9 @@ checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
 name = "libgit2-sys"
-version = "0.18.7+1.9.6"
+version = "0.19.0-rc.1+2.0.0-rc.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23c7391e4b9f4ffab1a624223cc1d7385ff9a678f490768add717de7ea2f4d89"
+checksum = "52747a2e34eb25233d90a1f317fddc9219b1f3be05f9720d9f3450a813f187ea"
 dependencies = [
  "cc",
  "libc",

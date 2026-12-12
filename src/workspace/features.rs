@@ -1050,6 +1050,8 @@ pub struct GitFeatures {
     pub shallow_deps: bool,
     /// check out git dependencies with the `git` CLI
     pub checkout: bool,
+    /// Allow SHA256 git repositories.
+    pub sha256: bool,
 }
 
 impl GitFeatures {
@@ -1058,11 +1060,17 @@ impl GitFeatures {
             shallow_index: true,
             shallow_deps: true,
             checkout: true,
+            sha256: true,
         }
     }
 
     fn expecting() -> String {
-        let fields = ["`shallow-index`", "`shallow-deps`", "`checkout`"];
+        let fields = [
+            "`shallow-index`",
+            "`shallow-deps`",
+            "`checkout`",
+            "`sha256`",
+        ];
         format!(
             "unstable 'git' only takes {} as valid inputs",
             fields.join(", ")
@@ -1127,6 +1135,7 @@ fn parse_git(it: impl Iterator<Item = impl AsRef<str>>) -> CargoResult<Option<Gi
         shallow_index,
         shallow_deps,
         checkout,
+        sha256,
     } = &mut out;
 
     for e in it {
@@ -1134,6 +1143,7 @@ fn parse_git(it: impl Iterator<Item = impl AsRef<str>>) -> CargoResult<Option<Gi
             "shallow-index" => *shallow_index = true,
             "shallow-deps" => *shallow_deps = true,
             "checkout" => *checkout = true,
+            "sha256" => *sha256 = true,
             _ => {
                 bail!(GitFeatures::expecting())
             }
