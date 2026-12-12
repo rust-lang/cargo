@@ -750,7 +750,10 @@ fn ignores_incremental() {
         .target_host()
         .run();
     let incremental: Vec<_> = p
-        .glob(format!("target/{}/debug/incremental/*", rustc_host()))
+        .glob(format!(
+            "target/{}/debug/build/*/*/incremental/*",
+            rustc_host()
+        ))
         .map(|e| e.unwrap())
         .collect();
     assert_eq!(incremental.len(), 1);

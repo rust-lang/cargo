@@ -1,7 +1,6 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::{fs, io};
 
 use anyhow::bail;
@@ -291,7 +290,6 @@ fn clean_specs(
             if target.is_custom_build() {
                 continue;
             }
-            let crate_name: Rc<str> = target.crate_name().into();
             for &mode in &[
                 CompileMode::Build,
                 CompileMode::Test,
@@ -333,11 +331,6 @@ fn clean_specs(
                             });
                         }
                     }
-                    let path_dash = format!("{}-", crate_name);
-
-                    dirs_to_clean.mark_utf(layout.build_dir().incremental(), |filename| {
-                        filename.starts_with(&path_dash)
-                    });
                 }
             }
         }

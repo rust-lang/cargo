@@ -779,26 +779,7 @@ fn clean_p_respects_build_target_config() {
 // Ensures that all files for the package have been deleted.
 #[track_caller]
 fn assert_all_clean(build_dir: &Path) {
-    let walker = walkdir::WalkDir::new(build_dir).into_iter();
-    for entry in walker.filter_entry(|e| {
-        let path = e.path();
-        // This is a known limitation, clean can't differentiate between
-        // the different build scripts from different packages.
-        !(path
-            .file_name()
-            .unwrap()
-            .to_str()
-            .unwrap()
-            .starts_with("build_script_build")
-            && path
-                .parent()
-                .unwrap()
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                == "incremental")
-    }) {
+    for entry in walkdir::WalkDir::new(build_dir) {
         let entry = entry.unwrap();
         let path = entry.path();
         if let ".rustc_info.json"
