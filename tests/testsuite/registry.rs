@@ -4453,23 +4453,23 @@ fn sparse_blocking_count() {
         .env("CARGO_LOG", "cargo::resolver::restarting=debug,network::fetch=debug")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-   [..] DEBUG network::fetch: url="[..]/index/config.json"
-   [..] DEBUG network::fetch: url="[..]/index/3/b/bar"
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/config.json"
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/3/b/bar"
 [WARNING] spurious network error (3 tries remaining): failed to get successful HTTP response from `[..]/index/3/b/bar` ([..]), got 500
 body:
 internal server error
-   [..] DEBUG network::fetch: url="[..]/index/3/b/bar"
-   [..] DEBUG cargo::resolver::restarting: pending=[..]
-   [..] DEBUG network::fetch: url="[..]/index/[..]"
-   [..] DEBUG network::fetch: url="[..]/index/[..]"
-   [..] DEBUG cargo::resolver::restarting: pending=[..]
-   [..] DEBUG cargo::resolver::restarting: pending=0
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/3/b/bar"
+[ELAPSED]s DEBUG cargo::resolver::restarting: pending=[..]
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/[..]"
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/[..]"
+[ELAPSED]s DEBUG cargo::resolver::restarting: pending=[..]
+[ELAPSED]s DEBUG cargo::resolver::restarting: pending=0
 [LOCKING] 3 packages to highest compatible versions
 ...
 [DOWNLOADING] crates ...
-   [..] DEBUG network::fetch: url="[..]/dl/bar/0.0.1/download"
-   [..] DEBUG network::fetch: url="[..]/dl/dep1/0.0.1/download"
-   [..] DEBUG network::fetch: url="[..]/dl/dep2/0.0.1/download"
+[ELAPSED]s DEBUG network::fetch: url="[..]/dl/bar/0.0.1/download"
+[ELAPSED]s DEBUG network::fetch: url="[..]/dl/dep1/0.0.1/download"
+[ELAPSED]s DEBUG network::fetch: url="[..]/dl/dep2/0.0.1/download"
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [DOWNLOADED] dep1 v0.0.1 (registry `dummy-registry`)
 [DOWNLOADED] dep2 v0.0.1 (registry `dummy-registry`)
