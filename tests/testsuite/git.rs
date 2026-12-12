@@ -5622,3 +5622,174 @@ fn checkout_applies_gitattributes() {
     let crlf = fs::read_to_string(co_path.join("crlf.txt")).unwrap();
     assert_eq!(crlf, "a\r\nb\r\n");
 }
+
+fn dep1_manifest(url: &url::Url, reference: &str) -> String {
+    format!(
+        r#"
+            [package]
+            name = "foo"
+            version = "0.1.0"
+            edition = "2015"
+
+            [dependencies]
+            dep1 = {{ git = "{url}", {reference} }}
+        "#
+    )
+}
+
+fn dep1_git_project() -> Project {
+    git::new("dep1", |project| {
+        project
+            .file("Cargo.toml", &basic_manifest("dep1", "0.5.0"))
+            .file("src/lib.rs", "")
+    })
+}
+
+#[cargo_test(requires = "git")]
+fn resolve_ref_annotated_tag() {
+    let git_project = dep1_git_project();
+    // Annotated tag so resolving it has to peel through the tag object
+    let repo = git2::Repository::open(&git_project.root()).unwrap();
+    let head = repo.head().unwrap().target().unwrap();
+    repo.tag(
+        "v0.1.0",
+        &repo.find_object(head, None).unwrap(),
+        &repo.signature().unwrap(),
+        "make a new tag",
+        false,
+    )
+    .unwrap();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            &dep1_manifest(&git_project.url(), r#"tag = "v0.1.0""#),
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("fetch -Zgit=resolve-ref")
+        .masquerade_as_nightly_cargo(&["git"])
+        .with_stderr_data(str![[r#"
+[UPDATING] git repository `[ROOTURL]/dep1`
+[LOCKING] 1 package to highest compatible version
+
+"#]])
+        .run();
+
+    let lock = p.read_lockfile();
+    assert!(lock.contains(&format!("?tag=v0.1.0#{head}")));
+}
+
+#[cargo_test(requires = "git")]
+fn resolve_ref_option_like_rev() {
+    let git_project = dep1_git_project();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            &dep1_manifest(&git_project.url(), r#"rev = "-u./payload""#),
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("fetch -Zgit=resolve-ref")
+        .masquerade_as_nightly_cargo(&["git"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] git repository `[ROOTURL]/dep1`
+[ERROR] failed to get `dep1` as a dependency of package `foo v0.1.0 ([ROOT]/foo)`
+
+Caused by:
+  failed to load source for dependency `dep1`
+
+Caused by:
+  unable to update [ROOTURL]/dep1?rev=-u.%2Fpayload
+
+Caused by:
+  revspec '-u./payload' not found
+
+"#]])
+        .run();
+}
+
+#[cargo_test(requires = "git")]
+fn resolve_ref_missing_branch() {
+    let git_project = dep1_git_project();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            &dep1_manifest(&git_project.url(), r#"branch = "master""#),
+        )
+        .file("src/lib.rs", "")
+        .build();
+    p.cargo("fetch").run();
+
+    p.change_file(
+        "Cargo.toml",
+        &dep1_manifest(&git_project.url(), r#"branch = "nope""#),
+    );
+    p.cargo("fetch --offline -Zgit=resolve-ref")
+        .masquerade_as_nightly_cargo(&["git"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] failed to get `dep1` as a dependency of package `foo v0.1.0 ([ROOT]/foo)`
+
+Caused by:
+  failed to load source for dependency `dep1`
+
+Caused by:
+  unable to update [ROOTURL]/dep1?branch=nope
+
+Caused by:
+  failed to lookup reference in preexisting repository, and can't check for updates in offline mode (--offline)
+
+Caused by:
+  failed to find branch `nope`
+
+Caused by:
+  cannot locate remote-tracking branch 'origin/nope'
+
+"#]])
+        .run();
+}
+
+#[cargo_test(requires = "git")]
+fn resolve_ref_revision_syntax_in_branch() {
+    let git_project = dep1_git_project();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            &dep1_manifest(&git_project.url(), r#"branch = "master""#),
+        )
+        .file("src/lib.rs", "")
+        .build();
+    p.cargo("fetch").run();
+
+    p.change_file(
+        "Cargo.toml",
+        &dep1_manifest(&git_project.url(), r#"branch = "master~1""#),
+    );
+    p.cargo("fetch --offline -Zgit=resolve-ref")
+        .masquerade_as_nightly_cargo(&["git"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] failed to get `dep1` as a dependency of package `foo v0.1.0 ([ROOT]/foo)`
+
+Caused by:
+  failed to load source for dependency `dep1`
+
+Caused by:
+  unable to update [ROOTURL]/dep1?branch=master%7E1
+
+Caused by:
+  failed to lookup reference in preexisting repository, and can't check for updates in offline mode (--offline)
+
+Caused by:
+  failed to find branch `master~1`
+
+Caused by:
+  cannot locate remote-tracking branch 'origin/master~1'
+
+"#]])
+        .run();
+}
