@@ -1412,36 +1412,28 @@ fn build_base_args(
 
     if unit.mode.is_check() {
         cmd.arg("--emit=dep-info,metadata");
-    } else if !build_runner
-        .bcx
-        .target_data
-        .info(unit.kind)
-        .should_embed_metadata()
+    } else if unit.benefits_from_no_embed_metadata()
+        && build_runner
+            .bcx
+            .target_data
+            .info(unit.kind)
+            .splits_metadata(unit.target.kind())
     {
-        // Nightly rustc supports the -Zembed-metadata=no flag, which tells it to avoid including
+        // The -Cembed-metadata=no flag tells rustc to avoid including
         // full metadata in rlib/dylib artifacts, to save space on disk. In this case, metadata
         // will only be stored in .rmeta files.
         // When we use this flag, we should also pass --emit=metadata to all artifacts that
         // contain useful metadata (rlib/dylib/proc macros), so that a .rmeta file is actually
         // generated. If we didn't do this, the full metadata would not get written anywhere.
-        // However, we do not want to pass --emit=metadata to artifacts that never produce useful
-        // metadata, such as binaries, because that would just unnecessarily create empty .rmeta
-        // files on disk.
-        if unit.benefits_from_no_embed_metadata() {
-            cmd.arg("--emit=dep-info,metadata,link");
-            cmd.args(&["-Z", "embed-metadata=no"]);
-        } else {
-            cmd.arg("--emit=dep-info,link");
-        }
-    } else {
-        // If we don't use -Zembed-metadata=no, we emit .rmeta files only for rlib outputs.
+        cmd.arg("--emit=dep-info,metadata,link");
+        cmd.args(&["-C", "embed-metadata=no"]);
+    } else if !unit.requires_upstream_objects() {
+        // Otherwise we emit .rmeta files only for rlib outputs.
         // This metadata may be used in this session for a pipelined compilation, or it may
         // be used in a future Cargo session as part of a pipelined compile.
-        if !unit.requires_upstream_objects() {
-            cmd.arg("--emit=dep-info,metadata,link");
-        } else {
-            cmd.arg("--emit=dep-info,link");
-        }
+        cmd.arg("--emit=dep-info,metadata,link");
+    } else {
+        cmd.arg("--emit=dep-info,link");
     }
 
     let prefer_dynamic = (unit.target.for_host() && !unit.target.is_custom_build())
@@ -1928,11 +1920,6 @@ pub fn extern_args(
     let mut result = Vec::new();
     let deps = build_runner.unit_deps(unit);
 
-    let no_embed_metadata = !build_runner
-        .bcx
-        .target_data
-        .info(unit.kind)
-        .should_embed_metadata();
     let public_dependency_enabled = is_public_dependency_enabled(build_runner, unit);
 
     // Closure to add one dependency to `result`.
@@ -1984,10 +1971,10 @@ pub fn extern_args(
                 if output.flavor == FileFlavor::Linkable {
                     pass(&output.path);
                 }
-                // If we use -Zembed-metadata=no, we also need to pass the path to the
+                // If the dependency uses -Cembed-metadata=no, we also need to pass the path to the
                 // corresponding .rmeta file to the linkable artifact, because the
                 // normal dependency (rlib) doesn't contain the full metadata.
-                else if no_embed_metadata && output.flavor == FileFlavor::Rmeta {
+                else if output.flavor == FileFlavor::Rmeta {
                     pass(&output.path);
                 }
             }

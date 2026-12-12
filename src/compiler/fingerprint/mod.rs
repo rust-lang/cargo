@@ -1667,13 +1667,13 @@ fn calculate_normal(
         && build_runner.unit_deps(unit).iter().any(|dep| !dep.public)
         && super::is_public_dependency_enabled(build_runner, unit))
     .hash(&mut config);
-    // -Zembed-metadata changes how all units are compiled, and it also changes how we tell
+    // -Zembed-metadata changes how dylib units are compiled, and it also changes how we tell
     // rustc to link to deps using `--extern`. If it changes, we should rebuild everything.
     build_runner
         .bcx
         .target_data
         .info(unit.kind)
-        .should_embed_metadata()
+        .should_embed_metadata
         .not()
         .hash(&mut config);
 
