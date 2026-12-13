@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use cargo_util::ProcessBuilder;
+use cargo_util::ProcessError;
 use cargo_util::Stdio;
 use cargo_util::paths;
 use cargo_util_terminal::Verbosity;
@@ -18,6 +19,7 @@ use crate::util::GlobalContext;
 use crate::util::errors::CargoResult;
 use crate::util::errors::GitCliError;
 use crate::util::network;
+use crate::workspace::GitReference;
 
 pub(crate) fn git_version() -> Option<GitVersion> {
     #[tracing::instrument(skip_all)]
@@ -279,6 +281,103 @@ fn git_cli_progress(gctx: &GlobalContext) -> bool {
 pub(crate) fn should_checkout_with_cli(gctx: &GlobalContext) -> bool {
     let opt_in = gctx.cli_unstable().git.is_some_and(|git| git.checkout);
     opt_in && git_version().is_some()
+}
+
+/// Whether to resolve references with the `git` CLI instead of libgit2.
+pub(crate) fn should_resolve_ref_with_cli(gctx: &GlobalContext) -> bool {
+    let opt_in = gctx.cli_unstable().git.is_some_and(|git| git.resolve_ref);
+    opt_in && git_version().is_some()
+}
+
+/// Like [`resolve_ref_with_libgit2`] but with the `git` CLI.
+///
+/// [`resolve_ref_with_libgit2`]: super::libgit2::resolve_ref_with_libgit2
+pub(crate) fn resolve_ref_with_cli(
+    gitref: &GitReference,
+    git_dir: &Path,
+) -> CargoResult<gix::ObjectId> {
+    debug!(target: "git-resolve-ref", backend = "git-cli");
+
+    let spec = match gitref {
+        GitReference::Tag(s) => {
+            if !is_valid_ref_name(s) {
+                return Err(not_found(gitref));
+            }
+            format!("refs/remotes/origin/tags/{s}^{{commit}}")
+        }
+        GitReference::Branch(s) => {
+            if !is_valid_ref_name(s) {
+                return Err(not_found(gitref));
+            }
+            format!("refs/remotes/origin/{s}")
+        }
+        GitReference::DefaultBranch => "refs/remotes/origin/HEAD^{commit}".to_string(),
+        GitReference::Rev(s) => {
+            if s.starts_with('-') {
+                return Err(not_found(gitref));
+            }
+
+            format!("{s}^{{}}")
+        }
+    };
+
+    let mut cmd = local_git_cmd(git_dir, git_version());
+    cmd.env("GIT_DIR", git_dir)
+        .cwd(git_dir)
+        .args(&["rev-parse", "--verify", "--quiet"])
+        .arg(&spec);
+    let output = cmd.output()?;
+    if !output.status.success() {
+        if output.stderr.is_empty() {
+            return Err(not_found(gitref));
+        }
+
+        return Err(ProcessError::new(
+            &format!("process didn't exit successfully: {cmd}"),
+            Some(output.status),
+            Some(&output),
+        )
+        .into());
+    }
+    let stdout = std::str::from_utf8(&output.stdout)?.trim();
+    super::utils::rev_to_oid(stdout)
+        .ok_or_else(|| anyhow::format_err!("unexpected `git rev-parse` output: `{stdout}`"))
+}
+
+/// The error for a reference that doesn't exist, worded as libgit2 words it.
+fn not_found(gitref: &GitReference) -> anyhow::Error {
+    match gitref {
+        GitReference::Tag(s) => {
+            anyhow::format_err!("reference 'refs/remotes/origin/tags/{s}' not found")
+                .context(format!("failed to find tag `{s}`"))
+        }
+        GitReference::Branch(s) => {
+            anyhow::format_err!("cannot locate remote-tracking branch 'origin/{s}'")
+                .context(format!("failed to find branch `{s}`"))
+        }
+        GitReference::DefaultBranch => {
+            anyhow::format_err!("reference 'refs/remotes/origin/HEAD' not found")
+        }
+        GitReference::Rev(s) => anyhow::format_err!("revspec '{s}' not found"),
+    }
+}
+
+/// Rejects names git wouldn't allow in a ref (see `git check-ref-format`),
+/// so a branch like `main~1` isn't read as revision syntax. libgit2 does
+/// the same.
+fn is_valid_ref_name(name: &str) -> bool {
+    !(name.is_empty()
+        || name.starts_with(['/'])
+        || name.ends_with(['/', '.'])
+        || name.contains("..")
+        || name.contains("@{")
+        || name.contains("//")
+        || name
+            .split('/')
+            .any(|part| part.starts_with('.') || part.ends_with(".lock"))
+        || name.chars().any(|c| {
+            c.is_ascii_control() || matches!(c, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        }))
 }
 
 /// Like [`checkout_with_libgit2`] but with `git` CLI.
@@ -546,5 +645,47 @@ mod test {
             patch: 0,
         };
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn ref_names_follow_check_ref_format() {
+        let valid = [
+            "main",
+            "feature/x",
+            "-leading-dash",
+            "v1.0",
+            "a@b",
+            "@",
+            "foo.lockx",
+        ];
+        let invalid = [
+            "",
+            "main~1",
+            "main^",
+            "main:file",
+            "a b",
+            "a?",
+            "a*",
+            "a[",
+            "a\\b",
+            "a..b",
+            "a@{1}",
+            "a//b",
+            "/a",
+            "a/",
+            "a.",
+            ".a",
+            "a/.b",
+            "a.lock",
+            "a/b.lock/c",
+            "a\tb",
+        ];
+
+        for name in valid {
+            assert!(is_valid_ref_name(name), "{name:?} should be valid");
+        }
+        for name in invalid {
+            assert!(!is_valid_ref_name(name), "{name:?} should be invalid");
+        }
     }
 }
