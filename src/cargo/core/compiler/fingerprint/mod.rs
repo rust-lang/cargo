@@ -392,8 +392,8 @@ use serde::ser;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info};
 
-use crate::core::Package;
 use crate::core::compiler::unit_graph::UnitDep;
+use crate::core::{Package, Target};
 use crate::util;
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
@@ -401,7 +401,7 @@ use crate::util::{StableHasher, internal, path_args};
 use crate::{CARGO_ENV, GlobalContext};
 
 use super::custom_build::BuildDeps;
-use super::{BuildContext, BuildRunner, FileFlavor, Job, Unit, Work};
+use super::{BuildContext, BuildRunner, CompileMode, FileFlavor, Job, Unit, Work};
 
 pub use self::dep_info::Checksum;
 pub use self::dep_info::parse_dep_info;
@@ -531,6 +531,24 @@ pub fn prepare_target(
 
             write_fingerprint(&loc, &fingerprint)
         })
+    } else if let Some(metadata) = build_runner.find_build_script_metadata(unit) {
+        // Refresh folded build-script outputs now that the script has
+        // run, so the stored fingerprint captures the directives this
+        // compilation actually used (on the first build they were not
+        // yet known at calculate time).
+        let build_script_outputs = Arc::clone(&build_runner.build_script_outputs);
+        let target = unit.target.clone();
+        let mode = unit.mode;
+        Work::new(move |_| {
+            if let Some(output) = build_script_outputs.lock().unwrap().get(metadata) {
+                let mut local = fingerprint.local.lock().unwrap();
+                local.retain(|l| !is_folded_local(l));
+                fold_build_script_outputs(&mut local, output, &target, mode);
+                drop(local);
+                *fingerprint.memoized_hash.lock().unwrap() = None;
+            }
+            write_fingerprint(&loc, &fingerprint)
+        })
     } else {
         Work::new(move |_| write_fingerprint(&loc, &fingerprint))
     };
@@ -629,6 +647,30 @@ pub struct Fingerprint {
     /// fingerprints output files are regenerated and look newer than this one.
     #[serde(skip)]
     outputs: Vec<PathBuf>,
+    /// Whether this unit is stale because of its own inputs (source files,
+    /// missing outputs, or a locally-stale dependency), as opposed to only
+    /// transitively stale through a dependency whose own inputs did not
+    /// change (e.g. a build script that reran but emitted identical
+    /// directives). Set during `check_filesystem`; consulted by dependents
+    /// and by `_compare_old_fingerprint` to avoid forcing rebuilds when a
+    /// dependency was rebuilt without its fingerprint changing. Not hashed
+    /// and not serialized: it is recomputed on every run.
+    #[serde(skip)]
+    locally_stale: bool,
+    /// Whether any transitive dependency is a build script. While true,
+    /// the propagated-only veto in `_compare_old_fingerprint` must not
+    /// fire: build script outputs are not yet known when this
+    /// fingerprint is calculated (and can change without filesystem
+    /// staleness, e.g. build script overrides), so hash equality alone
+    /// does not prove this unit's outputs are unchanged. The job queue
+    /// rechecks after the script has run (see
+    /// `core::compiler::job_queue`).
+    #[serde(skip)]
+    has_custom_build_dep: bool,
+    /// Whether this unit is a `RunCustomBuild` (build script execution)
+    /// unit.
+    #[serde(skip)]
+    custom_build: bool,
 }
 
 /// Indication of the status on the filesystem for a particular unit.
@@ -680,6 +722,7 @@ impl Serialize for DepFingerprint {
             &self.pkg_id,
             &self.name,
             &self.public,
+            self.fingerprint.custom_build,
             &self.fingerprint.hash_u64(),
         )
             .serialize(ser)
@@ -691,13 +734,15 @@ impl<'de> Deserialize<'de> for DepFingerprint {
     where
         D: de::Deserializer<'de>,
     {
-        let (pkg_id, name, public, hash) = <(u64, String, bool, u64)>::deserialize(d)?;
+        let (pkg_id, name, public, custom_build, hash) =
+            <(u64, String, bool, bool, u64)>::deserialize(d)?;
         Ok(DepFingerprint {
             pkg_id,
             name: name.into(),
             public,
             fingerprint: Arc::new(Fingerprint {
                 memoized_hash: Mutex::new(Some(hash)),
+                custom_build,
                 ..Fingerprint::new()
             }),
             // This field is never read since it's only used in
@@ -950,6 +995,9 @@ impl Fingerprint {
             compile_kind: 0,
             fs_status: FsStatus::Stale,
             outputs: Vec::new(),
+            locally_stale: false,
+            has_custom_build_dep: false,
+            custom_build: false,
         }
     }
 
@@ -1119,7 +1167,11 @@ impl Fingerprint {
                 };
             }
 
-            if a.fingerprint.hash_u64() != b.fingerprint.hash_u64() {
+            // Build script dependencies are compared via the folded
+            // build-script outputs in this unit's locals (checked
+            // above), not by their fingerprint hash, which is volatile
+            // across reruns in overridden mode.
+            if !a.fingerprint.custom_build && a.fingerprint.hash_u64() != b.fingerprint.hash_u64() {
                 return DirtyReason::UnitDependencyInfoChanged {
                     new_name: a.name,
                     new_fingerprint: a.fingerprint.hash_u64(),
@@ -1172,6 +1224,7 @@ impl Fingerprint {
                 // exists, so leave ourselves as stale and bail out.
                 let item = StaleItem::FailedToReadMetadata(output.clone());
                 self.fs_status = FsStatus::StaleItem(item);
+                self.locally_stale = true;
                 return Ok(());
             };
             assert!(mtimes.insert(output.clone(), mtime).is_none());
@@ -1191,6 +1244,9 @@ impl Fingerprint {
         );
 
         for dep in self.deps.iter() {
+            if dep.fingerprint.custom_build || dep.fingerprint.has_custom_build_dep {
+                self.has_custom_build_dep = true;
+            }
             let dep_mtimes = match &dep.fingerprint.fs_status {
                 FsStatus::UpToDate { mtimes } => mtimes,
                 // If our dependency is stale, so are we, so bail out.
@@ -1198,6 +1254,11 @@ impl Fingerprint {
                 | FsStatus::StaleItem(_)
                 | FsStatus::StaleDependency { .. }
                 | FsStatus::StaleDepFingerprint { .. } => {
+                    // Record whether the dependency is stale because of its
+                    // own inputs; if it is only transitively stale, our
+                    // dependents may be able to ignore this (see
+                    // `_compare_old_fingerprint`).
+                    self.locally_stale = dep.fingerprint.locally_stale;
                     self.fs_status = FsStatus::StaleDepFingerprint { name: dep.name };
                     return Ok(());
                 }
@@ -1226,6 +1287,15 @@ impl Fingerprint {
                 pkg_root, dep_path, dep_mtime
             );
 
+            // Build script outputs churn mtime on every rerun even when
+            // the emitted directives are unchanged; their effect on this
+            // unit is captured by the folded build-script outputs in the
+            // fingerprint hash (see `calculate_normal`) and by the
+            // staleness propagation above, not by mtime comparison.
+            if dep.fingerprint.custom_build {
+                continue;
+            }
+
             // If the dependency is newer than our own output then it was
             // recompiled previously. We transitively become stale ourselves in
             // that case, so bail out.
@@ -1239,6 +1309,9 @@ impl Fingerprint {
                     dep.name, dep_mtime, max_mtime, pkg_root
                 );
 
+                // The dependency's outputs are newer than ours, so they
+                // were regenerated since our last build and may differ.
+                self.locally_stale = true;
                 self.fs_status = FsStatus::StaleDependency {
                     name: dep.name,
                     dep_mtime: *dep_mtime,
@@ -1263,6 +1336,16 @@ impl Fingerprint {
                 gctx,
             )? {
                 item.log();
+                // A `rerun-if-changed`/`rerun-if-env-changed` trigger only
+                // means a build script should rerun; whether its outputs
+                // changed is captured by the hash of its dependents (see
+                // `calculate_normal`), so it does not count as local
+                // staleness for propagation purposes.
+                self.locally_stale = !matches!(
+                    local,
+                    LocalFingerprint::RerunIfChanged { .. }
+                        | LocalFingerprint::RerunIfEnvChanged { .. }
+                );
                 self.fs_status = FsStatus::StaleItem(item);
                 return Ok(());
             }
@@ -1319,8 +1402,17 @@ impl hash::Hash for Fingerprint {
             pkg_id.hash(h);
             name.hash(h);
             public.hash(h);
-            // use memoized dep hashes to avoid exponential blowup
-            h.write_u64(fingerprint.hash_u64());
+            // Use memoized dep hashes to avoid exponential blowup.
+            // Build script units contribute a constant instead: their
+            // fingerprint hash is volatile across reruns (overridden
+            // mode), while their relevant outputs are folded into this
+            // unit's locals in `calculate_normal`, so hash stability is
+            // preserved without losing rebuild triggers.
+            if fingerprint.custom_build {
+                h.write_u64(0);
+            } else {
+                h.write_u64(fingerprint.hash_u64());
+            }
         }
     }
 }
@@ -1444,6 +1536,10 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
         calculate_normal(build_runner, unit)?
     };
 
+    if unit.mode.is_run_custom_build() {
+        fingerprint.custom_build = true;
+    }
+
     // After we built the initial `Fingerprint` be sure to update the
     // `fs_status` field of it.
     let build_root = build_root(build_runner);
@@ -1462,6 +1558,127 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
         .fingerprints
         .insert(unit.clone(), Arc::clone(&fingerprint));
     Ok(fingerprint)
+}
+
+/// Folds build-script outputs that affect this unit's compilation into
+/// its fingerprint locals: cfgs/env always, link-affecting outputs
+/// (args, libs, search paths, library files) only for linking units.
+fn fold_build_script_outputs(
+    local: &mut Vec<LocalFingerprint>,
+    output: &super::custom_build::BuildOutput,
+    target: &Target,
+    mode: CompileMode,
+) {
+    for cfg in &output.cfgs {
+        local.push(LocalFingerprint::Precalculated(format!("cfg:{cfg}")));
+    }
+    for check_cfg in &output.check_cfgs {
+        local.push(LocalFingerprint::Precalculated(format!(
+            "check-cfg:{check_cfg}"
+        )));
+    }
+    for (name, value) in &output.env {
+        local.push(LocalFingerprint::Precalculated(format!(
+            "env:{name}={value}"
+        )));
+    }
+    // Link directives (args, library names, search paths) are recorded
+    // in rlib metadata and affect downstream linking, so fold them for
+    // every unit. The files they reference only matter to units that
+    // actually link; folding their mtimes for lib/check units would
+    // force recompiles where only a relink is needed.
+    let links = matches!(mode, CompileMode::Build | CompileMode::Test)
+        && (mode.is_any_test()
+            || target.is_bin()
+            || target.is_exe_example()
+            || target.is_test()
+            || target.is_bench()
+            || target.is_cdylib()
+            || target.is_dylib()
+            || target.is_staticlib());
+    for (lt, arg) in &output.linker_args {
+        if lt.applies_to(&target, mode) {
+            let path = Path::new(arg);
+            if path.is_file() {
+                if links {
+                    let mtime = fs::metadata(path)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                        .map(|d| d.as_nanos().to_string())
+                        .unwrap_or_default();
+                    local.push(LocalFingerprint::Precalculated(format!(
+                        "link-arg-file:{}:{mtime}",
+                        path.display()
+                    )));
+                }
+            } else {
+                local.push(LocalFingerprint::Precalculated(format!("link-arg:{arg}")));
+            }
+        }
+    }
+    for link in &output.library_links {
+        local.push(LocalFingerprint::Precalculated(format!("link-lib:{link}")));
+    }
+    for lp in &output.library_paths {
+        let dir = lp.as_ref();
+        local.push(LocalFingerprint::Precalculated(format!(
+            "link-search:{}",
+            dir.display()
+        )));
+        if links {
+            // The library files themselves are link inputs: a
+            // regenerated static/dynamic library must relink even
+            // though the link directives did not change.
+            for link in &output.library_links {
+                let mut candidates = vec![
+                    format!("lib{link}.a"),
+                    format!("lib{link}.so"),
+                    format!("lib{link}.dylib"),
+                    format!("{link}.lib"),
+                ];
+                if let Ok(entries) = fs::read_dir(dir) {
+                    let prefix = format!("lib{link}.so.");
+                    for entry in entries.flatten() {
+                        let name = entry.file_name();
+                        if name.to_str().is_some_and(|n| n.starts_with(&prefix)) {
+                            candidates.push(name.to_string_lossy().into_owned());
+                        }
+                    }
+                }
+                for candidate in candidates {
+                    let p = dir.join(&candidate);
+                    if p.is_file() {
+                        let mtime = fs::metadata(&p)
+                            .and_then(|m| m.modified())
+                            .ok()
+                            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                            .map(|d| d.as_nanos().to_string())
+                            .unwrap_or_default();
+                        local.push(LocalFingerprint::Precalculated(format!(
+                            "link-lib-file:{}:{mtime}",
+                            p.display()
+                        )));
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn is_folded_local(local: &LocalFingerprint) -> bool {
+    match local {
+        LocalFingerprint::Precalculated(s) => {
+            s.starts_with("cfg:")
+                || s.starts_with("check-cfg:")
+                || s.starts_with("env:")
+                || s.starts_with("link-arg:")
+                || s.starts_with("link-arg-file:")
+                || s.starts_with("link-lib:")
+                || s.starts_with("link-search:")
+        }
+        _ => false,
+    }
 }
 
 /// Calculate a fingerprint for a "normal" unit, or anything that's not a build
@@ -1493,7 +1710,7 @@ fn calculate_normal(
     let build_root = build_root(build_runner);
     let is_any_doc_gen = unit.mode.is_doc() || unit.mode.is_doc_scrape();
     let rustdoc_depinfo_enabled = build_runner.bcx.gctx.cli_unstable().rustdoc_depinfo;
-    let local = if is_any_doc_gen && !rustdoc_depinfo_enabled {
+    let mut local = if is_any_doc_gen && !rustdoc_depinfo_enabled {
         // rustdoc does not have dep-info files.
         let fingerprint = pkg_fingerprint(build_runner.bcx, &unit.pkg).with_context(|| {
             format!(
@@ -1510,6 +1727,42 @@ fn calculate_normal(
             checksum: build_runner.bcx.gctx.cli_unstable().checksum_freshness,
         }]
     };
+
+    // Fold the outputs of this unit's build script that affect its
+    // compilation into the fingerprint. Build scripts rerun frequently
+    // (on any `rerun-if-changed` trigger), and staleness propagation
+    // relies on the hash to tell whether a rerun actually changed
+    // anything (see `_compare_old_fingerprint`): without this, a rerun
+    // emitting different cfgs/env/link args would be invisible.
+    if let Some(meta) = build_runner.find_build_script_metadata(unit) {
+        // The in-memory outputs are only populated once the build script
+        // unit is prepared/executed, which happens after this unit's
+        // fingerprint is calculated. Fall back to the previous run's
+        // stored output so the fingerprint captures the directives this
+        // unit was last compiled with.
+        let owned_output = {
+            let outputs = build_runner.build_script_outputs.lock().unwrap();
+            match outputs.get(meta) {
+                Some(output) => Some(output.clone()),
+                None => {
+                    drop(outputs);
+                    let run_unit = build_runner
+                        .unit_deps(unit)
+                        .iter()
+                        .find(|dep| {
+                            dep.unit.mode.is_run_custom_build()
+                                && build_runner.get_run_build_script_metadata(&dep.unit) == meta
+                        })
+                        .map(|dep| dep.unit.clone());
+                    run_unit
+                        .and_then(|u| super::custom_build::prev_build_output(build_runner, &u).0)
+                }
+            }
+        };
+        if let Some(output) = &owned_output {
+            fold_build_script_outputs(&mut local, output, &unit.target, unit.mode);
+        }
+    }
 
     // Figure out what the outputs of our unit is, and we'll be storing them
     // into the fingerprint as well.
@@ -1575,6 +1828,9 @@ fn calculate_normal(
         rustflags: extra_flags,
         fs_status: FsStatus::Stale,
         outputs,
+        locally_stale: false,
+        has_custom_build_dep: false,
+        custom_build: false,
     })
 }
 
@@ -1917,7 +2173,22 @@ fn _compare_old_fingerprint(
 
     let new_hash = new_fingerprint.hash_u64();
 
-    if util::to_hex(new_hash) == old_fingerprint_short && new_fingerprint.fs_status.up_to_date() {
+    // A unit whose hash is unchanged and whose only staleness is
+    // transitive through a dependency that is not locally stale (see
+    // `check_filesystem`) is still fresh: the dependency may rebuild
+    // (e.g. a build script rerunning), but with an unchanged fingerprint
+    // its outputs are unchanged as far as this unit's compilation is
+    // concerned (compilation-affecting build-script outputs are folded
+    // into the hash in `calculate_normal`).
+    let propagated_only = !new_fingerprint.locally_stale
+        && !new_fingerprint.has_custom_build_dep
+        && matches!(
+            new_fingerprint.fs_status,
+            FsStatus::StaleDepFingerprint { .. }
+        );
+    if util::to_hex(new_hash) == old_fingerprint_short
+        && (new_fingerprint.fs_status.up_to_date() || propagated_only)
+    {
         return Ok(None);
     }
 
@@ -1933,6 +2204,44 @@ fn _compare_old_fingerprint(
     }
 
     Ok(Some(new_fingerprint.compare(&old_fingerprint)))
+}
+
+/// Rechecks whether `unit` is fresh after a build script it depends on
+/// reran during this invocation.
+///
+/// Unlike `_compare_old_fingerprint`, this runs after the script has
+/// executed, so calculating the fingerprint folds in its new outputs.
+/// The stored hash file may have been truncated by the earlier
+/// `prepare_target` (when it decided the unit was dirty), so comparison
+/// is done against the stored JSON fingerprint directly; on a fresh
+/// verdict the hash file is restored so subsequent invocations see the
+/// unit as fresh. Returns `true` if the unit is fresh.
+pub(crate) fn recheck_fresh(
+    build_runner: &mut BuildRunner<'_, '_>,
+    unit: &Unit,
+) -> CargoResult<bool> {
+    let loc = build_runner.files().fingerprint_file_path(unit, "");
+    let new_fingerprint = calculate(build_runner, unit)?;
+    let old_fingerprint_json = match paths::read(&loc.with_extension("json")) {
+        Ok(s) => s,
+        Err(_) => return Ok(false),
+    };
+    let old_fingerprint: Fingerprint = serde_json::from_str(&old_fingerprint_json)
+        .with_context(|| internal("failed to deserialize json"))?;
+    if new_fingerprint.hash_u64() != old_fingerprint.hash_u64() {
+        return Ok(false);
+    }
+    if !matches!(
+        new_fingerprint.compare(&old_fingerprint),
+        DirtyReason::NothingObvious
+    ) {
+        return Ok(false);
+    }
+    // Fresh: restore the hash file (truncated by the earlier dirty
+    // `prepare_target`) so the next invocation also sees this unit as
+    // fresh.
+    paths::write(&loc, util::to_hex(old_fingerprint.hash_u64()).as_bytes())?;
+    Ok(true)
 }
 
 /// Calculates the fingerprint of a unit thats contains no dep-info files.

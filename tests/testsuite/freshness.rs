@@ -738,6 +738,197 @@ fn rerun_if_changed_in_dep() {
 }
 
 #[cargo_test]
+fn build_script_rerun_with_unchanged_outputs_does_not_rebuild_dependents() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                a = { path = "a" }
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+                build = "build.rs"
+            "#,
+        )
+        .file(
+            "a/build.rs",
+            r#"
+                use std::io::Write;
+                fn main() {
+                    let mut f = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open("runs.txt")
+                        .unwrap();
+                    writeln!(f, "run").unwrap();
+                    println!("cargo::rerun-if-changed=trigger.txt");
+                }
+            "#,
+        )
+        .file("a/trigger.txt", "one")
+        .file("a/src/lib.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    assert_eq!(p.read_file("a/runs.txt").lines().count(), 1);
+
+    // The build script reruns (hence the [COMPILING] notice for `a`), but
+    // it emits the same directives and neither its own lib target nor
+    // the dependent rebuilds.
+    p.change_file("a/trigger.txt", "two");
+    p.cargo("build")
+        .with_stderr_data(str![[r#"
+[COMPILING] a v0.0.1 ([ROOT]/foo/a)
+[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+    assert_eq!(p.read_file("a/runs.txt").lines().count(), 2);
+}
+
+#[cfg(target_os = "linux")]
+#[cargo_test]
+fn link_arg_file_change_relinks_bin_without_recompiling_lib() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+                build = "build.rs"
+            "#,
+        )
+        .file(
+            "build.rs",
+            r#"
+                fn main() {
+                    println!("cargo::rerun-if-changed=script.txt");
+                    let txt = std::fs::read_to_string("script.txt").unwrap();
+                    let out = std::env::var("OUT_DIR").unwrap();
+                    let path = format!("{out}/version-script.ld");
+                    std::fs::write(&path, format!("/* {txt} */\n{{ global: main; local: *; }};"))
+                        .unwrap();
+                    println!("cargo::rustc-link-arg-bins=-Wl,--version-script={path}");
+                }
+            "#,
+        )
+        .file("script.txt", "v1")
+        .file("src/lib.rs", "")
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    p.cargo("build").run();
+
+    // The regenerated version script is a link input of the bin: the bin
+    // relinks, but the lib does not recompile.
+    p.change_file("script.txt", "v2");
+    p.cargo("build")
+        .with_stderr_data(str![[r#"
+[COMPILING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn build_script_cfg_change_rebuilds_lib() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                a = { path = "a" }
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file("src/main.rs", "fn main() { println!(\"{}\", a::f()); }")
+        .file(
+            "a/Cargo.toml",
+            r#"
+                [package]
+                name = "a"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+                build = "build.rs"
+            "#,
+        )
+        .file(
+            "a/build.rs",
+            r#"
+                fn main() {
+                    println!("cargo::rerun-if-changed=trigger.txt");
+                    println!("cargo::rustc-check-cfg=cfg(from_build_script)");
+                    let txt = std::fs::read_to_string("trigger.txt").unwrap();
+                    if txt.trim() == "cfg" {
+                        println!("cargo::rustc-cfg=from_build_script");
+                    }
+                }
+            "#,
+        )
+        .file("a/trigger.txt", "off")
+        .file(
+            "a/src/lib.rs",
+            r#"
+                #[cfg(from_build_script)]
+                pub fn f() -> u32 {
+                    1
+                }
+                #[cfg(not(from_build_script))]
+                pub fn f() -> u32 {
+                    0
+                }
+            "#,
+        )
+        .build();
+
+    p.cargo("build").run();
+    p.cargo("run -q")
+        .with_stdout_data(str![[r#"
+0
+
+"#]])
+        .run();
+
+    // The trigger change makes the build script emit a new cfg, which is
+    // folded into the lib's fingerprint: the lib must rebuild (now that
+    // the script's new outputs are known) even though the script rerun
+    // itself is not locally stale.
+    p.change_file("a/trigger.txt", "cfg");
+    p.cargo("run -q")
+        .with_stdout_data(str![[r#"
+1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn same_build_dir_cached_packages() {
     let p = project()
         .no_manifest()
@@ -2101,7 +2292,6 @@ fn simulated_docker_deps_stay_cached() {
 [FRESH] regdep_rerun [..]
 [FRESH] regdep_old_style [..]
 [RUNNING] `[ROOT]/foo/target/debug/build/foo-[HASH]/build-script-build`
-[RUNNING] `rustc --crate-name foo [..]`
 [FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
 
 "#]]
@@ -2438,7 +2628,6 @@ fn rerun_if_changes() {
 [DIRTY] foo v0.0.1 ([ROOT]/foo): the env variable FOO changed
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `[ROOT]/foo/target/debug/build/foo-[HASH]/build-script-build`
-[RUNNING] `rustc [..]
 [FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
 
 "#]])
@@ -2458,7 +2647,6 @@ fn rerun_if_changes() {
 [DIRTY] foo v0.0.1 ([ROOT]/foo): the env variable BAR changed
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `[ROOT]/foo/target/debug/build/foo-[HASH]/build-script-build`
-[RUNNING] `rustc [..]
 [FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
 
 "#]])
@@ -2478,7 +2666,6 @@ fn rerun_if_changes() {
 [DIRTY] foo v0.0.1 ([ROOT]/foo): the env variable FOO changed
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `[ROOT]/foo/target/debug/build/foo-[HASH]/build-script-build`
-[RUNNING] `rustc [..]
 [FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
 
 "#]])

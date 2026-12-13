@@ -453,7 +453,8 @@ fn bar() {
 "#]])
         .run();
 
-    // Editing bar.txt will recompile
+    // Editing bar.txt reruns the build script, but since it emits no
+    // other directives the bin does not recompile.
 
     p.change_file("assets/bar.txt", "bar updated");
     p.cargo("build -v")
@@ -461,7 +462,6 @@ fn bar() {
 [DIRTY] foo v0.1.0 ([ROOT]/foo): the file `assets/bar.txt` has changed ([TIME_DIFF_AFTER_LAST_BUILD])
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
 [RUNNING] `[ROOT]/foo/target/debug/build/foo-[HASH]/build-script-build`
-[RUNNING] `rustc --crate-name foo --edition=2024 src/main.rs [..] --crate-type bin [..]
 [FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
 
 "#]])

@@ -175,6 +175,7 @@ fn compile<'gctx>(
     force_rebuild: bool,
 ) -> CargoResult<()> {
     let bcx = build_runner.bcx;
+    jobs.set_exec(exec.clone());
     let build_plan = bcx.build_config.build_plan;
     if !build_runner.compiled.insert(unit.clone()) {
         return Ok(());

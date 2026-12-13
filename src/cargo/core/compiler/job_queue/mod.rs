@@ -157,6 +157,9 @@ pub struct JobQueue<'gctx> {
     queue: DependencyQueue<Unit, Artifact, Job>,
     counts: HashMap<PackageId, usize>,
     timings: Timings<'gctx>,
+    /// Executor used to construct replacement work when a unit is
+    /// upgraded from fresh to dirty by a post-build-script recheck.
+    exec: Option<Arc<dyn super::Executor>>,
 }
 
 /// This structure is backed by the `DependencyQueue` type and manages the
@@ -202,6 +205,15 @@ struct DrainState<'gctx> {
     /// How many jobs we've finished
     finished: usize,
     per_package_future_incompat_reports: Vec<FutureIncompatReportPackage>,
+
+    /// Build script units that reran during this invocation. Dependents
+    /// recheck their freshness after these finish (see
+    /// `recheck_after_custom_build`).
+    custom_builds_ran: HashSet<Unit>,
+    exec: Option<Arc<dyn super::Executor>>,
+    /// Units downgraded from dirty to fresh by a recheck. Their own
+    /// dependents must recheck too.
+    downgraded: HashSet<Unit>,
 }
 
 /// Count of warnings, used to print a summary after the job succeeds
@@ -382,6 +394,13 @@ impl<'gctx> JobQueue<'gctx> {
             queue: DependencyQueue::new(),
             counts: HashMap::new(),
             timings: Timings::new(bcx, &bcx.roots),
+            exec: None,
+        }
+    }
+
+    pub(super) fn set_exec(&mut self, exec: Arc<dyn super::Executor>) {
+        if self.exec.is_none() {
+            self.exec = Some(exec);
         }
     }
 
@@ -505,6 +524,9 @@ impl<'gctx> JobQueue<'gctx> {
             ),
             finished: 0,
             per_package_future_incompat_reports: Vec::new(),
+            custom_builds_ran: HashSet::new(),
+            downgraded: HashSet::new(),
+            exec: self.exec.clone(),
         };
 
         // Create a helper thread for acquiring jobserver tokens
@@ -573,8 +595,23 @@ impl<'gctx> DrainState<'gctx> {
         // remove items from its end to schedule the highest priority items
         // sooner.
         while self.has_extra_tokens() && !self.pending_queue.is_empty() {
-            let (unit, job, _) = self.pending_queue.pop().unwrap();
+            let (unit, mut job, _) = self.pending_queue.pop().unwrap();
             *self.counts.get_mut(&unit.pkg.package_id()).unwrap() -= 1;
+            // If a build script this unit depends on reran, its outputs
+            // may have changed since this unit's fingerprint was
+            // calculated (which happens before the script runs).
+            // Recheck now that the script's new outputs are known:
+            // downgrade dirty jobs whose fingerprint still matches, and
+            // upgrade fresh jobs whose fingerprint changed (e.g. build
+            // script overrides, which change outputs without filesystem
+            // staleness).
+            if self.should_recheck(build_runner, &unit) {
+                if let Some(replacement) =
+                    self.recheck_after_custom_build(build_runner, &unit, &job)?
+                {
+                    job = replacement;
+                }
+            }
             if !build_runner.bcx.build_config.build_plan {
                 // Print out some nice progress information.
                 // NOTE: An error here will drop the job without starting it.
@@ -933,6 +970,102 @@ impl<'gctx> DrainState<'gctx> {
         }
     }
 
+    fn should_recheck(&self, build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> bool {
+        // A unit with no stored fingerprint (first build) cannot become
+        // fresh by rechecking; skip the work (and avoid perturbing job
+        // startup ordering on first builds).
+        if !build_runner
+            .files()
+            .fingerprint_file_path(unit, "")
+            .exists()
+        {
+            return false;
+        }
+        build_runner.unit_deps(unit).iter().any(|dep| {
+            self.custom_builds_ran.contains(&dep.unit) || self.downgraded.contains(&dep.unit)
+        })
+    }
+
+    /// Re-prepares `unit` after a build script it depends on reran.
+    ///
+    /// Fingerprints are calculated before build scripts run, so a rerun
+    /// emitting identical directives (cfgs, env, link args) still leaves
+    /// dependents marked dirty by staleness propagation, and a rerun
+    /// whose outputs changed without filesystem staleness (e.g. build
+    /// script overrides) can leave dependents marked fresh. Now that the
+    /// script's new outputs are known, recalculation folds them in: if
+    /// the fingerprint still matches the stored one, a dirty job is
+    /// downgraded to fresh instead of recompiling; if it changed, a
+    /// fresh job is upgraded to dirty so it recompiles with the new
+    /// outputs. Returns the replacement job, or `None` to keep the
+    /// original job.
+    fn recheck_after_custom_build(
+        &mut self,
+        build_runner: &mut BuildRunner<'_, '_>,
+        unit: &Unit,
+        orig_job: &Job,
+    ) -> CargoResult<Option<Job>> {
+        // Evict memoized fingerprints for the unit and its transitive
+        // dependencies so calculation re-reads build script outputs
+        // produced by the rerun.
+        fn collect(build_runner: &BuildRunner<'_, '_>, unit: &Unit, seen: &mut HashSet<Unit>) {
+            if !seen.insert(unit.clone()) {
+                return;
+            }
+            for dep in build_runner.unit_deps(unit) {
+                collect(build_runner, &dep.unit, seen);
+            }
+        }
+        let mut evict = HashSet::new();
+        collect(build_runner, unit, &mut evict);
+        for u in &evict {
+            build_runner.fingerprints.remove(u);
+        }
+        build_runner.mtime_cache.clear();
+        build_runner.checksum_cache.clear();
+
+        let was_dirty = orig_job.freshness().is_dirty();
+        if super::fingerprint::recheck_fresh(build_runner, unit)? {
+            if !was_dirty {
+                return Ok(None);
+            }
+            let mut job = Job::new_fresh();
+            let show_diagnostics = unit.show_warnings(build_runner.bcx.gctx)
+                && build_runner.bcx.gctx.warning_handling()? != WarningHandling::Allow;
+            let work = super::replay_output_cache(
+                unit.pkg.package_id(),
+                PathBuf::from(unit.pkg.manifest_path()),
+                &unit.target,
+                build_runner.files().message_cache_path(unit),
+                build_runner.bcx.build_config.message_format,
+                show_diagnostics,
+            );
+            job.before(work.then(super::link_targets(build_runner, unit, true)?));
+            self.downgraded.insert(unit.clone());
+            return Ok(Some(job));
+        }
+        if was_dirty {
+            return Ok(None);
+        }
+        // Upgrade: the script's outputs changed the fingerprint, so this
+        // unit must rebuild even though it was prepared as fresh.
+        let exec = self
+            .exec
+            .clone()
+            .expect("executor is set by compile() before jobs run");
+        let mut job = super::fingerprint::prepare_target(build_runner, unit, false)?;
+        if job.freshness().is_fresh() {
+            return Ok(None);
+        }
+        let work = if unit.mode.is_doc() || unit.mode.is_doc_scrape() {
+            super::rustdoc(build_runner, unit)?
+        } else {
+            super::rustc(build_runner, unit, &exec)?
+        };
+        job.before(work.then(super::link_targets(build_runner, unit, false)?));
+        Ok(Some(job))
+    }
+
     /// Executes a job.
     ///
     /// Fresh jobs block until finished (which should be very fast!), Dirty
@@ -953,6 +1086,12 @@ impl<'gctx> DrainState<'gctx> {
 
         let messages = self.messages.clone();
         let is_fresh = job.freshness().is_fresh();
+        // Record dirty build scripts as they start: the queue only
+        // spawns dependents after dependencies finish, so by the time a
+        // dependent is considered here, the script has completed.
+        if unit.mode.is_run_custom_build() && !is_fresh {
+            self.custom_builds_ran.insert(unit.clone());
+        }
         let rmeta_required = build_runner.rmeta_required(unit);
 
         let doit = move |diag_dedupe| {
