@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::env;
+use std::fmt::Write as _;
 use std::io::SeekFrom;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
@@ -675,14 +676,34 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
             Ok(pkg_set.get_one(summary.package_id())?.clone())
         }
         None => {
-            // Let's see if there is any yanked version so can give a more concrete error.
-            let any_yanked = deps.iter().any(|s| matches!(s, IndexSummary::Yanked(_)));
-            if any_yanked {
-                bail!(
-                    "cannot install package `{}`, it has been yanked from {}",
+            // Let's see if there are yanked versions so can give a more concrete error.
+            let mut all_yanked: Vec<_> = deps
+                .iter()
+                .filter(|s| matches!(s, IndexSummary::Yanked(_)))
+                .collect();
+            if !all_yanked.is_empty() {
+                all_yanked.sort_unstable_by(|a, b| {
+                    b.package_id().version().cmp(a.package_id().version())
+                });
+                let mut msg = String::new();
+                let _ = write!(
+                    &mut msg,
+                    "failed to install `{}` from {}, no version could satisfy the requirement `\"{}\"`",
                     dep.package_name(),
-                    source.source_id()
-                )
+                    source.source_id(),
+                    dep.version_req(),
+                );
+
+                for summary in all_yanked {
+                    let _ = write!(
+                        &mut msg,
+                        "\n{:>15} v{}",
+                        "yanked",
+                        summary.package_id().version(),
+                    );
+                }
+
+                bail!(msg)
             } else {
                 bail!(
                     "could not find `{}` in {} with version `{}`",
