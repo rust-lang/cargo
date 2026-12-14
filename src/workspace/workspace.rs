@@ -11,7 +11,7 @@ use cargo_util::paths::normalize_path;
 use cargo_util_schemas::manifest::RustVersion;
 use cargo_util_schemas::manifest::{TomlDependency, TomlManifest, TomlProfiles};
 use cargo_util_terminal::report::Level;
-use glob::glob;
+use glob::{MatchOptions, glob_with};
 use itertools::Itertools;
 use pathdiff::diff_paths;
 use tracing::debug;
@@ -2070,7 +2070,12 @@ impl WorkspaceRootConfig {
         let Some(path) = path.to_str() else {
             return Ok(Vec::new());
         };
-        let res = glob(path).with_context(|| format!("could not parse pattern `{}`", &path))?;
+        let options = MatchOptions {
+            require_literal_leading_dot: true,
+            ..Default::default()
+        };
+        let res = glob_with(path, options)
+            .with_context(|| format!("could not parse pattern `{}`", &path))?;
         let res = res
             .map(|p| p.with_context(|| format!("unable to match path to pattern `{}`", &path)))
             .collect::<Result<Vec<_>, _>>()?;
@@ -2209,7 +2214,7 @@ fn find_workspace_root_with_loader(
 
     for ances_manifest_path in find_root_iter(manifest_path, gctx) {
         debug!("find_root - trying {}", ances_manifest_path.display());
-        let ws_root_path = loader(&ances_manifest_path).with_context(|| {
+        let ws_root_path = loader(&ances_manifest_path.with_context(|| {
             format!(
                 "failed searching for potential workspace\n\
                  package manifest: `{}`\n\
