@@ -2487,6 +2487,21 @@ fn install_yanked_only_without_version() {
 }
 
 #[cargo_test]
+fn install_multiple_yanked_only_without_version() {
+    Package::new("baz", "0.0.1").yanked(true).publish();
+    Package::new("baz", "0.0.2").yanked(true).publish();
+    // only one yanked line is shown across multiple versions
+    cargo_process("install baz")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] cannot install package `baz`, it has been yanked from registry `crates-io`
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn install_unavailable_cargo_package() {
     Package::new("baz", "0.0.1")
         .availability(Package::UNAVAILABLE)
