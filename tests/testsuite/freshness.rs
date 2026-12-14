@@ -16,6 +16,45 @@ use cargo_test_support::{basic_manifest, project, rustc_host, rustc_host_env, st
 use super::death;
 use crate::prelude::*;
 
+#[cfg(windows)]
+#[cargo_test]
+fn cwd_case_change_keeps_external_path_dependency_fresh() {
+    let p = project()
+        .no_manifest()
+        .file(
+            "MixedCase/app/Cargo.toml",
+            r#"
+                [package]
+                name = "app"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                helper = { path = "../helper" }
+            "#,
+        )
+        .file("MixedCase/app/src/lib.rs", "pub use helper::value;")
+        .file(
+            "MixedCase/helper/Cargo.toml",
+            &basic_manifest("helper", "0.1.0"),
+        )
+        .file("MixedCase/helper/src/lib.rs", "pub fn value() {}")
+        .file("MixedCase/helper/build.rs", "fn main() {}")
+        .build();
+
+    if !p.root().join("mixedcase/app").exists() {
+        return;
+    }
+    p.cargo("build").cwd("MixedCase/app").run();
+    p.cargo("build")
+        .cwd("mixedcase/app")
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
 #[cargo_test(nightly, reason = "requires -Zchecksum-hash-algorithm")]
 fn checksum_build_compatible_with_mtime_build() {
     let p = project()
