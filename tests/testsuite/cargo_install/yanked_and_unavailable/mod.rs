@@ -19,7 +19,6 @@ fn case() {
         .availability(Package::UNAVAILABLE)
         .publish();
 
-    // only yanked is shown in failure
     snapbox::cmd::Command::cargo_ui()
         .arg("install")
         .arg("bar")

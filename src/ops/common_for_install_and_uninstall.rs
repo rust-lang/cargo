@@ -676,13 +676,19 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
             Ok(pkg_set.get_one(summary.package_id())?.clone())
         }
         None => {
-            // Let's see if there are yanked versions so can give a more concrete error.
-            let mut all_yanked: Vec<_> = deps
+            // Query RejectedVersions so we can display failure reasons for both yanked + unavailable
+            let rejected =
+                crate::util::block_on(source.query_vec(&dep, QueryKind::RejectedVersions))?;
+            let mut need_diagnostics: Vec<_> = rejected
                 .iter()
-                .filter(|s| matches!(s, IndexSummary::Yanked(_)))
+                .filter(|s| {
+                    // guard against sources that return non-matching versions
+                    dep.matches_id(s.package_id(), crate::util::VersionReqMatchMode::Default)
+                        && matches!(s, IndexSummary::Yanked(_) | IndexSummary::Unavailable(_))
+                })
                 .collect();
-            if !all_yanked.is_empty() {
-                all_yanked.sort_unstable_by(|a, b| {
+            if !need_diagnostics.is_empty() {
+                need_diagnostics.sort_unstable_by(|a, b| {
                     b.package_id().version().cmp(a.package_id().version())
                 });
                 let mut msg = String::new();
@@ -694,11 +700,22 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                     dep.version_req(),
                 );
 
-                for summary in all_yanked {
+                for summary in need_diagnostics {
+                    let reason = match summary {
+                        IndexSummary::Yanked(_) => "yanked",
+                        IndexSummary::Unavailable(_) => "unavailable",
+                        IndexSummary::Candidate(_)
+                        | IndexSummary::Offline(_)
+                        | IndexSummary::Unsupported(_, _)
+                        | IndexSummary::Invalid(_) => {
+                            unreachable!("install diagnostics are filtered to yanked/unavailable")
+                        }
+                    };
+
                     let _ = write!(
                         &mut msg,
                         "\n{:>15} v{}",
-                        "yanked",
+                        reason,
                         summary.package_id().version(),
                     );
                 }
