@@ -2921,4 +2921,3 @@ fn member_glob_skips_hidden_dirs() {
     let p = p.build();
     p.cargo("check").run();
 }
-

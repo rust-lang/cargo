@@ -2214,7 +2214,7 @@ fn find_workspace_root_with_loader(
 
     for ances_manifest_path in find_root_iter(manifest_path, gctx) {
         debug!("find_root - trying {}", ances_manifest_path.display());
-        let ws_root_path = loader(&ances_manifest_path.with_context(|| {
+        let ws_root_path = loader(&ances_manifest_path).with_context(|| {
             format!(
                 "failed searching for potential workspace\n\
                  package manifest: `{}`\n\
