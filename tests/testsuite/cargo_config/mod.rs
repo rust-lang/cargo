@@ -10,6 +10,7 @@ use super::config::write_config_at;
 use crate::prelude::*;
 
 mod help;
+mod missing_subcommand;
 
 fn cargo_process(s: &str) -> cargo_test_support::Execs {
     let mut p = crate::utils::cargo_process(s);

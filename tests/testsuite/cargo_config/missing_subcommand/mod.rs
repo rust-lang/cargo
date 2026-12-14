@@ -1,0 +1,15 @@
+use cargo_test_support::file;
+use cargo_test_support::str;
+
+use crate::prelude::*;
+
+#[cargo_test]
+fn case() {
+    snapbox::cmd::Command::cargo_ui()
+        .arg("config")
+        .arg("-v")
+        .assert()
+        .code(1)
+        .stdout_eq(str![""])
+        .stderr_eq(file!["stderr.term.svg"]);
+}
