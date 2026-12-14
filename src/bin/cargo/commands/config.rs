@@ -7,6 +7,7 @@ pub fn cli() -> Command {
         .about("Inspect configuration values")
         .subcommand_required(true)
         .arg_required_else_help(true)
+        .flatten_help(true)
         .subcommand(
             subcommand("get")
                 .arg(

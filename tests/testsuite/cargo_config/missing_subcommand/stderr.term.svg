@@ -28,7 +28,7 @@
 </tspan>
     <tspan x="10px" y="64px">
 </tspan>
-    <tspan x="10px" y="82px"><tspan class="fg-bright-green bold">Usage:</tspan><tspan> </tspan><tspan class="fg-bright-cyan bold">cargo[EXE] config</tspan><tspan> </tspan><tspan class="fg-cyan">[OPTIONS]</tspan><tspan> </tspan><tspan class="fg-cyan">&lt;COMMAND&gt;</tspan>
+    <tspan x="10px" y="82px"><tspan class="fg-bright-green bold">Usage:</tspan><tspan> </tspan><tspan class="fg-bright-cyan bold">cargo[EXE] config get</tspan><tspan> </tspan><tspan class="fg-cyan">[OPTIONS]</tspan><tspan> </tspan><tspan class="fg-cyan">[key]</tspan>
 </tspan>
     <tspan x="10px" y="100px">
 </tspan>
