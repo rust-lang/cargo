@@ -2899,3 +2899,26 @@ Alternatively, to keep it out of the workspace, add the package to the `workspac
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn member_glob_skips_hidden_dirs() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                members = ["crates/*", "crates/.explicit"]
+            "#,
+        )
+        .file("crates/foo/Cargo.toml", &basic_manifest("foo", "0.1.0"))
+        .file("crates/foo/src/lib.rs", "")
+        .file(
+            "crates/.explicit/Cargo.toml",
+            &basic_manifest("explicit", "0.1.0"),
+        )
+        .file("crates/.explicit/src/lib.rs", "")
+        .file("crates/.cache/README.md", "hidden dir without Cargo.toml");
+    let p = p.build();
+    p.cargo("check").run();
+}
+
