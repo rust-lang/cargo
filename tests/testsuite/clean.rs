@@ -1403,6 +1403,26 @@ fn explicit_target_dir_tag_symlink() {
 }
 
 #[cargo_test]
+fn explicit_target_dir_tag_directory() {
+    let p = project()
+        .file("Cargo.toml", &basic_bin_manifest("foo"))
+        .file("src/foo.rs", &main_file(r#""i am foo""#, &[]))
+        .file("bar/CACHEDIR.TAG/.keep", "")
+        .build();
+
+    p.cargo("clean --target-dir bar")
+        .with_stdout_data("")
+        .with_stderr_data(str![[r#"
+[ERROR] cannot clean `[ROOT]/foo/bar`: missing or invalid `CACHEDIR.TAG` file
+ |
+ = [NOTE] cleaning has been aborted to prevent accidental deletion of unrelated files
+
+"#]])
+        .with_status(101)
+        .run();
+}
+
+#[cargo_test]
 fn explicit_target_dir_tag_valid() {
     let p = project()
         .file("Cargo.toml", &basic_bin_manifest("foo"))

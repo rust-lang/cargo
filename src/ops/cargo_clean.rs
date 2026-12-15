@@ -155,22 +155,62 @@ pub fn clean(ws: &Workspace<'_>, opts: &CleanOptions<'_>) -> CargoResult<()> {
     Ok(())
 }
 
+fn open_target_dir_tag(tag_path: &Path) -> CargoResult<fs::File> {
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(tag_path)
+            .map_err(|err| {
+                // per https://bford.info/cachedir the tag file must not be a symlink
+                if err.raw_os_error() == Some(libc::ELOOP) {
+                    anyhow::anyhow!("expect `CACHEDIR.TAG` to be a regular file, got a symlink")
+                } else if err.kind() == io::ErrorKind::NotFound {
+                    anyhow::anyhow!("missing or invalid `CACHEDIR.TAG` file")
+                } else {
+                    anyhow::anyhow!("failed to open `{}`: {}", tag_path.display(), err)
+                }
+            })?
+    };
+
+    #[cfg(not(unix))]
+    let file = {
+        // per https://bford.info/cachedir the tag file must not be a symlink
+        match fs::symlink_metadata(tag_path) {
+            Ok(meta) if meta.is_symlink() => {
+                bail!("expect `CACHEDIR.TAG` to be a regular file, got a symlink");
+            }
+            Ok(_) => {}
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                bail!("missing or invalid `CACHEDIR.TAG` file");
+            }
+            Err(err) => {
+                bail!("failed to open `{}`: {}", tag_path.display(), err);
+            }
+        }
+
+        fs::File::open(tag_path)
+            .map_err(|err| anyhow::anyhow!("failed to open `{}`: {}", tag_path.display(), err))?
+    };
+
+    let metadata = file
+        .metadata()
+        .map_err(|err| anyhow::anyhow!("failed to open `{}`: {}", tag_path.display(), err))?;
+    if !metadata.is_file() {
+        bail!("missing or invalid `CACHEDIR.TAG` file");
+    }
+
+    Ok(file)
+}
+
 fn validate_target_dir_tag(target_dir_path: &Path) -> CargoResult<()> {
     const TAG_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
     let tag_path = target_dir_path.join("CACHEDIR.TAG");
-
-    // per https://bford.info/cachedir the tag file must not be a symlink
-    if tag_path.is_symlink() {
-        bail!("expect `CACHEDIR.TAG` to be a regular file, got a symlink");
-    }
-
-    if !tag_path.is_file() {
-        bail!("missing or invalid `CACHEDIR.TAG` file");
-    }
-
-    let mut file = fs::File::open(&tag_path)
-        .map_err(|err| anyhow::anyhow!("failed to open `{}`: {}", tag_path.display(), err))?;
+    let mut file = open_target_dir_tag(&tag_path)?;
 
     let mut buf = [0u8; TAG_SIGNATURE.len()];
     match file.read_exact(&mut buf) {
