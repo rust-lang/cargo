@@ -408,7 +408,7 @@ fn publish_time_no_candidates() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [ERROR] failed to select a version for the requirement `has_time = "^2025.0"`
-  version 2025.6.1 is unavailable
+  version 2025.6.1 was excluded from resolution
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.0 ([ROOT]/foo)`
 

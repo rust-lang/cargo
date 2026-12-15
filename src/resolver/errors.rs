@@ -271,9 +271,13 @@ pub(super) fn activation_error(
                         );
                     } else {
                         // HACK: If this was a real candidate, we wouldn't hit this case.
-                        // so it must be a patch which get normalized to being a candidate
-                        let _ =
-                            writeln!(&mut msg, "  version {} is unavailable", summary.version());
+                        // so it must be a patch which get normalized to being a candidate,
+                        // or a version filtered out by --publish-time constraints
+                        let _ = writeln!(
+                            &mut msg,
+                            "  version {} was excluded from resolution",
+                            summary.version()
+                        );
                     }
                 }
                 IndexSummary::Unavailable(summary) => {
