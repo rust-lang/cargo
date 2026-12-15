@@ -112,7 +112,7 @@ pub struct IndexPackage<'a> {
 
 /// The known wire values of index entries' "availability" field.
 /// Unknown values fall back to "unavailable".
-#[derive(Default, Deserialize, Serialize, PartialEq)]
+#[derive(Default, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
     #[default]
@@ -386,12 +386,52 @@ fn pubtime_format() {
 }
 
 #[test]
-fn availability_wire_values() {
-    let parse = |value: &str| serde_json::from_str::<Availability>(value).unwrap();
+fn available_wire_handling() {
+    availability_round_trip(r#""available""#, Availability::Available);
+}
 
-    assert!(parse(r#""available""#) == Availability::Available);
-    assert!(parse(r#""unavailable""#) == Availability::Unavailable);
-    // Unknown values, including differently cased known ones, are unavailable.
-    assert!(parse(r#""Available""#) == Availability::Unavailable);
-    assert!(parse(r#""something-new""#) == Availability::Unavailable);
+#[test]
+fn unavailable_wire_handling() {
+    availability_round_trip(r#""unavailable""#, Availability::Unavailable);
+}
+
+#[test]
+fn wrong_case_unavailable_wire_handling() {
+    // Unknown values can't round trip because they are lossy during parsing
+    let parsed = serde_json::from_str::<Availability>(r#""Available""#).unwrap();
+    assert_eq!(parsed, Availability::Unavailable);
+
+    let serialized = serde_json::to_string(&parsed).unwrap();
+    assert_eq!(serialized, r#""unavailable""#);
+}
+
+#[test]
+fn unrecognized_unavailable_wire_handling() {
+    // Unknown values can't round trip because they are lossy during parsing
+    let parsed = serde_json::from_str::<Availability>(r#""other""#).unwrap();
+    assert_eq!(parsed, Availability::Unavailable);
+
+    let serialized = serde_json::to_string(&parsed).unwrap();
+    assert_eq!(serialized, r#""unavailable""#);
+}
+
+// we currently reject non-string values when directly parsing availability
+#[should_panic]
+#[test]
+fn wrong_type_unavailable_wire_handling() {
+    // Unknown values can't round trip because they are lossy during parsing
+    let parsed = serde_json::from_str::<Availability>("123").unwrap();
+    assert_eq!(parsed, Availability::Unavailable);
+
+    let serialized = serde_json::to_string(&parsed).unwrap();
+    assert_eq!(serialized, r#""unavailable""#);
+}
+
+#[cfg(test)]
+fn availability_round_trip(raw: &str, expected: Availability) {
+    let parsed = serde_json::from_str::<Availability>(raw).unwrap();
+    assert_eq!(parsed, expected);
+
+    let serialized = serde_json::to_string(&parsed).unwrap();
+    assert_eq!(serialized, raw);
 }
