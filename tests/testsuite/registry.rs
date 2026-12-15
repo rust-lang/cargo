@@ -1426,17 +1426,17 @@ fn unavailable_are_not_used() {
 }
 
 #[cargo_test]
-fn unknown_availability_is_not_used_http() {
+fn relying_on_unknown_availability_is_bad_http() {
     let _server = setup_http();
-    unknown_availability_is_not_used();
+    relying_on_unknown_availability_is_bad();
 }
 
 #[cargo_test]
-fn unknown_availability_is_not_used_git() {
-    unknown_availability_is_not_used();
+fn relying_on_unknown_availability_is_bad_git() {
+    relying_on_unknown_availability_is_bad();
 }
 
-fn unknown_availability_is_not_used() {
+fn relying_on_unknown_availability_is_bad() {
     let p = project()
         .file(
             "Cargo.toml",
@@ -1457,85 +1457,23 @@ fn unknown_availability_is_not_used() {
         .file("src/main.rs", "fn main() {}")
         .build();
 
-    Package::new("baz", "0.0.1").publish();
-    Package::new("baz", "0.0.2").availability("123").publish();
-    Package::new("bar", "0.0.1").dep("baz", "*").publish();
-    Package::new("bar", "0.0.2")
-        .dep("baz", "*")
-        .availability("123")
+    Package::new("bar", "0.0.1")
+        .availability("restricted")
         .publish();
+    Package::new("bar", "0.0.2").availability(451).publish();
 
     p.cargo("check")
         .arg("-Zversion-availability")
         .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 2 packages to highest compatible versions
-[DOWNLOADING] crates ...
-[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
-[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
-[CHECKING] baz v0.0.1
-[CHECKING] bar v0.0.1
-[CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
-
-"#]])
-        .run();
-}
-
-#[cargo_test]
-fn non_string_availability_is_not_used_http() {
-    let _server = setup_http();
-    non_string_availability_is_not_used();
-}
-
-#[cargo_test]
-fn non_string_availability_is_not_used_git() {
-    non_string_availability_is_not_used();
-}
-
-fn non_string_availability_is_not_used() {
-    let p = project()
-        .file(
-            "Cargo.toml",
-            r#"
-                [package]
-                name = "foo"
-                version = "0.0.1"
-                edition = "2015"
-                authors = []
-
-                [dependencies]
-                bar = "*"
-
-                [lints.cargo]
-                default = "allow"
-            "#,
-        )
-        .file("src/main.rs", "fn main() {}")
-        .build();
-
-    Package::new("baz", "0.0.1").publish();
-    Package::new("baz", "0.0.2").availability(123).publish();
-    Package::new("bar", "0.0.1").dep("baz", "*").publish();
-    Package::new("bar", "0.0.2")
-        .dep("baz", "*")
-        .availability(123)
-        .publish();
-
-    p.cargo("check")
-        .arg("-Zversion-availability")
-        .masquerade_as_nightly_cargo(&["version-availability"])
-        .with_stderr_data(str![[r#"
-[UPDATING] `dummy-registry` index
-[LOCKING] 2 packages to highest compatible versions
-[DOWNLOADING] crates ...
-[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
-[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
-[CHECKING] baz v0.0.1
-[CHECKING] bar v0.0.1
-[CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+  version 0.0.2 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.2, visit https://crates.io/crates/bar/0.0.2
 
 "#]])
         .run();
