@@ -1626,6 +1626,65 @@ required by package `bar v0.0.1`
 }
 
 #[cargo_test]
+fn multiple_unavailable_versions_are_bad_http() {
+    let _server = setup_http();
+    multiple_unavailable_versions_are_bad();
+}
+
+#[cargo_test]
+fn multiple_unavailable_versions_are_bad_git() {
+    multiple_unavailable_versions_are_bad();
+}
+
+fn multiple_unavailable_versions_are_bad() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.3")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.2")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("generate-lockfile")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+  version 0.0.2 is unavailable
+  version 0.0.3 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn using_unavailable_without_z_flag_is_ok_http() {
     let _server = setup_http();
     let p = project()
