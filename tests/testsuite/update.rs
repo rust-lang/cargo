@@ -1486,6 +1486,7 @@ fn precise_unavailable() {
   version 0.1.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.0 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.1.1, visit https://crates.io/crates/bar/0.1.1
 
 "#]])
         .run();

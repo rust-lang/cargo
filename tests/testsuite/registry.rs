@@ -1620,6 +1620,7 @@ fn relying_on_unavailable_is_bad() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `bar v0.0.1`
     ... which satisfies dependency `bar = "*"` of package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about baz 0.0.2, visit https://crates.io/crates/baz/0.0.2
 
 "#]])
         .run();
@@ -1679,6 +1680,7 @@ fn multiple_unavailable_versions_are_bad() {
   version 0.0.3 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.3, visit https://crates.io/crates/bar/0.0.3
 
 "#]])
         .run();
@@ -1808,6 +1810,7 @@ fn unavailable_in_lockfiles_are_bad() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -1822,6 +1825,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -1883,6 +1887,7 @@ fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -1897,6 +1902,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -1967,6 +1973,7 @@ fn unavailable_in_lockfiles_are_ok_for_other_update() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -1981,6 +1988,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -2043,6 +2051,7 @@ fn unavailable_in_lockfiles_is_not_ok_despite_new_dep() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();

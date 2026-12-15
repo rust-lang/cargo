@@ -258,7 +258,7 @@ pub(super) fn activation_error(
             dep.version_req(),
             locked_version
         );
-        for candidate in version_candidates {
+        for candidate in &version_candidates {
             match candidate {
                 IndexSummary::Candidate(summary) => {
                     if let Some(violation) = version_prefs.too_new(&summary) {
@@ -315,6 +315,26 @@ pub(super) fn activation_error(
                         summary.version()
                     );
                 }
+            }
+        }
+
+        if dep.source_id().is_crates_io() {
+            // Per RFC 4016, unavailable versions should have a reason shown on their
+            // crate page, so link it. Yanked versions have no such requirement.
+            let newest_unavailable = version_candidates
+                .iter()
+                .filter_map(|s| match s {
+                    IndexSummary::Unavailable(s) => Some(s),
+                    _ => None,
+                })
+                .max_by_key(|s| s.package_id());
+            if let Some(s) = newest_unavailable {
+                let name = s.name();
+                let version = s.version();
+                let _ = write!(
+                    &mut hints,
+                    "\nnote: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
+                );
             }
         }
     } else if let Some(candidates) = alt_versions(registry, dep) {
