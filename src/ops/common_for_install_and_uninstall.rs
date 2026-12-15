@@ -700,7 +700,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                     dep.version_req(),
                 );
 
-                for summary in need_diagnostics {
+                for summary in &need_diagnostics {
                     let reason = match summary {
                         IndexSummary::Yanked(_) => "yanked",
                         IndexSummary::Unavailable(_) => "unavailable",
@@ -718,6 +718,26 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                         reason,
                         summary.package_id().version(),
                     );
+                }
+
+                // Per RFC 4016, unavailable versions should have a reason shown on their
+                // crate page, so link it. Yanked versions have no such requirement.
+                if source.source_id().is_crates_io() {
+                    let newest_unavailable = need_diagnostics
+                        .iter()
+                        .filter_map(|s| match s {
+                            IndexSummary::Unavailable(s) => Some(s),
+                            _ => None,
+                        })
+                        .max_by_key(|s| s.package_id());
+                    if let Some(s) = newest_unavailable {
+                        let name = s.name();
+                        let version = s.version();
+                        let _ = write!(
+                            &mut msg,
+                            "\nnote: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
+                        );
+                    }
                 }
 
                 bail!(msg)

@@ -1,4 +1,4 @@
-<svg width="894px" height="128px" xmlns="http://www.w3.org/2000/svg">
+<svg width="894px" height="146px" xmlns="http://www.w3.org/2000/svg">
   <style>
     .fg { fill: #AAAAAA }
     .bg { fill: #000000 }
@@ -29,7 +29,9 @@
 </tspan>
     <tspan x="10px" y="100px"><tspan>    unavailable v0.0.1</tspan>
 </tspan>
-    <tspan x="10px" y="118px">
+    <tspan x="10px" y="118px"><tspan>note: for more information about bar 0.0.3, visit https://crates.io/crates/bar/0.0.3</tspan>
+</tspan>
+    <tspan x="10px" y="136px">
 </tspan>
   </text>
 
