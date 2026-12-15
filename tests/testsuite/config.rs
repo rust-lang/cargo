@@ -2732,6 +2732,22 @@ rustdocflags = ["--default-theme=dark"]
 }
 
 #[cargo_test]
+fn cargo_home_ancestor_precedence() {
+    write_config_at("home/.cargo/config.toml", "k = 'home'");
+    let local_path = paths::root().join("home/foo/.cargo/config.toml");
+    write_config_at(&local_path, "k = 'local'");
+
+    let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
+    let v = gctx.get::<Value<String>>(["k"]).unwrap();
+    assert_eq!(v.val, "local");
+    assert_eq!(v.definition, Definition::path(local_path));
+    assert_e2e().eq(
+        v.definition.to_string(),
+        str!["[ROOT]/home/foo/.cargo/config.toml"],
+    );
+}
+
+#[cargo_test]
 fn unstable_embed_metadata() {
     write_config_toml(
         "\
