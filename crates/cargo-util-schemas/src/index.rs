@@ -121,19 +121,10 @@ pub enum Availability {
     Unavailable,
 }
 
-impl Availability {
-    pub const fn as_str(&self) -> &str {
-        match self {
-            Availability::Available => "available",
-            Availability::Unavailable => "unavailable",
-        }
-    }
-}
-
 fn is_available(value: &Option<serde_json::Value>) -> bool {
     value
         .as_ref()
-        .is_some_and(|value| value.as_str() == Some(Availability::Available.as_str()))
+        .is_some_and(|value| value.as_str() == Some("available"))
 }
 
 /// A dependency as encoded in the [`IndexPackage`] index JSON.
@@ -403,12 +394,4 @@ fn availability_wire_values() {
     // Unknown values, including differently cased known ones, are unavailable.
     assert!(parse(r#""Available""#) == Availability::Unavailable);
     assert!(parse(r#""something-new""#) == Availability::Unavailable);
-
-    // `Serialize` agrees with `Availability::as_str`.
-    for availability in [Availability::Available, Availability::Unavailable] {
-        assert_eq!(
-            serde_json::to_string(&availability).unwrap(),
-            format!("\"{}\"", availability.as_str())
-        );
-    }
 }
