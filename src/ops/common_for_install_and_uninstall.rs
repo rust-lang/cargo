@@ -688,6 +688,8 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                 })
                 .collect();
             if !need_diagnostics.is_empty() {
+                let is_crates_io = source.source_id().is_crates_io();
+
                 need_diagnostics.sort_unstable_by(|a, b| {
                     b.package_id().version().cmp(a.package_id().version())
                 });
@@ -712,17 +714,26 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                         }
                     };
 
-                    let _ = write!(
-                        &mut msg,
-                        "\n{:>15} v{}",
-                        reason,
-                        summary.package_id().version(),
+                    let version = summary.package_id().version();
+                    let url = format!(
+                        "https://crates.io/crates/{}/{}",
+                        summary.package_id().name(),
+                        version
                     );
+
+                    let formatted_version = if is_crates_io {
+                        let url = gctx.shell().err_hyperlink(url);
+                        format!("{url}v{version}{url:#}")
+                    } else {
+                        format!("v{version}")
+                    };
+
+                    let _ = write!(&mut msg, "\n{reason:>15} {formatted_version}",);
                 }
 
                 // Per RFC 4016, unavailable versions should have a reason shown on their
                 // crate page, so link it. Yanked versions have no such requirement.
-                if source.source_id().is_crates_io() {
+                if is_crates_io {
                     let newest_unavailable = need_diagnostics
                         .iter()
                         .filter_map(|s| match s {

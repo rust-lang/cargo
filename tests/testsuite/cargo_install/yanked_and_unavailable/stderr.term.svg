@@ -23,11 +23,11 @@
 </tspan>
     <tspan x="10px" y="46px"><tspan class="fg-bright-red bold">error</tspan><tspan>: failed to install `bar` from registry `crates-io`, no version could satisfy the requirement `"*"`</tspan>
 </tspan>
-    <tspan x="10px" y="64px"><tspan>    unavailable v0.0.3</tspan>
+    <tspan x="10px" y="64px"><tspan>    unavailable </tspan><tspan><a href="https://crates.io/crates/bar/0.0.3">v0.0.3</a></tspan>
 </tspan>
-    <tspan x="10px" y="82px"><tspan>         yanked v0.0.2</tspan>
+    <tspan x="10px" y="82px"><tspan>         yanked </tspan><tspan><a href="https://crates.io/crates/bar/0.0.2">v0.0.2</a></tspan>
 </tspan>
-    <tspan x="10px" y="100px"><tspan>    unavailable v0.0.1</tspan>
+    <tspan x="10px" y="100px"><tspan>    unavailable </tspan><tspan><a href="https://crates.io/crates/bar/0.0.1">v0.0.1</a></tspan>
 </tspan>
     <tspan x="10px" y="118px"><tspan>note: for more information about bar 0.0.3, visit https://crates.io/crates/bar/0.0.3</tspan>
 </tspan>
