@@ -299,6 +299,98 @@ fn nonexistent(expected: impl IntoData) {
 }
 
 #[cargo_test]
+fn download_failure_shows_body_404() {
+    download_failure_shows_body(
+        404,
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[ERROR] failed to download from `http://[..]/dl/bar/0.0.1/download`
+
+Caused by:
+  failed to get successful HTTP response from `http://[..]/dl/bar/0.0.1/download` (127.0.0.1), got 404
+  body:
+  a custom body
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn download_failure_shows_body_410() {
+    download_failure_shows_body(
+        410,
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[ERROR] failed to download from `http://[..]/dl/bar/0.0.1/download`
+
+Caused by:
+  failed to get successful HTTP response from `http://[..]/dl/bar/0.0.1/download` (127.0.0.1), got 410
+  body:
+  a custom body
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn download_failure_shows_body_451() {
+    download_failure_shows_body(
+        451,
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[ERROR] failed to download from `http://[..]/dl/bar/0.0.1/download`
+
+Caused by:
+  failed to get successful HTTP response from `http://[..]/dl/bar/0.0.1/download` (127.0.0.1), got 451
+  body:
+  a custom body
+
+"#]],
+    );
+}
+
+fn download_failure_shows_body(code: u32, expected: impl IntoData) {
+    let _registry = RegistryBuilder::new()
+        .http_index()
+        .add_responder("/dl/bar/0.0.1/download", move |_req, _server| Response {
+            code,
+            headers: vec![],
+            body: b"a custom body".to_vec(),
+        })
+        .build();
+
+    Package::new("bar", "0.0.1").publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "0.0.1"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    p.cargo("fetch")
+        .with_status(101)
+        .with_stderr_data(expected)
+        .run();
+}
+
+#[cargo_test]
 fn wrong_case_http() {
     let _server = setup_http();
     wrong_case(str![[r#"
