@@ -337,6 +337,29 @@ pub(super) fn activation_error(
                 );
             }
         }
+
+        // Suggest `cargo update <name>@<version>` if three conditions hold:
+        // - The version is locked (otherwise re-resolving wouldn't change things)
+        // - The locked version is unavailable
+        // - The root is a local package (otherwise the lockfile came from a remote package,
+        // for instance via `cargo install`, and the user can't update it)
+        if let Some(v) = dep.version_req().locked_version()
+            && version_candidates
+                .iter()
+                .any(|s| s.is_unavailable() && s.package_id().version() == v)
+            && resolver_ctx
+                .parents
+                .path_to_bottom(&parent.package_id())
+                .last()
+                .is_some_and(|(root, _)| root.source_id().is_path())
+        {
+            let name = dep.package_name();
+            let _ = write!(
+                &mut hints,
+                "\nhelp: to select a different version, run `cargo update {name}@{v}`\
+                \nhelp: alternatively, change the requirement in Cargo.toml",
+            );
+        }
     } else if let Some(candidates) = alt_versions(registry, dep) {
         let candidates = match candidates {
             Ok(c) => c,

@@ -589,6 +589,8 @@ fn update_fixing_unavailable() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about serde 0.1.0, visit https://crates.io/crates/serde/0.1.0
+[HELP] to select a different version, run `cargo update serde@0.1.0`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -655,6 +657,8 @@ fn update_not_fixing_unavailable() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about serde 0.1.0, visit https://crates.io/crates/serde/0.1.0
+[HELP] to select a different version, run `cargo update serde@0.1.0`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -728,6 +732,8 @@ fn update_downgrades_unavailable() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about serde 0.1.1, visit https://crates.io/crates/serde/0.1.1
+[HELP] to select a different version, run `cargo update serde@0.1.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();

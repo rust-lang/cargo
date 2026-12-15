@@ -587,6 +587,8 @@ fn install_path_with_unavailable() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about bar 0.1.0, visit https://crates.io/crates/bar/0.1.0
+[HELP] to select a different version, run `cargo update bar@0.1.0`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();

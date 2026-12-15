@@ -1811,6 +1811,8 @@ fn unavailable_in_lockfiles_are_bad() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -1888,6 +1890,8 @@ fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -1989,6 +1993,8 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
