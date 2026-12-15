@@ -10,6 +10,7 @@ use anyhow::{Context as _, bail, format_err};
 use cargo_util::paths;
 use cargo_util_schemas::core::PartialVersion;
 use cargo_util_terminal::report::Level;
+use cargo_util_terminal::style::{ERROR, NOTE};
 use ops::FilterRule;
 use serde::{Deserialize, Serialize};
 
@@ -728,7 +729,10 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                         format!("v{version}")
                     };
 
-                    let _ = write!(&mut msg, "\n{reason:>15} {formatted_version}",);
+                    let _ = write!(
+                        &mut msg,
+                        "\n{ERROR}{reason:>15}{ERROR:#} {formatted_version}",
+                    );
                 }
 
                 // Per RFC 4016, unavailable versions should have a reason shown on their
@@ -746,7 +750,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                         let version = s.version();
                         let _ = write!(
                             &mut msg,
-                            "\nnote: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
+                            "\n{NOTE}note{NOTE:#}: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
                         );
                     }
                 }
