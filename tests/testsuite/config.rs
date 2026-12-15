@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use cargo::CargoResult;
 use cargo::context::RegistryConfig;
 use cargo::context::Value;
-use cargo::context::{self, Definition, GlobalContext, JobsConfig, SslVersionConfig, StringList};
+use cargo::context::{
+    self, Definition, GlobalContext, JobsConfig, Scope, SslVersionConfig, StringList,
+};
 use cargo::workspace::PackageIdSpec;
 use cargo::workspace::features::{GitFeatures, GitoxideFeatures};
 use cargo_test_support::compare::assert_e2e;
@@ -2744,6 +2746,34 @@ fn cargo_home_ancestor_precedence() {
     assert_e2e().eq(
         v.definition.to_string(),
         str!["[ROOT]/home/foo/.cargo/config.toml"],
+    );
+}
+
+#[cargo_test]
+fn outer_config_above_cargo_home() {
+    write_config_at(".cargo/config.toml", "k = 'outer'\na = ['outer']");
+    write_config_at("home/.cargo/config.toml", "k = 'home'\na = ['home']");
+
+    let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
+    let v = gctx.get::<Value<String>>(["k"]).unwrap();
+    assert_eq!(v.val, "home");
+    assert_eq!(v.definition.scope(), Scope::Path);
+    assert_e2e().eq(
+        v.definition.to_string(),
+        str!["[ROOT]/home/.cargo/config.toml"],
+    );
+
+    let a = gctx.get::<Vec<Value<String>>>(["a"]).unwrap();
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[0].val, "outer");
+    assert_e2e().eq(
+        a[0].definition.to_string(),
+        str!["[ROOT]/.cargo/config.toml"],
+    );
+    assert_eq!(a[1].val, "home");
+    assert_e2e().eq(
+        a[1].definition.to_string(),
+        str!["[ROOT]/home/.cargo/config.toml"],
     );
 }
 
