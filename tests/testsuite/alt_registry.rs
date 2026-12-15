@@ -211,6 +211,50 @@ fn depend_on_alt_registry_depends_on_crates_io() {
 }
 
 #[cargo_test]
+fn unavailable_depend_on_alt_registry() {
+    registry::alt_init();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                authors = []
+                edition = "2015"
+
+                [dependencies.bar]
+                version = "0.0.1"
+                registry = "alternative"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .alternative(true)
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `alternative` index
+[ERROR] failed to select a version for the requirement `bar = "^0.0.1"`
+  version 0.0.1 is unavailable
+location searched: `alternative` index
+required by package `foo v0.0.1 ([ROOT]/foo)`
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn registry_and_path_dep_works() {
     registry::alt_init();
 

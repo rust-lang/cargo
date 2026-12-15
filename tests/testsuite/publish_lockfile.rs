@@ -400,6 +400,9 @@ fn fail_package_publish_with_unavailable() {
   version 0.1.0 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.1.0, visit https://crates.io/crates/bar/0.1.0
+[HELP] to select a different version, run `cargo update bar@0.1.0`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -414,6 +417,9 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.1.0 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.1.0, visit https://crates.io/crates/bar/0.1.0
+[HELP] to select a different version, run `cargo update bar@0.1.0`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -520,6 +526,7 @@ dependencies = [
   version 0.1.0 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.1.0`
+[NOTE] for more information about bar 0.1.0, visit https://crates.io/crates/bar/0.1.0
 
 "#]])
         .run();
@@ -536,6 +543,7 @@ required by package `foo v0.1.0`
   version 0.1.0 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.1.0`
+[NOTE] for more information about bar 0.1.0, visit https://crates.io/crates/bar/0.1.0
 
 "#]])
         .run();

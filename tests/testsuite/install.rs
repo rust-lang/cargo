@@ -543,6 +543,86 @@ fn relative_install_location_without_trailing_slash() {
 }
 
 #[cargo_test]
+fn install_path_with_unavailable() {
+    Package::new("bar", "0.1.0").publish();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+
+                [dependencies]
+                bar = "0.1"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+    p.cargo("generate-lockfile").run();
+
+    // Flush the existing index cache and make the locked version unavailable
+    cargo_test_support::registry::registry_path()
+        .join("3/b/bar")
+        .rm_rf();
+    Package::new("bar", "0.1.0")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.1.1").publish();
+    paths::cargo_home().join("registry/index").rm_rf();
+
+    p.cargo("install --path .")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[INSTALLING] foo v0.0.1 ([ROOT]/foo)
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "^0.1"` (locked to 0.1.0)
+  version 0.1.0 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.1.0, visit https://crates.io/crates/bar/0.1.0
+[HELP] to select a different version, run `cargo update bar@0.1.0`
+[HELP] alternatively, change the requirement in Cargo.toml
+
+"#]])
+        .run();
+
+    p.cargo("update bar@0.1.0")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[UPDATING] bar v0.1.0 -> v0.1.1
+
+"#]])
+        .run();
+    p.cargo("install --path .")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[INSTALLING] foo v0.0.1 ([ROOT]/foo)
+[UPDATING] `dummy-registry` index
+[DOWNLOADING] crates ...
+[DOWNLOADED] bar v0.1.1 (registry `dummy-registry`)
+[COMPILING] bar v0.1.1
+[COMPILING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+[INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
+[INSTALLED] package `foo v0.0.1 ([ROOT]/foo)` (executable `foo[EXE]`)
+[WARNING] be sure to add `[ROOT]/home/.cargo/bin` to your PATH to be able to run the installed binaries
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn cli_root_argument_without_deprecation_warning() {
     // Verify that using the --root CLI argument does not produce the deprecation warning.
     let p = project().file("src/main.rs", "fn main() {}").build();

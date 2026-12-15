@@ -1712,6 +1712,67 @@ fn relying_on_unavailable_is_bad() {
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `bar v0.0.1`
     ... which satisfies dependency `bar = "*"` of package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about baz 0.0.2, visit https://crates.io/crates/baz/0.0.2
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn multiple_unavailable_versions_are_bad_http() {
+    let _server = setup_http();
+    multiple_unavailable_versions_are_bad();
+}
+
+#[cargo_test]
+fn multiple_unavailable_versions_are_bad_git() {
+    multiple_unavailable_versions_are_bad();
+}
+
+fn multiple_unavailable_versions_are_bad() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.3")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.2")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("generate-lockfile")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+  version 0.0.2 is unavailable
+  version 0.0.3 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.3, visit https://crates.io/crates/bar/0.0.3
 
 "#]])
         .run();
@@ -1841,6 +1902,9 @@ fn unavailable_in_lockfiles_are_bad() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -1855,6 +1919,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -1916,6 +1981,9 @@ fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -1930,6 +1998,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -2000,6 +2069,7 @@ fn unavailable_in_lockfiles_are_ok_for_other_update() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
@@ -2014,6 +2084,9 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
 
 "#]])
         .run();
@@ -2076,6 +2149,7 @@ fn unavailable_in_lockfiles_is_not_ok_despite_new_dep() {
   version 0.0.1 is unavailable
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
 
 "#]])
         .run();
