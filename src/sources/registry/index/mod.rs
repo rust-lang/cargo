@@ -29,7 +29,7 @@ use std::str;
 
 use cargo_util::collections::HashMap;
 use cargo_util::registry::make_dep_path;
-use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency};
+use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency, UnavailableKind};
 use cargo_util_schemas::manifest::RustVersion;
 use futures::channel::oneshot;
 use semver::Version;
@@ -733,7 +733,8 @@ impl IndexSummary {
                     .availability
                     .as_ref()
                     .map(|value| {
-                        Availability::deserialize(value).unwrap_or(Availability::Unavailable)
+                        Availability::deserialize(value)
+                            .unwrap_or(Availability::Unavailable(UnavailableKind::Unavailable))
                     })
                     .unwrap_or_default(),
             };
@@ -796,7 +797,7 @@ impl IndexSummary {
         // unavailable takes precedence over yanked as it is stricter;
         // registries might set both availability: unavailable and yanked: true
         } else if cli_unstable.version_availability
-            && subset.availability == Availability::Unavailable
+            && matches!(subset.availability, Availability::Unavailable(_))
         {
             Ok(IndexSummary::Unavailable(summary))
         } else if subset.yanked.unwrap_or(false) {

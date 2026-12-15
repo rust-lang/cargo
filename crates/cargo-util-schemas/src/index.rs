@@ -111,20 +111,58 @@ pub struct IndexPackage<'a> {
 }
 
 /// The known wire values of index entries' "availability" field.
-/// Unknown values fall back to "unavailable".
 #[derive(Default, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
     #[default]
     Available,
-    #[serde(other)]
-    Unavailable,
+    #[serde(untagged)]
+    Unavailable(UnavailableKind),
 }
 
 fn is_available(value: &Option<serde_json::Value>) -> bool {
     value
         .as_ref()
         .is_some_and(|value| value.as_str() == Some("available"))
+}
+
+/// The status of the unavailable version.
+///
+/// For diagnostics, use:
+/// - [Self::treated_as]: The wire representation of the status Cargo acts on
+/// - [Self::unrecognized]: The status as read from the index, if Cargo doesn't recognize it
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum UnavailableKind {
+    Unavailable,
+    /// A value that Cargo doesn't recognize, treated as `unavailable`
+    #[serde(untagged)]
+    Unrecognized(Box<serde_json::Value>),
+}
+
+impl UnavailableKind {
+    /// The status Cargo acts on, for diagnostics.
+    ///
+    /// Unknown values are written as "unavailable".
+    pub fn treated_as(&self) -> &'static str {
+        match self {
+            UnavailableKind::Unavailable | UnavailableKind::Unrecognized(_) => "unavailable",
+        }
+    }
+
+    /// The status as read from the index, if Cargo doesn't recognize it.
+    ///
+    /// Strings are returned without quotes. Other JSON values are returned as JSON text.
+    pub fn unrecognized(&self) -> Option<String> {
+        match self {
+            UnavailableKind::Unrecognized(value) => Some(match value.as_str() {
+                // avoid extra quotes around the value
+                Some(s) => s.to_string(),
+                None => value.to_string(),
+            }),
+            UnavailableKind::Unavailable => None,
+        }
+    }
 }
 
 /// A dependency as encoded in the [`IndexPackage`] index JSON.
@@ -392,39 +430,46 @@ fn available_wire_handling() {
 
 #[test]
 fn unavailable_wire_handling() {
-    availability_round_trip(r#""unavailable""#, Availability::Unavailable);
+    availability_round_trip(
+        r#""unavailable""#,
+        Availability::Unavailable(UnavailableKind::Unavailable),
+    );
 }
 
 #[test]
 fn wrong_case_unavailable_wire_handling() {
-    // Unknown values can't round trip because they are lossy during parsing
-    let parsed = serde_json::from_str::<Availability>(r#""Available""#).unwrap();
-    assert_eq!(parsed, Availability::Unavailable);
+    let value = "Available".to_string();
+    let kind = UnavailableKind::Unrecognized(Box::new(value.clone().into()));
+    availability_round_trip(
+        &format!(r#""{value}""#),
+        Availability::Unavailable(kind.clone()),
+    );
 
-    let serialized = serde_json::to_string(&parsed).unwrap();
-    assert_eq!(serialized, r#""unavailable""#);
+    assert_eq!(kind.treated_as(), "unavailable");
+    assert_eq!(kind.unrecognized(), Some(value));
 }
 
 #[test]
 fn unrecognized_unavailable_wire_handling() {
-    // Unknown values can't round trip because they are lossy during parsing
-    let parsed = serde_json::from_str::<Availability>(r#""other""#).unwrap();
-    assert_eq!(parsed, Availability::Unavailable);
+    let value = "other".to_string();
+    let kind = UnavailableKind::Unrecognized(Box::new(value.clone().into()));
+    availability_round_trip(
+        &format!(r#""{value}""#),
+        Availability::Unavailable(kind.clone()),
+    );
 
-    let serialized = serde_json::to_string(&parsed).unwrap();
-    assert_eq!(serialized, r#""unavailable""#);
+    assert_eq!(kind.treated_as(), "unavailable");
+    assert_eq!(kind.unrecognized(), Some(value));
 }
 
-// we currently reject non-string values when directly parsing availability
-#[should_panic]
 #[test]
 fn wrong_type_unavailable_wire_handling() {
-    // Unknown values can't round trip because they are lossy during parsing
-    let parsed = serde_json::from_str::<Availability>("123").unwrap();
-    assert_eq!(parsed, Availability::Unavailable);
+    let value = 123;
+    let kind = UnavailableKind::Unrecognized(Box::new(value.into()));
+    availability_round_trip(&format!("{value}"), Availability::Unavailable(kind.clone()));
 
-    let serialized = serde_json::to_string(&parsed).unwrap();
-    assert_eq!(serialized, r#""unavailable""#);
+    assert_eq!(kind.treated_as(), "unavailable");
+    assert_eq!(kind.unrecognized(), Some(value.to_string()));
 }
 
 #[cfg(test)]
