@@ -1951,6 +1951,38 @@ fn custom_target_dir_for_git_source() {
 }
 
 #[cargo_test]
+fn feature_of_locked_dependency_with_same_name() {
+    Package::new("foo", "1.0.0")
+        .feature("alloc", &[])
+        .file(
+            "src/lib.rs",
+            r#"#[cfg(feature = "alloc")] pub fn enabled() {}"#,
+        )
+        .publish();
+    Package::new("foo", "2.0.0")
+        .edition("2021")
+        .dep("foo", ">=1")
+        .file("src/main.rs", "fn main() { foo::enabled(); }")
+        .file(
+            "Cargo.lock",
+            r#"
+[[package]]
+name = "foo"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "foo"
+version = "2.0.0"
+dependencies = ["foo 1.0.0 (registry+https://github.com/rust-lang/crates.io-index)"]
+"#,
+        )
+        .publish();
+
+    cargo_process("install foo@2.0.0 --features foo/alloc").run();
+}
+
+#[cargo_test]
 fn install_respects_lock_file() {
     // Verify `cargo install` uses the packaged Cargo.lock by default.
     Package::new("bar", "0.1.0").publish();
