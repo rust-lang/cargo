@@ -2454,7 +2454,8 @@ fn install_yanked_cargo_package() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] cannot install package `baz`, it has been yanked from registry `crates-io`
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"=0.0.1"`
+         yanked v0.0.1
 
 "#]])
         .run();
@@ -2467,7 +2468,8 @@ fn install_yanked_only_with_caret_req() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] cannot install package `baz`, it has been yanked from registry `crates-io`
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"^2"`
+         yanked v2.0.0
 
 "#]])
         .run();
@@ -2480,7 +2482,138 @@ fn install_yanked_only_without_version() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] cannot install package `baz`, it has been yanked from registry `crates-io`
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+         yanked v0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn install_multiple_yanked_only_without_version() {
+    Package::new("baz", "0.0.1").yanked(true).publish();
+    Package::new("baz", "0.0.2").yanked(true).publish();
+    cargo_process("install baz")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+         yanked v0.0.2
+         yanked v0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn install_unavailable_cargo_package() {
+    Package::new("baz", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    cargo_process("install baz")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+    unavailable v0.0.1
+[NOTE] for more information about baz 0.0.1, visit https://crates.io/crates/baz/0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn install_unavailable_alternative_registry() {
+    registry::alt_init();
+    Package::new("baz", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .alternative(true)
+        .publish();
+
+    // no note linking to the crate version for non-crates.io
+    cargo_process("install baz --registry alternative")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `alternative` index
+[ERROR] failed to install `baz` from registry `alternative`, no version could satisfy the requirement `"*"`
+    unavailable v0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn install_multiple_unavailable_cargo_package() {
+    Package::new("baz", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("baz", "0.0.3")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("baz", "0.0.2")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    cargo_process("install baz")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+    unavailable v0.0.3
+    unavailable v0.0.2
+    unavailable v0.0.1
+[NOTE] for more information about baz 0.0.3, visit https://crates.io/crates/baz/0.0.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn install_unavailable_and_yanked_cargo_package() {
+    Package::new("baz", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .yanked(true)
+        .publish();
+
+    cargo_process("install baz")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+    unavailable v0.0.1
+[NOTE] for more information about baz 0.0.1, visit https://crates.io/crates/baz/0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn install_older_unavailable_and_newer_yanked_cargo_package() {
+    Package::new("baz", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    Package::new("baz", "0.0.2").yanked(true).publish();
+
+    cargo_process("install baz")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+         yanked v0.0.2
+    unavailable v0.0.1
+[NOTE] for more information about baz 0.0.1, visit https://crates.io/crates/baz/0.0.1
 
 "#]])
         .run();

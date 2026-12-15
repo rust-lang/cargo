@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::env;
+use std::fmt::Write as _;
 use std::io::SeekFrom;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use anyhow::{Context as _, bail, format_err};
 use cargo_util::paths;
 use cargo_util_schemas::core::PartialVersion;
 use cargo_util_terminal::report::Level;
+use cargo_util_terminal::style::{ERROR, NOTE};
 use ops::FilterRule;
 use serde::{Deserialize, Serialize};
 
@@ -675,14 +677,85 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
             Ok(pkg_set.get_one(summary.package_id())?.clone())
         }
         None => {
-            // Let's see if there is any yanked version so can give a more concrete error.
-            let any_yanked = deps.iter().any(|s| matches!(s, IndexSummary::Yanked(_)));
-            if any_yanked {
-                bail!(
-                    "cannot install package `{}`, it has been yanked from {}",
+            // Query RejectedVersions so we can display failure reasons for both yanked + unavailable
+            let rejected =
+                crate::util::block_on(source.query_vec(&dep, QueryKind::RejectedVersions))?;
+            let mut need_diagnostics: Vec<_> = rejected
+                .iter()
+                .filter(|s| {
+                    // guard against sources that return non-matching versions
+                    dep.matches_id(s.package_id(), crate::util::VersionReqMatchMode::Default)
+                        && matches!(s, IndexSummary::Yanked(_) | IndexSummary::Unavailable(_))
+                })
+                .collect();
+            if !need_diagnostics.is_empty() {
+                let is_crates_io = source.source_id().is_crates_io();
+
+                need_diagnostics.sort_unstable_by(|a, b| {
+                    b.package_id().version().cmp(a.package_id().version())
+                });
+                let mut msg = String::new();
+                let _ = write!(
+                    &mut msg,
+                    "failed to install `{}` from {}, no version could satisfy the requirement `\"{}\"`",
                     dep.package_name(),
-                    source.source_id()
-                )
+                    source.source_id(),
+                    dep.version_req(),
+                );
+
+                for summary in &need_diagnostics {
+                    let reason = match summary {
+                        IndexSummary::Yanked(_) => "yanked",
+                        IndexSummary::Unavailable(_) => "unavailable",
+                        IndexSummary::Candidate(_)
+                        | IndexSummary::Offline(_)
+                        | IndexSummary::Unsupported(_, _)
+                        | IndexSummary::Invalid(_) => {
+                            unreachable!("install diagnostics are filtered to yanked/unavailable")
+                        }
+                    };
+
+                    let version = summary.package_id().version();
+                    let url = format!(
+                        "https://crates.io/crates/{}/{}",
+                        summary.package_id().name(),
+                        version
+                    );
+
+                    let formatted_version = if is_crates_io {
+                        let url = gctx.shell().err_hyperlink(url);
+                        format!("{url}v{version}{url:#}")
+                    } else {
+                        format!("v{version}")
+                    };
+
+                    let _ = write!(
+                        &mut msg,
+                        "\n{ERROR}{reason:>15}{ERROR:#} {formatted_version}",
+                    );
+                }
+
+                // Per RFC 4016, unavailable versions should have a reason shown on their
+                // crate page, so link it. Yanked versions have no such requirement.
+                if is_crates_io {
+                    let newest_unavailable = need_diagnostics
+                        .iter()
+                        .filter_map(|s| match s {
+                            IndexSummary::Unavailable(s) => Some(s),
+                            _ => None,
+                        })
+                        .max_by_key(|s| s.package_id());
+                    if let Some(s) = newest_unavailable {
+                        let name = s.name();
+                        let version = s.version();
+                        let _ = write!(
+                            &mut msg,
+                            "\n{NOTE}note{NOTE:#}: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
+                        );
+                    }
+                }
+
+                bail!(msg)
             } else {
                 bail!(
                     "could not find `{}` in {} with version `{}`",

@@ -933,7 +933,8 @@ fn already_installed_updates_yank_status_on_upgrade() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] cannot install package `foo`, it has been yanked from registry `crates-io`
+[ERROR] failed to install `foo` from registry `crates-io`, no version could satisfy the requirement `"=1.0.1"`
+         yanked v1.0.1
 
 "#]])
         .run();
