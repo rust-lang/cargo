@@ -1440,6 +1440,9 @@ pub trait TestEnvCommandExt: Sized {
             .current_dir(&paths::root())
             .env("HOME", paths::home())
             .env("CARGO_HOME", paths::cargo_home())
+            // Stop rustup proxies on `PATH` from installing toolchains into the test
+            // `HOME`. See rust-lang/cargo#17928.
+            .env("RUSTUP_AUTO_INSTALL", "0")
             .env("__CARGO_TEST_ROOT", paths::global_root())
             // Force Cargo to think it's on the stable channel for all tests, this
             // should hopefully not surprise us as we add cargo features over time and
