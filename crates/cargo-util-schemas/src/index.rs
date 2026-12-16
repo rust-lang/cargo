@@ -55,7 +55,7 @@ pub struct IndexPackage<'a> {
     /// All unknown values are treated as "unavailable".
     #[cfg_attr(feature = "unstable-schema", schemars(with = "Option<String>"))]
     #[serde(default, skip_serializing_if = "is_available")]
-    pub availability: Option<serde_json::Value>,
+    pub availability: Option<Availability>,
     /// Native library name this package links to.
     ///
     /// Added early 2018 (see <https://github.com/rust-lang/cargo/pull/4978>),
@@ -120,10 +120,10 @@ pub enum Availability {
     Unavailable(UnavailableKind),
 }
 
-fn is_available(value: &Option<serde_json::Value>) -> bool {
-    value
+fn is_available(status: &Option<Availability>) -> bool {
+    status
         .as_ref()
-        .is_some_and(|value| value.as_str() == Some("available"))
+        .is_some_and(|status| status == &Availability::Available)
 }
 
 /// The status of the unavailable version.

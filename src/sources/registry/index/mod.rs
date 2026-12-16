@@ -29,7 +29,7 @@ use std::str;
 
 use cargo_util::collections::HashMap;
 use cargo_util::registry::make_dep_path;
-use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency, UnavailableKind};
+use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency};
 use cargo_util_schemas::manifest::RustVersion;
 use futures::channel::oneshot;
 use semver::Version;
@@ -723,20 +723,11 @@ impl IndexSummary {
         // Make sure to consider the INDEX_V_MAX and CURRENT_CACHE_VERSION
         // values carefully when making changes here.
         let index_summary = (|| {
-            let index = serde_json::from_slice::<IndexPackage<'_>>(line)?;
+            let mut index = serde_json::from_slice::<IndexPackage<'_>>(line)?;
             let subset = IndexSubset {
                 v: index.v,
                 yanked: index.yanked,
-                // A missing or null field is available. Anything that fails
-                // to parse as a known value, including non-strings, is unavailable.
-                availability: index
-                    .availability
-                    .as_ref()
-                    .map(|value| {
-                        Availability::deserialize(value)
-                            .unwrap_or(Availability::Unavailable(UnavailableKind::Unavailable))
-                    })
-                    .unwrap_or_default(),
+                availability: index.availability.take().unwrap_or_default(),
             };
             tracing::trace!("json parsed registry {}/{}", index.name, index.vers);
             let summary = index_package_to_summary(index, source_id, cli_unstable)?;
