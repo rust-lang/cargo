@@ -173,21 +173,9 @@ pub(crate) fn debug(kind: InfoType, data: &[u8]) {
         InfoType::SslDataIn | InfoType::SslDataOut => return,
         _ => return,
     };
-    let starts_with_ignore_case = |line: &str, text: &str| -> bool {
-        let line = line.as_bytes();
-        let text = text.as_bytes();
-        line[..line.len().min(text.len())].eq_ignore_ascii_case(text)
-    };
     match str::from_utf8(data) {
         Ok(s) => {
-            for mut line in s.lines() {
-                if starts_with_ignore_case(line, "authorization:") {
-                    line = "Authorization: [REDACTED]";
-                } else if starts_with_ignore_case(line, "h2h3 [authorization:") {
-                    line = "h2h3 [Authorization: [REDACTED]]";
-                } else if starts_with_ignore_case(line, "set-cookie") {
-                    line = "set-cookie: [REDACTED]";
-                }
+            for line in s.lines().map(redact_header) {
                 match level {
                     Debug => debug!(target: "network", "http-debug: {prefix} {line}"),
                     Trace => trace!(target: "network", "http-debug: {prefix} {line}"),
@@ -205,6 +193,24 @@ pub(crate) fn debug(kind: InfoType, data: &[u8]) {
                 }
             }
         }
+    }
+}
+
+fn redact_header(line: &str) -> &str {
+    let starts_with_ignore_case = |line: &str, text: &str| -> bool {
+        let line = line.as_bytes();
+        let text = text.as_bytes();
+        line[..line.len().min(text.len())].eq_ignore_ascii_case(text)
+    };
+
+    if starts_with_ignore_case(line, "authorization:") {
+        "Authorization: [REDACTED]"
+    } else if starts_with_ignore_case(line, "h2h3 [authorization:") {
+        "h2h3 [Authorization: [REDACTED]]"
+    } else if starts_with_ignore_case(line, "set-cookie") {
+        "set-cookie: [REDACTED]"
+    } else {
+        line
     }
 }
 
