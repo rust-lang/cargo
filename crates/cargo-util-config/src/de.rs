@@ -614,7 +614,10 @@ impl<'de, 'reader, 'err> de::MapAccess<'de> for ValueDeserializer<'reader, 'err>
             (Origin::Path(path), crate::Scope::Cli) => {
                 seed.deserialize(Tuple2Deserializer(3i32, path.to_string_lossy()))
             }
-            (Origin::Path(path), crate::Scope::Path) => {
+            (Origin::Path(path), crate::Scope::Local) => {
+                seed.deserialize(Tuple2Deserializer(4i32, path.to_string_lossy()))
+            }
+            (Origin::Path(path), crate::Scope::User) => {
                 seed.deserialize(Tuple2Deserializer(1i32, path.to_string_lossy()))
             }
             (Origin::Path(_), crate::Scope::BuiltIn | crate::Scope::Environment) => {
