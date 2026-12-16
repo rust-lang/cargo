@@ -29,7 +29,7 @@ use std::str;
 
 use cargo_util::collections::HashMap;
 use cargo_util::registry::make_dep_path;
-use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency};
+use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency, UnavailableKind};
 use cargo_util_schemas::manifest::RustVersion;
 use futures::channel::oneshot;
 use semver::Version;
@@ -138,7 +138,7 @@ pub enum IndexSummary {
     /// Available for consideration
     Candidate(Summary),
     /// Unavailable within its registry
-    Unavailable(Summary),
+    Unavailable(Summary, UnavailableKind),
     /// Yanked within its registry
     Yanked(Summary),
     /// Not available as we are offline and create is not downloaded yet
@@ -156,7 +156,7 @@ impl IndexSummary {
     fn as_summary_unchecked(&self) -> &Summary {
         match self {
             IndexSummary::Candidate(sum)
-            | IndexSummary::Unavailable(sum)
+            | IndexSummary::Unavailable(sum, _)
             | IndexSummary::Yanked(sum)
             | IndexSummary::Offline(sum)
             | IndexSummary::Unsupported(sum, _)
@@ -167,7 +167,7 @@ impl IndexSummary {
     pub fn map_summary(self, f: impl Fn(Summary) -> Summary) -> Self {
         match self {
             IndexSummary::Candidate(s) => IndexSummary::Candidate(f(s)),
-            IndexSummary::Unavailable(s) => IndexSummary::Unavailable(f(s)),
+            IndexSummary::Unavailable(s, k) => IndexSummary::Unavailable(f(s), k),
             IndexSummary::Yanked(s) => IndexSummary::Yanked(f(s)),
             IndexSummary::Offline(s) => IndexSummary::Offline(f(s)),
             IndexSummary::Unsupported(s, v) => IndexSummary::Unsupported(f(s), v.clone()),
@@ -788,9 +788,9 @@ impl IndexSummary {
         // unavailable takes precedence over yanked as it is stricter;
         // registries might set both availability: unavailable and yanked: true
         } else if cli_unstable.version_availability
-            && matches!(subset.availability, Availability::Unavailable(_))
+            && let Availability::Unavailable(kind) = subset.availability
         {
-            Ok(IndexSummary::Unavailable(summary))
+            Ok(IndexSummary::Unavailable(summary, kind))
         } else if subset.yanked.unwrap_or(false) {
             Ok(IndexSummary::Yanked(summary))
         } else {
@@ -903,4 +903,16 @@ fn split(haystack: &[u8], needle: u8) -> impl Iterator<Item = &[u8]> {
     }
 
     Split { haystack, needle }
+}
+
+/// Process an [`UnavailableKind`] into a string suffix, starting with a space,
+/// that can be appended to a diagnostic to display the wire value of unknown
+/// kinds. Returns an empty string for known kinds.
+///
+/// Example: ` (unrecognized status: restricted)`
+pub fn unavailable_suffix(kind: &UnavailableKind) -> String {
+    match kind.unrecognized() {
+        Some(status) => format!(" (unrecognized status: {status})"),
+        None => String::new(),
+    }
 }

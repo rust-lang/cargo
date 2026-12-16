@@ -36,6 +36,7 @@ use crate::sources::CRATES_IO_REGISTRY;
 use crate::sources::IndexSummary;
 use crate::sources::RegistrySource;
 use crate::sources::SourceConfigMap;
+use crate::sources::registry::index::unavailable_suffix;
 use crate::sources::source::QueryKind;
 use crate::sources::source::Source;
 use crate::util::Graph;
@@ -453,10 +454,12 @@ fn poll_one_package(
         // We would expect only one result, but stay resilient against invalid rows
         .find_map(|s| match s {
             IndexSummary::Candidate(_) | IndexSummary::Yanked(_) => Some(Ok(true)),
-            IndexSummary::Unavailable(_) => Some(Err(crate::util::internal(format!(
-                "{}@{} was uploaded, but marked as unavailable by {}",
+            IndexSummary::Unavailable(_, kind) => Some(Err(crate::util::internal(format!(
+                "{}@{} was uploaded, but marked as {}{} by {}",
                 pkg_id.name(),
                 pkg_id.version(),
+                kind.treated_as(),
+                unavailable_suffix(&kind),
                 source.source_id().to_string()
             )))),
             _ => None,
@@ -482,7 +485,7 @@ fn verify_unpublished(
     let already_published = duplicate_query.iter().any(|vers| {
         matches!(
             vers,
-            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) | IndexSummary::Unavailable(_)
+            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) | IndexSummary::Unavailable(..)
         )
     });
     if already_published {

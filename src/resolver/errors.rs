@@ -9,6 +9,7 @@ use super::context::ResolverContext;
 use super::types::{ConflictMap, ConflictReason};
 use crate::sources::IndexSummary;
 use crate::sources::path::RecursivePathSource;
+use crate::sources::registry::index::unavailable_suffix;
 use crate::sources::source::QueryKind;
 use crate::util::edit_distance::{closest, edit_distance};
 use crate::util::errors::CargoResult;
@@ -280,8 +281,14 @@ pub(super) fn activation_error(
                         );
                     }
                 }
-                IndexSummary::Unavailable(summary) => {
-                    let _ = writeln!(&mut msg, "  version {} is unavailable", summary.version());
+                IndexSummary::Unavailable(summary, kind) => {
+                    let _ = writeln!(
+                        &mut msg,
+                        "  version {} is {}{}",
+                        summary.version(),
+                        kind.treated_as(),
+                        unavailable_suffix(kind)
+                    );
                 }
                 IndexSummary::Yanked(summary) => {
                     let _ = writeln!(&mut msg, "  version {} is yanked", summary.version());
@@ -324,7 +331,7 @@ pub(super) fn activation_error(
             let newest_unavailable = version_candidates
                 .iter()
                 .filter_map(|s| match s {
-                    IndexSummary::Unavailable(s) => Some(s),
+                    IndexSummary::Unavailable(s, _) => Some(s),
                     _ => None,
                 })
                 .max_by_key(|s| s.package_id());
@@ -622,7 +629,7 @@ fn alt_names(
         .into_iter()
         .map(|s| match s {
             IndexSummary::Candidate(sum)
-            | IndexSummary::Unavailable(sum)
+            | IndexSummary::Unavailable(sum, _)
             | IndexSummary::Yanked(sum)
             | IndexSummary::Offline(sum)
             | IndexSummary::Unsupported(sum, _)

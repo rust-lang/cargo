@@ -2618,7 +2618,7 @@ fn install_unavailable_unrecognized_status() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
-    unavailable v0.0.1
+    unavailable v0.0.1 (unrecognized status: restricted)
 [NOTE] for more information about baz 0.0.1, visit https://crates.io/crates/baz/0.0.1
 
 "#]])

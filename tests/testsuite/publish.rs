@@ -3588,7 +3588,7 @@ fn wait_for_unavailable_unrecognized_statuspublish() {
 [UPLOADED] foo v0.0.1 to registry `crates-io`
 [NOTE] waiting for foo v0.0.1 to be available at registry `crates-io`
 [HELP] you may press ctrl-c to skip waiting; the crate should be available shortly
-[ERROR] foo@0.0.1 was uploaded, but marked as unavailable by registry `crates-io`
+[ERROR] foo@0.0.1 was uploaded, but marked as unavailable (unrecognized status: restricted) by registry `crates-io`
 ...
 "#]])
         .run();

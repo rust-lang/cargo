@@ -790,7 +790,7 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                     n += 1;
                     match summary {
                         IndexSummary::Candidate(summary)
-                        | IndexSummary::Unavailable(summary)
+                        | IndexSummary::Unavailable(summary, _)
                         | IndexSummary::Yanked(summary)
                         | IndexSummary::Offline(summary)
                         | IndexSummary::Unsupported(summary, _)

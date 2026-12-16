@@ -1469,8 +1469,8 @@ fn relying_on_unknown_availability_is_bad() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is unavailable
-  version 0.0.2 is unavailable
+  version 0.0.1 is unavailable (unrecognized status: restricted)
+  version 0.0.2 is unavailable (unrecognized status: 451)
 location searched: `dummy-registry` index (which is replacing registry `crates-io`)
 required by package `foo v0.0.1 ([ROOT]/foo)`
 [NOTE] for more information about bar 0.0.2, visit https://crates.io/crates/bar/0.0.2

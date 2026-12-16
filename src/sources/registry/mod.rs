@@ -202,6 +202,7 @@ use tar::{Archive, EntryType};
 use tracing::debug;
 
 use crate::sources::PathSource;
+use crate::sources::registry::index::unavailable_suffix;
 use crate::sources::source::MaybePackage;
 use crate::sources::source::QueryKind;
 use crate::sources::source::Source;
@@ -727,7 +728,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                             // We are looking for a package from a lock file so we do not care about yank
                             callback(is)
                         }
-                        IndexSummary::Unavailable(s)
+                        IndexSummary::Unavailable(s, kind)
                             if dep.matches(&s, VersionReqMatchMode::Default) =>
                         {
                             debug!("cached index entry shows unavailable");
@@ -757,7 +758,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                     QueryKind::Exact | QueryKind::RejectedVersions => {
                         let s = match &s {
                             IndexSummary::Candidate(s)
-                            | IndexSummary::Unavailable(s)
+                            | IndexSummary::Unavailable(s, _)
                             | IndexSummary::Yanked(s)
                             | IndexSummary::Offline(s)
                             | IndexSummary::Unsupported(s, _)
@@ -791,8 +792,14 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                         }
                         callback(s);
                     }
-                    IndexSummary::Unavailable(summary) => {
-                        tracing::debug!("unavailable ({} {})", summary.name(), summary.version());
+                    IndexSummary::Unavailable(summary, kind) => {
+                        tracing::debug!(
+                            "{}{} ({} {})",
+                            kind.treated_as(),
+                            unavailable_suffix(&kind),
+                            summary.name(),
+                            summary.version()
+                        );
                     }
                     IndexSummary::Unsupported(summary, v) => {
                         tracing::debug!(

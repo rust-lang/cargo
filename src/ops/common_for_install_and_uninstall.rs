@@ -19,6 +19,7 @@ use crate::context::{ConfigRootRelativeProgramPath, Scope};
 use crate::ops::{self, CompileFilter, CompileOptions};
 use crate::sources::IndexSummary;
 use crate::sources::PathSource;
+use crate::sources::registry::index::unavailable_suffix;
 use crate::sources::source::{QueryKind, Source, SourceMap};
 use crate::util::GlobalContext;
 use crate::util::cache_lock::CacheLockMode;
@@ -685,7 +686,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                 .filter(|s| {
                     // guard against sources that return non-matching versions
                     dep.matches_id(s.package_id(), crate::util::VersionReqMatchMode::Default)
-                        && matches!(s, IndexSummary::Yanked(_) | IndexSummary::Unavailable(_))
+                        && matches!(s, IndexSummary::Yanked(_) | IndexSummary::Unavailable(..))
                 })
                 .collect();
             if !need_diagnostics.is_empty() {
@@ -704,9 +705,11 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                 );
 
                 for summary in &need_diagnostics {
-                    let reason = match summary {
-                        IndexSummary::Yanked(_) => "yanked",
-                        IndexSummary::Unavailable(_) => "unavailable",
+                    let (reason, suffix) = match summary {
+                        IndexSummary::Yanked(_) => ("yanked", String::new()),
+                        IndexSummary::Unavailable(_, kind) => {
+                            (kind.treated_as(), unavailable_suffix(kind))
+                        }
                         IndexSummary::Candidate(_)
                         | IndexSummary::Offline(_)
                         | IndexSummary::Unsupported(_, _)
@@ -731,7 +734,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
 
                     let _ = write!(
                         &mut msg,
-                        "\n{ERROR}{reason:>15}{ERROR:#} {formatted_version}",
+                        "\n{ERROR}{reason:>15}{ERROR:#} {formatted_version}{suffix}",
                     );
                 }
 
@@ -741,7 +744,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                     let newest_unavailable = need_diagnostics
                         .iter()
                         .filter_map(|s| match s {
-                            IndexSummary::Unavailable(s) => Some(s),
+                            IndexSummary::Unavailable(s, _) => Some(s),
                             _ => None,
                         })
                         .max_by_key(|s| s.package_id());
