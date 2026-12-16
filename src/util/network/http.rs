@@ -251,3 +251,66 @@ impl HttpTimeout {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use snapbox::assert_data_eq;
+    use snapbox::str;
+
+    #[test]
+    fn redact_sensitive_headers() {
+        let actual = [
+            "Authorization: token",
+            "h2h3 [authorization: token]",
+            "[HTTP/2] [1] [authorization: token]",
+            "[HTTP/3] [0] [authorization: token]",
+            "proxy-authorization: secret",
+            "h2h3 [proxy-authorization: secret]",
+            "[HTTP/2] [1] [proxy-authorization: secret]",
+            "[HTTP/3] [0] [proxy-authorization: secret]",
+            "cookie: secret",
+            "h2h3 [cookie: secret]",
+            "[HTTP/2] [1] [cookie: secret]",
+            "[HTTP/3] [0] [cookie: secret]",
+            "set-cookie: secret",
+            "h2h3 [set-cookie: secret]",
+            "[HTTP/2] [1] [set-cookie: secret]",
+            "[HTTP/3] [0] [set-cookie: secret]",
+            "[0-1] Proxy-Authorization: secret",
+            "[HTTP/2] [1] header: set-cookie: secret",
+            "[HTTP/2] [1] trailer: set-cookie: secret",
+            "[x-x] AUTHORIZATION: secret",
+            "[0-1] [HTTP/3] [0] header: SeT-CoOkIe: secret",
+        ]
+        .map(redact_header)
+        .join("\n");
+
+        assert_data_eq!(
+            actual,
+            str![[r#"
+Authorization: [REDACTED]
+h2h3 [Authorization: [REDACTED]]
+[HTTP/2] [1] [authorization: token]
+[HTTP/3] [0] [authorization: token]
+proxy-authorization: secret
+h2h3 [proxy-authorization: secret]
+[HTTP/2] [1] [proxy-authorization: secret]
+[HTTP/3] [0] [proxy-authorization: secret]
+cookie: secret
+h2h3 [cookie: secret]
+[HTTP/2] [1] [cookie: secret]
+[HTTP/3] [0] [cookie: secret]
+set-cookie: [REDACTED]
+h2h3 [set-cookie: secret]
+[HTTP/2] [1] [set-cookie: secret]
+[HTTP/3] [0] [set-cookie: secret]
+[0-1] Proxy-Authorization: secret
+[HTTP/2] [1] header: set-cookie: secret
+[HTTP/2] [1] trailer: set-cookie: secret
+[x-x] AUTHORIZATION: secret
+[0-1] [HTTP/3] [0] header: SeT-CoOkIe: secret
+"#]]
+        );
+    }
+}
