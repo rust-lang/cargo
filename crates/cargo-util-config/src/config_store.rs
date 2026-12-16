@@ -61,7 +61,8 @@ impl ConfigStore {
         })?;
         let def = match scope {
             Scope::Cli => Definition::cli(Some(path.into())),
-            Scope::Path => Definition::path(path.into()),
+            Scope::User => Definition::user(path.into()),
+            Scope::Local => Definition::local(path.into()),
             Scope::BuiltIn => Definition::builtin(),
             Scope::Environment => {
                 unimplemented!("Environment defiinitions are not supported")

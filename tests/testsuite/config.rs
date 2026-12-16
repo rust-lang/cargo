@@ -1742,11 +1742,11 @@ known-hosts = [
         .unwrap();
     assert_eq!(kh.len(), 4);
     assert_eq!(kh[0].val, "example.com ...");
-    assert_eq!(kh[0].definition, Definition::path(root_path.clone()));
+    assert_eq!(kh[0].definition, Definition::local(root_path.clone()));
     assert_eq!(kh[1].val, "example.net ...");
-    assert_eq!(kh[1].definition, Definition::path(root_path.clone()));
+    assert_eq!(kh[1].definition, Definition::local(root_path.clone()));
     assert_eq!(kh[2].val, "example.org ...");
-    assert_eq!(kh[2].definition, Definition::path(foo_path.clone()));
+    assert_eq!(kh[2].definition, Definition::local(foo_path.clone()));
     assert_eq!(kh[3].val, "env-example");
     assert_eq!(
         kh[3].definition,
@@ -2538,7 +2538,7 @@ fn nested_array() {
     let nested = gctx
         .get::<Vec<Value<Vec<Value<i32>>>>>(["nested_ints"])
         .unwrap();
-    let def = Definition::path(root_path);
+    let def = Definition::local(root_path);
     assert_eq!(
         nested,
         vec![
@@ -2650,15 +2650,15 @@ fn mixed_type_array() {
             val: vec![
                 Value {
                     val: T { x: 1 },
-                    definition: Definition::path(root_path.clone()),
+                    definition: Definition::local(root_path.clone()),
                 },
                 Value {
                     val: B(true),
-                    definition: Definition::path(foo_path.clone()),
+                    definition: Definition::local(foo_path.clone()),
                 },
                 Value {
                     val: L(vec![false]),
-                    definition: Definition::path(foo_path.clone()),
+                    definition: Definition::local(foo_path.clone()),
                 },
                 Value {
                     val: S("hello".into()),
@@ -2742,7 +2742,7 @@ fn cargo_home_ancestor_precedence() {
     let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
     let v = gctx.get::<Value<String>>(["k"]).unwrap();
     assert_eq!(v.val, "local");
-    assert_eq!(v.definition, Definition::path(local_path));
+    assert_eq!(v.definition, Definition::local(local_path));
     assert_e2e().eq(
         v.definition.to_string(),
         str!["[ROOT]/home/foo/.cargo/config.toml"],
@@ -2757,7 +2757,7 @@ fn outer_config_above_cargo_home() {
     let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
     let v = gctx.get::<Value<String>>(["k"]).unwrap();
     assert_eq!(v.val, "home");
-    assert_eq!(v.definition.scope(), Scope::Path);
+    assert_eq!(v.definition.scope(), Scope::User);
     assert_e2e().eq(
         v.definition.to_string(),
         str!["[ROOT]/home/.cargo/config.toml"],
