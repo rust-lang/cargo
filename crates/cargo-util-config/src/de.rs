@@ -609,16 +609,21 @@ impl<'de, 'reader, 'err> de::MapAccess<'de> for ValueDeserializer<'reader, 'err>
         // ... otherwise we're deserializing the `definition` field, so we need
         // to figure out where the field we just deserialized was defined at.
         let definition = self.definition();
-        match definition.origin() {
-            Origin::BuiltIn => seed.deserialize(0.into_deserializer()),
-            Origin::Path(path) if definition.scope() == crate::Scope::Cli => {
+        match (definition.origin(), definition.scope()) {
+            (Origin::BuiltIn, _) => seed.deserialize(0.into_deserializer()),
+            (Origin::Path(path), crate::Scope::Cli) => {
                 seed.deserialize(Tuple2Deserializer(3i32, path.to_string_lossy()))
             }
-            Origin::Path(path) => {
+            (Origin::Path(path), crate::Scope::Path) => {
                 seed.deserialize(Tuple2Deserializer(1i32, path.to_string_lossy()))
             }
-            Origin::Environment(env) => seed.deserialize(Tuple2Deserializer(2i32, env.as_str())),
-            Origin::Cli => seed.deserialize(Tuple2Deserializer(3i32, "")),
+            (Origin::Path(_), crate::Scope::BuiltIn | crate::Scope::Environment) => {
+                unreachable!("non-path scope for path origin")
+            }
+            (Origin::Environment(env), _) => {
+                seed.deserialize(Tuple2Deserializer(2i32, env.as_str()))
+            }
+            (Origin::Cli, _) => seed.deserialize(Tuple2Deserializer(3i32, "")),
         }
     }
 }
