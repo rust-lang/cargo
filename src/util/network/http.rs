@@ -1,5 +1,6 @@
 //! Configures libcurl's http handles.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::str;
 use std::time::Duration;
@@ -173,21 +174,9 @@ pub(crate) fn debug(kind: InfoType, data: &[u8]) {
         InfoType::SslDataIn | InfoType::SslDataOut => return,
         _ => return,
     };
-    let starts_with_ignore_case = |line: &str, text: &str| -> bool {
-        let line = line.as_bytes();
-        let text = text.as_bytes();
-        line[..line.len().min(text.len())].eq_ignore_ascii_case(text)
-    };
     match str::from_utf8(data) {
         Ok(s) => {
-            for mut line in s.lines() {
-                if starts_with_ignore_case(line, "authorization:") {
-                    line = "Authorization: [REDACTED]";
-                } else if starts_with_ignore_case(line, "h2h3 [authorization:") {
-                    line = "h2h3 [Authorization: [REDACTED]]";
-                } else if starts_with_ignore_case(line, "set-cookie") {
-                    line = "set-cookie: [REDACTED]";
-                }
+            for line in s.lines().map(redact_header) {
                 match level {
                     Debug => debug!(target: "network", "http-debug: {prefix} {line}"),
                     Trace => trace!(target: "network", "http-debug: {prefix} {line}"),
@@ -206,6 +195,28 @@ pub(crate) fn debug(kind: InfoType, data: &[u8]) {
             }
         }
     }
+}
+
+fn redact_header(line: &str) -> Cow<'_, str> {
+    const HEADERS: &[&str] = &[
+        "Authorization",
+        "Proxy-Authorization",
+        "Cookie",
+        "set-cookie",
+    ];
+
+    for field in line.split_inclusive(|c: char| c == '[' || c.is_ascii_whitespace()) {
+        if let Some((name, _)) = field.split_once(':')
+            && let Some(header) = HEADERS
+                .iter()
+                .find(|header| name.eq_ignore_ascii_case(header))
+            && let Some(prefix) = line.substr_range(name).map(|r| &line[..r.start])
+        {
+            let closing_bracket = if prefix.ends_with('[') { "]" } else { "" };
+            return Cow::Owned(format!("{prefix}{header}: [REDACTED]{closing_bracket}"));
+        }
+    }
+    Cow::Borrowed(line)
 }
 
 #[must_use]
@@ -243,5 +254,68 @@ impl HttpTimeout {
         handle.low_speed_time(self.dur)?;
         handle.low_speed_limit(self.low_speed_limit)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use snapbox::assert_data_eq;
+    use snapbox::str;
+
+    #[test]
+    fn redact_sensitive_headers() {
+        let actual = [
+            "Authorization: token",
+            "h2h3 [authorization: token]",
+            "[HTTP/2] [1] [authorization: token]",
+            "[HTTP/3] [0] [authorization: token]",
+            "proxy-authorization: secret",
+            "h2h3 [proxy-authorization: secret]",
+            "[HTTP/2] [1] [proxy-authorization: secret]",
+            "[HTTP/3] [0] [proxy-authorization: secret]",
+            "cookie: secret",
+            "h2h3 [cookie: secret]",
+            "[HTTP/2] [1] [cookie: secret]",
+            "[HTTP/3] [0] [cookie: secret]",
+            "set-cookie: secret",
+            "h2h3 [set-cookie: secret]",
+            "[HTTP/2] [1] [set-cookie: secret]",
+            "[HTTP/3] [0] [set-cookie: secret]",
+            "[0-1] Proxy-Authorization: secret",
+            "[HTTP/2] [1] header: set-cookie: secret",
+            "[HTTP/2] [1] trailer: set-cookie: secret",
+            "[x-x] AUTHORIZATION: secret",
+            "[0-1] [HTTP/3] [0] header: SeT-CoOkIe: secret",
+        ]
+        .map(redact_header)
+        .join("\n");
+
+        assert_data_eq!(
+            actual,
+            str![[r#"
+Authorization: [REDACTED]
+h2h3 [Authorization: [REDACTED]]
+[HTTP/2] [1] [Authorization: [REDACTED]]
+[HTTP/3] [0] [Authorization: [REDACTED]]
+Proxy-Authorization: [REDACTED]
+h2h3 [Proxy-Authorization: [REDACTED]]
+[HTTP/2] [1] [Proxy-Authorization: [REDACTED]]
+[HTTP/3] [0] [Proxy-Authorization: [REDACTED]]
+Cookie: [REDACTED]
+h2h3 [Cookie: [REDACTED]]
+[HTTP/2] [1] [Cookie: [REDACTED]]
+[HTTP/3] [0] [Cookie: [REDACTED]]
+set-cookie: [REDACTED]
+h2h3 [set-cookie: [REDACTED]]
+[HTTP/2] [1] [set-cookie: [REDACTED]]
+[HTTP/3] [0] [set-cookie: [REDACTED]]
+[0-1] Proxy-Authorization: [REDACTED]
+[HTTP/2] [1] header: set-cookie: [REDACTED]
+[HTTP/2] [1] trailer: set-cookie: [REDACTED]
+[x-x] Authorization: [REDACTED]
+[0-1] [HTTP/3] [0] header: set-cookie: [REDACTED]
+"#]]
+        );
     }
 }
