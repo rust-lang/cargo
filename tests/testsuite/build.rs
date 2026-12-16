@@ -4780,7 +4780,7 @@ fn cdylib_not_lifted() {
                     .to_str()
                     .unwrap()
             )
-            .into_iter()
+            .unwrap()
             .count(),
             1
         );
