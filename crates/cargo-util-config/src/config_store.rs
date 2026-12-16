@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use ConfigValue as CV;
 use anyhow::{Context as _, Result, bail};
@@ -147,10 +147,7 @@ impl ConfigStore {
         if key.is_root() {
             // Returning the entire root table (for example `cargo config get`
             // with no key). The definition here shouldn't matter.
-            return Ok(Some(CV::Table(
-                vals.clone(),
-                Definition::path(PathBuf::new()),
-            )));
+            return Ok(Some(CV::Table(vals.clone(), Definition::builtin())));
         }
         let mut parts = key.parts().enumerate();
         let Some(mut val) = vals.get(parts.next().unwrap().1) else {
