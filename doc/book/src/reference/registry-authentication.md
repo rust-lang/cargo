@@ -6,7 +6,9 @@ uses to store and retrieve credentials.
 Using alternative registries with authentication *requires* a credential provider to be configured
 to avoid unknowingly storing unencrypted credentials on disk. For historical reasons, public
 (non-authenticated) registries do not require credential provider configuration, and the `cargo:token`
-provider is used if no providers are configured.
+provider is used if no providers are configured. Relying on this implicit `cargo:token` fallback is
+deprecated for crates.io and Cargo will warn when it is used. Configure a credential provider
+explicitly to avoid the warning.
 
 Cargo also includes platform-specific providers that use the operating system to securely store
 tokens. The `cargo:token` provider is also included which stores credentials in unencrypted plain

@@ -5186,14 +5186,12 @@ or use environment variable CARGO_REGISTRIES_ALTERNATIVE_TOKEN
         .run();
 
     // Test the output with the default.
-    cargo_util::paths::append(
-        &paths::cargo_home().join("config.toml"),
-        br#"
-            [registry]
-            default = "alternative"
-        "#,
-    )
-    .unwrap();
+    let config_path = paths::cargo_home().join("config.toml");
+    let config = fs::read_to_string(&config_path).unwrap();
+
+    // Builder wrote `[registry]` and appending would make a second table, so insert into it.
+    let updated = config.replacen("[registry]", "[registry]\ndefault = \"alternative\"", 1);
+    fs::write(&config_path, updated).unwrap();
 
     p.cargo("publish --no-verify")
         .replace_crates_io(crates_io.index_url())

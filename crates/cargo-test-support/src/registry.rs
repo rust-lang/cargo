@@ -148,6 +148,8 @@ pub struct RegistryBuilder {
     configure_token: bool,
     /// Write the registry in configuration.
     configure_registry: bool,
+    /// Write a credential provider in the configuration.
+    configure_credential_provider: bool,
     /// API responders.
     custom_responders: HashMap<String, RequestCallback>,
     /// Handler for 404 responses.
@@ -214,6 +216,7 @@ impl RegistryBuilder {
             api: true,
             configure_token: true,
             configure_registry: true,
+            configure_credential_provider: true,
             custom_responders: HashMap::new(),
             not_found_handler: Box::new(not_found),
             delayed_index_update: 0,
@@ -319,6 +322,13 @@ impl RegistryBuilder {
         self
     }
 
+    /// Do not configure the default credential provider for this registry.
+    #[must_use]
+    pub fn no_credential_provider(mut self) -> Self {
+        self.configure_credential_provider = false;
+        self
+    }
+
     /// Initializes the registry.
     #[must_use]
     pub fn build(self) -> TestRegistry {
@@ -374,6 +384,11 @@ impl RegistryBuilder {
             token,
         };
 
+        let cred_provider = self.credential_provider.as_deref().or_else(|| {
+            (self.alternative.is_none() && self.configure_credential_provider)
+                .then_some("['cargo:token']")
+        });
+
         if self.configure_registry {
             if let Some(alternative) = &self.alternative {
                 append(
@@ -387,7 +402,7 @@ impl RegistryBuilder {
                     .as_bytes(),
                 )
                 .unwrap();
-                if let Some(p) = &self.credential_provider {
+                if let Some(p) = cred_provider {
                     append(
                         &config_path,
                         &format!(
@@ -414,20 +429,22 @@ impl RegistryBuilder {
                     .as_bytes(),
                 )
                 .unwrap();
+            }
+        }
 
-                if let Some(p) = &self.credential_provider {
-                    append(
-                        &config_path,
-                        &format!(
-                            "
+        if self.alternative.is_none() {
+            if let Some(p) = cred_provider {
+                append(
+                    &config_path,
+                    format!(
+                        "
                         [registry]
                         credential-provider = {p}
                         "
-                        )
-                        .as_bytes(),
                     )
-                    .unwrap()
-                }
+                    .as_bytes(),
+                )
+                .unwrap()
             }
         }
 

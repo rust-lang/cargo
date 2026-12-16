@@ -315,6 +315,7 @@ fn not_found() {
 #[cargo_test]
 fn all_not_found() {
     let server = registry::RegistryBuilder::new()
+        .no_credential_provider()
         .no_configure_token()
         .auth_required()
         .http_index()
@@ -351,6 +352,7 @@ fn all_not_found() {
 #[cargo_test]
 fn all_not_supported() {
     let server = registry::RegistryBuilder::new()
+        .no_credential_provider()
         .no_configure_token()
         .auth_required()
         .http_index()
@@ -387,6 +389,7 @@ fn all_not_supported() {
 #[cargo_test]
 fn multiple_providers() {
     let server = registry::RegistryBuilder::new()
+        .no_credential_provider()
         .no_configure_token()
         .build();
 
@@ -452,8 +455,67 @@ fn both_token_and_provider() {
 }
 
 #[cargo_test]
+fn warn_when_crates_io_credential_provider_unset() {
+    let server = registry::RegistryBuilder::new()
+        .no_credential_provider()
+        .no_configure_token()
+        .build();
+
+    cargo_process("login")
+        .with_stdin("abcdefg")
+        .replace_crates_io(server.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/[..]cargo/reference/registry-authentication.html#recommended-configuration
+[LOGIN] token for `crates-io` saved
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn no_warn_when_crates_io_credential_provider_set() {
+    let server = registry::RegistryBuilder::new()
+        .no_configure_token()
+        .build();
+
+    cargo_process("login")
+        .with_stdin("abcdefg")
+        .replace_crates_io(server.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[LOGIN] token for `crates-io` saved
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn no_warn_when_crates_io_global_credential_provider_set() {
+    let server = registry::RegistryBuilder::new()
+        .no_credential_provider()
+        .no_configure_token()
+        .build();
+
+    cargo_process("login")
+        .with_stdin("abcdefg")
+        .env("CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS", "cargo:token")
+        .replace_crates_io(server.index_url())
+        .with_stderr_data(str![[r#"
+[UPDATING] crates.io index
+[LOGIN] token for `crates-io` saved
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn registry_provider_overrides_global() {
-    let server = registry::RegistryBuilder::new().build();
+    let server = registry::RegistryBuilder::new()
+        .no_credential_provider()
+        .build();
     cargo_util::paths::append(
         &paths::home().join(".cargo/config.toml"),
         format!(
