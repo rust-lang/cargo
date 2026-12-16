@@ -2606,6 +2606,26 @@ fn install_unavailable_cargo_package() {
 }
 
 #[cargo_test]
+fn install_unavailable_unrecognized_status() {
+    Package::new("baz", "0.0.1")
+        .availability("restricted")
+        .publish();
+
+    cargo_process("install baz")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to install `baz` from registry `crates-io`, no version could satisfy the requirement `"*"`
+    unavailable v0.0.1
+[NOTE] for more information about baz 0.0.1, visit https://crates.io/crates/baz/0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn install_unavailable_alternative_registry() {
     registry::alt_init();
     Package::new("baz", "0.0.1")
