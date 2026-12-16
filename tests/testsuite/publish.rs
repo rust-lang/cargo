@@ -3545,6 +3545,56 @@ fn wait_for_unavailable_publish() {
 }
 
 #[cargo_test]
+fn wait_for_unavailable_unrecognized_statuspublish() {
+    // The registry simulates a package showing up as restricted upon publish
+    let registry = RegistryBuilder::new()
+        .http_api()
+        .http_index()
+        .add_responder("/index/3/f/foo", |req, server| {
+            let mut response = server.index(req);
+            if response.code == 200 {
+                let mut entry: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
+                entry["availability"] = "restricted".into();
+                response.body = serde_json::to_vec(&entry).unwrap();
+                response.body.push(b'\n');
+            }
+            response
+        })
+        .build();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2021"
+                license = "MIT"
+                description = "foo"
+                documentation = "foo"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("publish --no-verify")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .replace_crates_io(registry.index_url())
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[UPLOADED] foo v0.0.1 to registry `crates-io`
+[NOTE] waiting for foo v0.0.1 to be available at registry `crates-io`
+[HELP] you may press ctrl-c to skip waiting; the crate should be available shortly
+[ERROR] foo@0.0.1 was uploaded, but marked as unavailable by registry `crates-io`
+...
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn wait_for_workspace_publish() {
     let arc: Arc<Mutex<u32>> = Arc::new(Mutex::new(0));
 
