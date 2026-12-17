@@ -7118,9 +7118,9 @@ fn should_include_reexported_proc_macro_paths_with_target() {
 [COMPILING] my-proc-macro v0.1.0 ([ROOT]/foo/my-proc-macro)
 [RUNNING] `rustc --crate-name my_proc_macro [..]`
 [COMPILING] my-direct-dep v0.1.0 ([ROOT]/foo/my-direct-dep)
-[RUNNING] `rustc --crate-name my_direct_dep [..] --out-dir [ROOT]/foo/target/[HOST_TARGET]/debug/build/my-direct-dep/[HASH]/out --target [HOST_TARGET] -L dependency=[ROOT]/foo/target/debug/build/my-direct-dep/[HASH]/out --extern my_proc_macro=[ROOT]/foo/target/debug/build/my-proc-macro/[HASH]/out/[..] --force-warn=unused_crate_dependencies`
+[RUNNING] `rustc --crate-name my_direct_dep [..] --out-dir [ROOT]/foo/target/[HOST_TARGET]/debug/build/my-direct-dep/[HASH]/out --target [HOST_TARGET] --extern my_proc_macro=[ROOT]/foo/target/debug/build/my-proc-macro/[HASH]/out/[..] --force-warn=unused_crate_dependencies`
 [COMPILING] foo v0.0.0 ([ROOT]/foo)
-[RUNNING] `rustc --crate-name foo [..] --out-dir [ROOT]/foo/target/[HOST_TARGET]/debug/build/foo/[HASH]/out --target [HOST_TARGET] -L dependency=[ROOT]/foo/target/debug/build/my-proc-macro/[HASH]/out -L dependency=[ROOT]/foo/target/debug/build/foo/[HASH]/out --extern my_direct_dep=[ROOT]/foo/target/[HOST_TARGET]/debug/build/my-direct-dep/[HASH]/out/[..] --force-warn=unused_crate_dependencies`
+[RUNNING] `rustc --crate-name foo [..] --out-dir [ROOT]/foo/target/[HOST_TARGET]/debug/build/foo/[HASH]/out --target [HOST_TARGET] -L dependency=[ROOT]/foo/target/debug/build/my-proc-macro/[HASH]/out --extern my_direct_dep=[ROOT]/foo/target/[HOST_TARGET]/debug/build/my-direct-dep/[HASH]/out/[..] --force-warn=unused_crate_dependencies`
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered())
