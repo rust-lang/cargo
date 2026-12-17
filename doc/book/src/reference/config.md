@@ -568,7 +568,7 @@ Can be overridden with the `--release` or `--profile` CLI options.
 profile = "debug"
 ```
 
-> **MSRV:** Respected as of 1.100.
+> **MSRV:** Respected as of 1.101.
 
 #### `build.target-dir`
 * Type: string (path)
@@ -968,7 +968,7 @@ inherits = "release"
 lto = true
 ```
 
-> **MSRV:** Respected as of 1.100.
+> **MSRV:** Respected as of 1.101.
 
 ### `[net]`
 
