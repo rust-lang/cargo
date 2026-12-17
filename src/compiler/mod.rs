@@ -1851,14 +1851,6 @@ pub fn lib_search_paths(
         lib_search_paths.extend(["-L".into(), deps]);
     }
 
-    // Be sure that the host path is also listed. This'll ensure that proc macro
-    // dependencies are correctly found (for reexported macros).
-    if !unit.kind.is_host() {
-        let mut deps = OsString::from("dependency=");
-        deps.push(build_runner.files().host_deps(unit));
-        lib_search_paths.extend(["-L".into(), deps]);
-    }
-
     Ok(lib_search_paths)
 }
 
