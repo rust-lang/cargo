@@ -587,7 +587,10 @@ fn compile_offline_with_cached_git_dep(shallow: bool) {
     assert!(p.bin("foo").is_file());
 
     p.process(&p.bin("foo"))
-        .with_stdout_data("hello from cached git repo rev2\n")
+        .with_stdout_data(str![[r#"
+hello from cached git repo rev2
+
+"#]])
         .run();
 
     p.change_file(
@@ -610,7 +613,10 @@ fn compile_offline_with_cached_git_dep(shallow: bool) {
 
     maybe_use_shallow(p.cargo("build --offline")).run();
     p.process(&p.bin("foo"))
-        .with_stdout_data("hello from cached git repo rev1\n")
+        .with_stdout_data(str![[r#"
+hello from cached git repo rev1
+
+"#]])
         .run();
 }
 
