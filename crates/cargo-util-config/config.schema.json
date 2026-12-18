@@ -28,6 +28,15 @@
         "null"
       ]
     },
+    "alias": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "$ref": "#/$defs/StringList"
+      }
+    },
     "build": {
       "anyOf": [
         {

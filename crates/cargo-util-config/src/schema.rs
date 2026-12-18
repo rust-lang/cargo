@@ -11,6 +11,7 @@
 //! Avoid depending on Cargo's `GlobalContext` directly.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::path::PathBuf;
@@ -45,6 +46,7 @@ pub struct Config {
     pub paths: Option<Vec<ConfigRootRelativePath>>,
     pub target_applies_to_host: Option<bool>,
 
+    pub alias: Option<Aliases>,
     pub build: Option<CargoBuildConfig>,
     pub cache: Option<CargoCacheConfig>,
     pub cargo_new: Option<CargoNewConfig>,
@@ -187,6 +189,8 @@ impl DetailedIncludeConfig {
         }
     }
 }
+
+pub type Aliases = BTreeMap<String, StringList>;
 
 pub type PatchDependency = cargo_util_schemas::manifest::TomlDependency<ConfigRootRelativePath>;
 
