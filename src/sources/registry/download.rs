@@ -115,6 +115,7 @@ pub(super) fn finish_download(
     let path = gctx.assert_package_cache_locked(CacheLockMode::DownloadExclusive, &path);
     let mut dst = OpenOptions::new()
         .create(true)
+        .truncate(false) // for the `len` check
         .read(true)
         .write(true)
         .open(&path)

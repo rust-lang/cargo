@@ -152,7 +152,7 @@ mod test {
         let mut file = OpenOptions::new()
             .read(true)
             .write(true)
-            .create(true)
+            .create_new(true)
             .open(file)
             .unwrap();
 

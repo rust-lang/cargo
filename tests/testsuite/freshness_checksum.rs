@@ -908,7 +908,6 @@ fn rebuild_on_mid_build_file_modification() {
     let t = thread::spawn(move || {
         let socket = server.accept().unwrap().0;
         let mut file = OpenOptions::new()
-            .write(true)
             .append(true)
             .open(root.join("root/src/lib.rs"))
             .unwrap();

@@ -142,7 +142,6 @@ private_intra_doc_links = "allow"
 complexity = { level = "allow", priority = -1 }
 perf = { level = "allow", priority = -1 }
 style = { level = "allow", priority = -1 }
-suspicious = { level = "allow", priority = -1 }
 dbg_macro = "warn"
 disallowed_methods = "warn"
 disallowed_types = "warn"

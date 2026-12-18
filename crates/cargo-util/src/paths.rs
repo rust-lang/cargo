@@ -248,6 +248,7 @@ pub fn write_if_changed<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) ->
             .read(true)
             .write(true)
             .create(true)
+            .truncate(false) // for the change detection
             .open(&path)?;
         let mut orig = Vec::new();
         f.read_to_end(&mut orig)?;
@@ -266,11 +267,7 @@ pub fn write_if_changed<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) ->
 /// contents.
 pub fn append(path: &Path, contents: &[u8]) -> Result<()> {
     (|| -> Result<()> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .append(true)
-            .create(true)
-            .open(path)?;
+        let mut f = OpenOptions::new().append(true).create(true).open(path)?;
 
         f.write_all(contents)?;
         Ok(())
@@ -591,12 +588,26 @@ where
     }
 }
 
-fn set_not_readonly(p: &Path) -> io::Result<bool> {
+/// Makes a path writable, returning whether its permissions changed.
+pub fn set_not_readonly(p: &Path) -> io::Result<bool> {
     let mut perms = p.metadata()?.permissions();
-    if !perms.readonly() {
-        return Ok(false);
+    #[cfg(unix)]
+    {
+        // Ensure only the owner's write bit is added unlike `set_readonly(false)`
+        use std::os::unix::fs::PermissionsExt;
+        if perms.mode() & 0o200 != 0 {
+            return Ok(false);
+        }
+        perms.set_mode(perms.mode() | 0o200);
     }
-    perms.set_readonly(false);
+    #[cfg(not(unix))]
+    {
+        if !perms.readonly() {
+            return Ok(false);
+        }
+        #[expect(clippy::permissions_set_readonly_false, reason = "only affects unix")]
+        perms.set_readonly(false);
+    }
     fs::set_permissions(p, perms)?;
     Ok(true)
 }
@@ -863,6 +874,8 @@ fn exclude_from_time_machine_and_cloud_sync(path: &Path) {
 mod tests {
     use super::join_paths;
     use super::normalize_path;
+    #[cfg(unix)]
+    use super::set_not_readonly;
     use super::write;
     use super::write_atomic;
 
@@ -897,6 +910,20 @@ mod tests {
             let actual = normalize_path(std::path::Path::new(input));
             assert_eq!(actual, std::path::Path::new(expected), "input: {input}");
         }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn set_not_readonly_only_adds_owner_write() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o544)).unwrap();
+
+        assert!(set_not_readonly(path).unwrap());
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o744);
+        assert!(!set_not_readonly(path).unwrap());
     }
 
     #[test]

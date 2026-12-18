@@ -640,7 +640,6 @@ fn copy_and_checksum<T: Read>(
 /// Filters files we want to vendor.
 ///
 /// `relative` is a path relative to the package root.
-
 fn vendor_this(relative: &Path) -> bool {
     // Skip git config files as they're not relevant to builds most of
     // the time and if we respect them (e.g. in git) then it'll
