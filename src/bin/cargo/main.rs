@@ -8,6 +8,7 @@ use cargo::context::StringList;
 use cargo::util::{self, CargoResult, closest_msg, command_prelude};
 use cargo::workspace::features;
 use cargo_util::{ProcessBuilder, ProcessError};
+use cargo_util_config::schema::Aliases;
 use cargo_util_terminal::Shell;
 use same_file::is_same_file;
 #[cfg(feature = "jemalloc")]
@@ -238,7 +239,7 @@ fn third_party_subcommands(gctx: &GlobalContext) -> BTreeMap<String, CommandInfo
 
 fn user_defined_aliases(gctx: &GlobalContext) -> BTreeMap<String, CommandInfo> {
     let mut commands = BTreeMap::new();
-    if let Ok(aliases) = gctx.get::<BTreeMap<String, StringList>>(["alias"]) {
+    if let Ok(aliases) = gctx.get::<Aliases>(["alias"]) {
         for (name, target) in aliases {
             commands.insert(name, CommandInfo::Alias { target });
         }
