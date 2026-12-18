@@ -687,7 +687,6 @@ fn rebuild_on_mid_build_file_modification() {
         let socket = server.accept().unwrap().0;
         sleep_ms(1000);
         let mut file = OpenOptions::new()
-            .write(true)
             .append(true)
             .open(root.join("root/src/lib.rs"))
             .unwrap();

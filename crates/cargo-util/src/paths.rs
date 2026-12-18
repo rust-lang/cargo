@@ -267,11 +267,7 @@ pub fn write_if_changed<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) ->
 /// contents.
 pub fn append(path: &Path, contents: &[u8]) -> Result<()> {
     (|| -> Result<()> {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .append(true)
-            .create(true)
-            .open(path)?;
+        let mut f = OpenOptions::new().append(true).create(true).open(path)?;
 
         f.write_all(contents)?;
         Ok(())
