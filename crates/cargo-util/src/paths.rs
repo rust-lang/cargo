@@ -588,7 +588,8 @@ where
     }
 }
 
-fn set_not_readonly(p: &Path) -> io::Result<bool> {
+/// Makes a path writable, returning whether its permissions changed.
+pub fn set_not_readonly(p: &Path) -> io::Result<bool> {
     let mut perms = p.metadata()?.permissions();
     if !perms.readonly() {
         return Ok(false);
