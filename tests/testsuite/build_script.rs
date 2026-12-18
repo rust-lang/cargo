@@ -6313,11 +6313,10 @@ fn rerun_if_directory() {
 
     let fresh = || {
         p.cargo("check")
-            .with_stderr_data(
-                "\
-[FINISHED] [..]
-",
-            )
+            .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
             .run();
     };
 

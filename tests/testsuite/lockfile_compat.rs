@@ -1114,11 +1114,10 @@ dependencies = [
     // Unlike v3_and_git_url_encoded, v4 encodes URL parameters so no git
     // repository re-clone happen.
     p.cargo("check")
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
-",
-        )
+
+"#]])
         .run();
 }
 
