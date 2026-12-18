@@ -615,9 +615,8 @@ fn path_bases_not_stable() {
 
     p.cargo("build")
         .with_status(101)
-        .with_stderr_data(
-            "\
-[ERROR] failed to parse manifest at `[..]/foo/Cargo.toml`
+        .with_stderr_data(str![[r#"
+[ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
   resolving path dependency bar
@@ -628,8 +627,8 @@ Caused by:
   The package requires the Cargo feature called `path-bases`, but that feature is not stabilized in this version of Cargo ([..]).
   Consider trying a newer version of Cargo (this may require the nightly release).
   See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#path-bases for more information about the status of this feature.
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -918,8 +917,7 @@ fn workspace_builtin_base_not_a_workspace() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
@@ -927,8 +925,8 @@ Caused by:
 
 Caused by:
   failed to find a workspace root
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1009,17 +1007,16 @@ fn unknown_base() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
-[ERROR] failed to parse manifest at `[..]/foo/Cargo.toml`
+        .with_stderr_data(str![[r#"
+[ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
   resolving path dependency bar
 
 Caused by:
   path base `test` is undefined. You must add an entry for `test` in the Cargo configuration [path-bases] table.
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1046,17 +1043,16 @@ fn base_without_path() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
-[ERROR] failed to parse manifest at `[..]/foo/Cargo.toml`
+        .with_stderr_data(str![[r#"
+[ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
   resolving path dependency bar
 
 Caused by:
   `base` can only be used with path dependencies
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1083,15 +1079,14 @@ fn invalid_base() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] invalid character `^` in path base name: `^^not-valid^^`, the first character must be a Unicode XID start character (most letters or `_`)
   --> Cargo.toml:10:32
    |
 10 |                 bar = { base = '^^not-valid^^', path = 'bar' }
    |                                ^^^^^^^^^^^^^^^
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1166,13 +1161,12 @@ fn self_dependency_using_base() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] cyclic package dependency: package `foo v0.1.0 ([ROOT]/foo)` depends on itself. Cycle:
 package `foo v0.1.0 ([ROOT]/foo)`
     ... which satisfies path dependency `foo` of package `foo v0.1.0 ([ROOT]/foo)`
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1926,14 +1920,13 @@ fn path_dep_wrong_package_name() {
 
     p.cargo("check")
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] no matching package named `definitely_not_bar` found
 location searched: [ROOT]/foo/bar
 required by package `foo v0.1.0 ([ROOT]/foo)`
 [HELP] package `bar` exists at `[ROOT]/foo/bar`
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1966,14 +1959,13 @@ fn path_dep_package_in_subdirectory() {
 
     p.cargo("check")
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] no matching package named `definitely_not_bar` found
 location searched: [ROOT]/foo/bar
 required by package `foo v0.1.0 ([ROOT]/foo)`
 [HELP] package `definitely_not_bar` exists at `[ROOT]/foo/bar/definitely_not_bar`
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -2016,14 +2008,13 @@ fn path_dep_other_packages_nearby() {
 
     p.cargo("check")
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] no matching package named `definitely_not_bar` found
 location searched: [ROOT]/foo/bar
 required by package `foo v0.1.0 ([ROOT]/foo)`
 [HELP] package `alice` exists at `[ROOT]/foo/bar/alice`
 [HELP] package `bob` exists at `[ROOT]/foo/bar/bob`
-",
-        )
+
+"#]])
         .run();
 }
