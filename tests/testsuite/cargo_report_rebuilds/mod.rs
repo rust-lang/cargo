@@ -1,5 +1,7 @@
 //! Tests for `cargo report rebuilds`.
 
+use std::fs;
+
 use cargo_test_support::basic_manifest;
 use cargo_test_support::paths;
 use cargo_test_support::project;
@@ -153,6 +155,37 @@ Rebuild impact:
 
 Root rebuilds:
   0. foo@0.0.0 (check): file modified: src/lib.rs
+     impact: no cascading rebuilds
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn report_with_unknown_log_tags() {
+    let log_dir = paths::log_dir();
+    log_dir.mkdir_p();
+    fs::write(
+        log_dir.join("20260101T000000000Z-0000000000000000.jsonl"),
+        r#"{"reason":"unit-registered","index":0,"package_id":"foo@0.0.0","target":{"name":"foo","kind":"lib"},"mode":"check","platform":"x86_64-unknown-linux-gnu"}
+{"reason":"future-event","index":0}
+{"reason":"unit-fingerprint","index":0,"status":"dirty","cause":{"dirty_reason":"future-cause"}}
+"#,
+    )
+    .unwrap();
+
+    cargo_process("report rebuilds -Zbuild-analysis")
+        .masquerade_as_nightly_cargo(&["build-analysis"])
+        .with_stderr_data(str![[r#"
+Session: 20260101T000000000Z-0000000000000000
+Status: 1 unit rebuilt, 0 cached, 0 new
+
+Rebuild impact:
+  root rebuilds: 1 unit
+  cascading:     0 units
+
+Root rebuilds:
+  0. foo@0.0.0 (check): unknown
      impact: no cascading rebuilds
 
 "#]])
