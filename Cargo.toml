@@ -139,7 +139,6 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(emulate_second_only_system
 private_intra_doc_links = "allow"
 
 [workspace.lints.clippy]
-correctness = { level = "warn", priority = -1 }
 complexity = { level = "allow", priority = -1 }
 perf = { level = "allow", priority = -1 }
 style = { level = "allow", priority = -1 }
