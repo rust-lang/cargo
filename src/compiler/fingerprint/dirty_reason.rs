@@ -84,6 +84,8 @@ pub enum DirtyReason {
     Forced,
     /// First time to build something.
     FreshBuild,
+    #[serde(other)]
+    Unknown,
 }
 
 trait ShellExt {
@@ -327,6 +329,7 @@ impl DirtyReason {
                     unreachable!()
                 }
             },
+            DirtyReason::Unknown => s.dirty_because(unit, "stale, unknown reason"),
             DirtyReason::NothingObvious => {
                 // See comment in fingerprint compare method.
                 s.dirty_because(unit, "the fingerprint comparison turned up nothing obvious")

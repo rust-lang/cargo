@@ -178,8 +178,15 @@ fn report_with_unknown_log_tags() {
         .masquerade_as_nightly_cargo(&["build-analysis"])
         .with_stderr_data(str![[r#"
 Session: 20260101T000000000Z-0000000000000000
-Status: 0 units rebuilt, 0 cached, 0 new
+Status: 1 unit rebuilt, 0 cached, 0 new
 
+Rebuild impact:
+  root rebuilds: 1 unit
+  cascading:     0 units
+
+Root rebuilds:
+  0. foo@0.0.0 (check): unknown
+     impact: no cascading rebuilds
 
 "#]])
         .run();
