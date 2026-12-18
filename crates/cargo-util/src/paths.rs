@@ -248,6 +248,7 @@ pub fn write_if_changed<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) ->
             .read(true)
             .write(true)
             .create(true)
+            .truncate(false) // for the change detection
             .open(&path)?;
         let mut orig = Vec::new();
         f.read_to_end(&mut orig)?;
