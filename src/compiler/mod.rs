@@ -453,12 +453,7 @@ fn rustc(
     }
     let env_config = Arc::clone(build_runner.bcx.gctx.env_config()?);
     return Ok(Work::new(move |state| {
-        // Remove all files from the out dir to avoid overwriting a file that is hardlinked
-        // outside of build-dir.
-        if root.exists() {
-            paths::remove_dir_all(&root)?;
-        }
-        paths::create_dir_all(&root)?;
+        prepare_out_dir(&root)?;
 
         // Only at runtime have we discovered what the extra -L and -l
         // arguments are for native libraries, so we process those here. We
@@ -657,6 +652,17 @@ fn rustc(
         }
         Ok(())
     }
+}
+
+fn prepare_out_dir(root: &Path) -> CargoResult<()> {
+    // Remove all files from the out dir to avoid overwriting a file that is hardlinked
+    // outside of build-dir.
+    if root.exists() {
+        paths::remove_dir_all(&root)?;
+    }
+    paths::create_dir_all(&root)?;
+
+    Ok(())
 }
 
 fn verbose_if_simple_exit_code(err: Error) -> Error {
