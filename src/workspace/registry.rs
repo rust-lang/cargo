@@ -557,14 +557,12 @@ impl<'gctx> PackageRegistry<'gctx> {
 
     /// Queries path overrides from this registry.
     async fn query_overrides(&self, dep: &Dependency) -> CargoResult<Option<Summary>> {
-        let overrides = self.overrides.borrow();
-        for &s in overrides.iter() {
+        let overrides = self.overrides.borrow().clone();
+        for s in overrides {
             let dep = Dependency::new_override(dep.package_name(), s);
             let mut results = None;
-            self.sources
-                .borrow()
-                .get(s)
-                .unwrap()
+            let source = self.sources.borrow().get(s).unwrap().clone();
+            source
                 .query(&dep, QueryKind::Exact, &mut |s| {
                     if let IndexSummary::Candidate(s) = s {
                         results = Some(s);

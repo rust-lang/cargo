@@ -1,5 +1,6 @@
 //! See [`GitSource`].
 
+use std::cell::OnceCell;
 use std::cell::RefCell;
 use std::fmt::{self, Debug, Formatter};
 
@@ -80,9 +81,9 @@ pub struct GitSource<'gctx> {
     source_id: RefCell<SourceId>,
     /// The underlying path source to discover packages inside the Git repository.
     ///
-    /// This gets set to `Some` after the git repo has been checked out
+    /// This gets initialized after the git repo has been checked out
     /// (automatically handled via [`GitSource::update`]).
-    path_source: RefCell<Option<RecursivePathSource<'gctx>>>,
+    path_source: OnceCell<RecursivePathSource<'gctx>>,
     /// A short string that uniquely identifies the version of the checkout.
     ///
     /// This is typically a 7-character string of the OID hash, automatically
@@ -142,7 +143,7 @@ impl<'gctx> GitSource<'gctx> {
             remote,
             locked_rev: RefCell::new(locked_rev),
             source_id: RefCell::new(source_id),
-            path_source: RefCell::new(None),
+            path_source: OnceCell::new(),
             short_id: RefCell::new(None),
             ident: ident.into(),
             gctx,
@@ -161,11 +162,11 @@ impl<'gctx> GitSource<'gctx> {
     /// repository as well as walk the filesystem if package information
     /// haven't yet updated.
     pub fn read_packages(&self) -> CargoResult<Vec<Package>> {
-        if self.path_source.borrow().is_none() {
+        if self.path_source.get().is_none() {
             self.invalidate_cache();
             self.update()?;
         }
-        self.path_source.borrow().as_ref().unwrap().read_packages()
+        self.path_source.get().unwrap().read_packages()
     }
 
     fn mark_used(&self) -> CargoResult<()> {
@@ -247,7 +248,7 @@ impl<'gctx> GitSource<'gctx> {
     }
 
     fn update(&self) -> CargoResult<()> {
-        if self.path_source.borrow().is_some() {
+        if self.path_source.get().is_some() {
             self.mark_used()?;
             return Ok(());
         }
@@ -294,10 +295,10 @@ impl<'gctx> GitSource<'gctx> {
             .with_git_precise(Some(actual_rev.to_string()));
         let path_source = RecursivePathSource::new(&checkout_path, source_id, self.gctx);
 
-        self.path_source.replace(Some(path_source));
+        self.path_source.set(path_source).unwrap();
         self.short_id.replace(Some(short_id.as_str().into()));
         self.locked_rev.replace(Revision::Locked(actual_rev));
-        self.path_source.borrow().as_ref().unwrap().load()?;
+        self.path_source.get().unwrap().load()?;
 
         self.mark_used()?;
         Ok(())
@@ -391,12 +392,10 @@ impl<'gctx> Source for GitSource<'gctx> {
         kind: QueryKind,
         f: &mut dyn FnMut(IndexSummary),
     ) -> CargoResult<()> {
-        if self.path_source.borrow().is_none() {
+        if self.path_source.get().is_none() {
             self.update()?;
         }
-        let src = self.path_source.borrow();
-        let src = src.as_ref().unwrap();
-        src.query(dep, kind, f).await
+        self.path_source.get().unwrap().query(dep, kind, f).await
     }
 
     fn supports_checksums(&self) -> bool {
@@ -418,8 +417,7 @@ impl<'gctx> Source for GitSource<'gctx> {
         );
         self.mark_used()?;
         self.path_source
-            .borrow_mut()
-            .as_mut()
+            .get()
             .expect("BUG: `update()` must be called before `get()`")
             .download(id)
             .await
