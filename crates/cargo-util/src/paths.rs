@@ -861,6 +861,8 @@ fn exclude_from_time_machine_and_cloud_sync(path: &Path) {
 mod tests {
     use super::join_paths;
     use super::normalize_path;
+    #[cfg(unix)]
+    use super::set_not_readonly;
     use super::write;
     use super::write_atomic;
 
@@ -895,6 +897,20 @@ mod tests {
             let actual = normalize_path(std::path::Path::new(input));
             assert_eq!(actual, std::path::Path::new(expected), "input: {input}");
         }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn set_not_readonly_adds_write_for_everyone() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o544)).unwrap();
+
+        assert!(set_not_readonly(path).unwrap());
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o766);
+        assert!(!set_not_readonly(path).unwrap());
     }
 
     #[test]
