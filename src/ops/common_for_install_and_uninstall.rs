@@ -553,7 +553,6 @@ pub fn resolve_root(flag: Option<&str>, gctx: &GlobalContext) -> CargoResult<Fil
 
     Ok(flag
         .map(PathBuf::from)
-        .or_else(|| gctx.get_env_os("CARGO_INSTALL_ROOT").map(PathBuf::from))
         .or_else(|| config_root)
         .map(Filesystem::new)
         .unwrap_or_else(|| gctx.cargo_home().clone()))
