@@ -289,7 +289,11 @@ fn collision_doc_host_target_feature_split() {
                 pub fn f() {}
             "#,
         )
-        .file("build.rs", "fn main() {}")
+        .file(
+            "build.rs",
+            "extern crate common_dep as _;
+fn main() {}",
+        )
         .file(
             "pm/Cargo.toml",
             r#"
