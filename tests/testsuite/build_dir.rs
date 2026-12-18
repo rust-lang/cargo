@@ -67,7 +67,7 @@ fn binary_with_debug() {
 /// Regression test for https://github.com/rust-lang/cargo/issues/17867
 #[cfg(target_os = "linux")]
 #[cargo_test]
-fn incremental_rebuild_removes_referenced_dwo_files() {
+fn incremental_rebuild_preserves_referenced_dwo_files() {
     let p = project()
         .file(
             "src/main.rs",
@@ -88,16 +88,27 @@ fn incremental_rebuild_removes_referenced_dwo_files() {
         .map(Result::unwrap)
         .collect();
     assert!(!dwo_files.is_empty());
+    let stale_object = dwo_files[0].with_file_name("stale.o");
+    std::fs::write(&stale_object, b"").unwrap();
 
     p.change_file("src/a.rs", "pub fn value() -> u64 { 2 }");
     build();
 
-    // Reused codegen units still refer to .dwo files that Cargo removed when cleaning out/.
+    assert_not_exists(&stale_object);
+    // Reused codegen units can still refer to .dwo files from the first build.
     let binary = std::fs::read(p.bin("foo")).unwrap();
-    assert!(dwo_files.iter().any(|path| {
+    let mut found_reference = false;
+    for path in &dwo_files {
         let name = path.file_name().unwrap().as_encoded_bytes();
-        !path.exists() && memchr::memmem::find(&binary, name).is_some()
-    }));
+        if memchr::memmem::find(&binary, name).is_some() {
+            found_reference = true;
+            assert_exists(path);
+        }
+    }
+    assert!(
+        found_reference,
+        "expected the rebuilt binary to reference a .dwo file from the first build"
+    );
 }
 
 #[cargo_test]
