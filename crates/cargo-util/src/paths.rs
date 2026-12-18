@@ -591,10 +591,12 @@ where
 /// Makes a path writable, returning whether its permissions changed.
 pub fn set_not_readonly(p: &Path) -> io::Result<bool> {
     let mut perms = p.metadata()?.permissions();
-    if !perms.readonly() {
-        return Ok(false);
+    {
+        if !perms.readonly() {
+            return Ok(false);
+        }
+        perms.set_readonly(false);
     }
-    perms.set_readonly(false);
     fs::set_permissions(p, perms)?;
     Ok(true)
 }
