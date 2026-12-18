@@ -64,6 +64,42 @@ fn binary_with_debug() {
 "#]]);
 }
 
+/// Regression test for https://github.com/rust-lang/cargo/issues/17867
+#[cfg(target_os = "linux")]
+#[cargo_test]
+fn incremental_rebuild_removes_referenced_dwo_files() {
+    let p = project()
+        .file(
+            "src/main.rs",
+            r#"mod a; fn main() { println!("{}", a::value()); }"#,
+        )
+        .file("src/a.rs", "pub fn value() -> u64 { 1 }")
+        .build();
+
+    let build = || {
+        p.cargo("build")
+            .env("CARGO_INCREMENTAL", "1")
+            .env("CARGO_PROFILE_DEV_SPLIT_DEBUGINFO", "unpacked")
+            .run();
+    };
+    build();
+    let dwo_files: Vec<_> = p
+        .glob("target/debug/build/foo/*/out/*.dwo")
+        .map(Result::unwrap)
+        .collect();
+    assert!(!dwo_files.is_empty());
+
+    p.change_file("src/a.rs", "pub fn value() -> u64 { 2 }");
+    build();
+
+    // Reused codegen units still refer to .dwo files that Cargo removed when cleaning out/.
+    let binary = std::fs::read(p.bin("foo")).unwrap();
+    assert!(dwo_files.iter().any(|path| {
+        let name = path.file_name().unwrap().as_encoded_bytes();
+        !path.exists() && memchr::memmem::find(&binary, name).is_some()
+    }));
+}
+
 #[cargo_test]
 fn binary_with_release() {
     let p = project()
