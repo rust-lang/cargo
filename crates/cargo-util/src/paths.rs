@@ -591,10 +591,21 @@ where
 /// Makes a path writable, returning whether its permissions changed.
 pub fn set_not_readonly(p: &Path) -> io::Result<bool> {
     let mut perms = p.metadata()?.permissions();
+    #[cfg(unix)]
+    {
+        // Ensure only the owner's write bit is added unlike `set_readonly(false)`
+        use std::os::unix::fs::PermissionsExt;
+        if perms.mode() & 0o200 != 0 {
+            return Ok(false);
+        }
+        perms.set_mode(perms.mode() | 0o200);
+    }
+    #[cfg(not(unix))]
     {
         if !perms.readonly() {
             return Ok(false);
         }
+        #[expect(clippy::permissions_set_readonly_false, reason = "only affects unix")]
         perms.set_readonly(false);
     }
     fs::set_permissions(p, perms)?;
@@ -903,7 +914,7 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
-    fn set_not_readonly_adds_write_for_everyone() {
+    fn set_not_readonly_only_adds_owner_write() {
         use std::os::unix::fs::PermissionsExt as _;
 
         let file = tempfile::NamedTempFile::new().unwrap();
@@ -911,7 +922,7 @@ mod tests {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o544)).unwrap();
 
         assert!(set_not_readonly(path).unwrap());
-        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o766);
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o744);
         assert!(!set_not_readonly(path).unwrap());
     }
 
