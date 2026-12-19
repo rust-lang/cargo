@@ -75,6 +75,9 @@ fn token_sent_to_correct_registry() {
         .replace_crates_io(crates_io.index_url())
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 [YANK] foo@0.0.1
 
 "#]])
@@ -135,6 +138,9 @@ fn yank_with_default_crates_io() {
         .replace_crates_io(crates_io.index_url())
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 [YANK] foo@0.0.1
 
 "#]])
@@ -213,6 +219,9 @@ fn publish_with_replacement() {
         .replace_crates_io(crates_io.index_url())
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 [WARNING] manifest has no documentation, homepage or repository
  |
  = [NOTE] see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
