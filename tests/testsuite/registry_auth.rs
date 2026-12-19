@@ -1,6 +1,9 @@
 //! Tests for registry authentication.
 
+use std::fs;
+
 use cargo_test_support::compare::assert_e2e;
+use cargo_test_support::paths;
 use cargo_test_support::registry::{Package, RegistryBuilder};
 use cargo_test_support::str;
 use cargo_test_support::{Execs, Project, project};
@@ -136,6 +139,110 @@ fn environment_token() {
 [DOWNLOADED] bar v0.0.1 (registry `alternative`)
 [COMPILING] bar v0.0.1 (registry `alternative`)
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn environment_token_over_credentials_token() {
+    let _registry = RegistryBuilder::new()
+        .alternative()
+        .auth_required()
+        .http_index()
+        .build();
+
+    let p = make_project();
+    cargo(&p, "check")
+        .env("CARGO_REGISTRIES_ALTERNATIVE_TOKEN", "wrong-env-token")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `alternative` index
+[ERROR] failed to get `bar` as a dependency of package `foo v0.0.1 ([ROOT]/foo)`
+
+Caused by:
+  failed to load source for dependency `bar`
+
+Caused by:
+  unable to update registry `alternative`
+
+Caused by:
+  token rejected for `alternative`, please run `cargo login --registry alternative`
+  or use environment variable CARGO_REGISTRIES_ALTERNATIVE_TOKEN
+  [NOTE] the token does not include an authentication scheme
+
+Caused by:
+  failed to get successful HTTP response from `http://127.0.0.1:[..]/index/config.json` ([..]), got 401
+  body:
+  Unauthorized message from server.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn credentials_token_wrong_type() {
+    let _registry = RegistryBuilder::new()
+        .alternative()
+        .auth_required()
+        .no_configure_token()
+        .http_index()
+        .build();
+
+    fs::write(
+        paths::cargo_home().join("credentials.toml"),
+        "[registries.alternative]\ntoken = 123\n",
+    )
+    .unwrap();
+
+    let p = make_project();
+    cargo(&p, "check")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `alternative` index
+[ERROR] failed to get `bar` as a dependency of package `foo v0.0.1 ([ROOT]/foo)`
+
+Caused by:
+  failed to load source for dependency `bar`
+
+Caused by:
+  unable to update registry `alternative`
+
+Caused by:
+  error in [ROOT]/home/.cargo/credentials.toml: `registries.alternative.token` expected a string, but found a integer
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn credentials_other_registry_wrong_type() {
+    let registry = RegistryBuilder::new()
+        .alternative()
+        .auth_required()
+        .no_configure_token()
+        .http_index()
+        .build();
+
+    fs::write(
+        paths::cargo_home().join("credentials.toml"),
+        format!(
+            "[registries.alternative]\ntoken = \"{}\"\n\n[registries.other]\ntoken = 123\n",
+            registry.token()
+        ),
+    )
+    .unwrap();
+
+    let p = make_project();
+    cargo(&p, "check")
+        .with_stderr_data(str![[r#"
+[UPDATING] `alternative` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[DOWNLOADED] bar v0.0.1 (registry `alternative`)
+[CHECKING] bar v0.0.1 (registry `alternative`)
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
