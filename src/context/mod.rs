@@ -1657,34 +1657,25 @@ pub fn save_credentials(
 
     if let Some(token) = token {
         // login
-
-        let path_def = Definition::path(file.path().to_path_buf());
-        let (key, mut value) = match token {
-            RegistryCredentialConfig::Token(token) => {
-                // login with token
-
-                let key = "token".to_string();
-                let value = ConfigValue::String(token.expose(), path_def.clone());
-                let map = HashMap::from_iter([(key, value)]);
-                let table = CV::Table(map, path_def.clone());
-
-                if let Some(registry) = registry {
-                    let map = HashMap::from_iter([(registry.to_string(), table)]);
-                    ("registries".into(), CV::Table(map, path_def.clone()))
-                } else {
-                    ("registry".into(), table)
-                }
-            }
-            _ => unreachable!(),
+        let RegistryCredentialConfig::Token(token) = token else {
+            unreachable!()
         };
+        let token = toml::Value::String(token.expose());
 
-        if registry.is_some() {
-            if let Some(table) = toml.remove("registries") {
-                let v = CV::from_toml(path_def, table)?;
-                value.merge(v)?;
-            }
+        if let Some(registry) = registry {
+            toml.entry("registries")
+                .or_insert_with(|| toml::Table::new().into())
+                .as_table_mut()
+                .ok_or_else(|| format_err!("expected `[registries]` to be a table"))?
+                .entry(registry)
+                .or_insert_with(|| toml::Table::new().into())
+                .as_table_mut()
+                .ok_or_else(|| format_err!("expected `[registries.{registry}]` to be a table"))?
+                .insert("token".into(), token);
+        } else {
+            let table = toml::Table::from_iter([("token".to_owned(), token)]);
+            toml.insert("registry".into(), table.into());
         }
-        toml.insert(key, value.into_toml());
     } else {
         // logout
         if let Some(registry) = registry {

@@ -114,15 +114,15 @@ fn registry_credentials() {
     assert_e2e().eq(
         fs::read_to_string(credentials_toml()).unwrap(),
         str![[r#"
-[registry]
-token = "api-token"
-
 [registries.alternative]
 unknown = "kept"
 token = "test-token"
 
 [registries.alternative2]
 token = "test-token2"
+
+[registry]
+token = "api-token"
 
 "#]],
     );
