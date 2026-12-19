@@ -89,6 +89,7 @@ use crate::compiler::shared_storage;
 use crate::config::ConfigLoader;
 use crate::config::ConfigReader;
 use crate::config::Env;
+use crate::config::Origin;
 use crate::ops::RegistryCredentialConfig;
 use crate::sources::CRATES_IO_INDEX;
 use crate::sources::CRATES_IO_REGISTRY;
@@ -141,6 +142,23 @@ pub struct CredentialCacheValue {
     pub token_value: Secret<String>,
     pub expiration: Option<Timestamp>,
     pub operation_independent: bool,
+}
+
+/// A registry token
+#[derive(Clone, Debug)]
+pub struct RegistryToken {
+    pub val: Secret<String>,
+    /// Where this token was defined
+    pub origin: Origin,
+}
+
+impl RegistryToken {
+    fn from_config(token: Value<Secret<String>>) -> Self {
+        Self {
+            val: token.val,
+            origin: token.definition.origin().clone(),
+        }
+    }
 }
 
 /// Configuration information for cargo. This is not specific to a build, it is information
@@ -577,7 +595,7 @@ impl GlobalContext {
     ///
     /// This loads credentials if needed and resolves the registry name in the
     /// same way as [`GlobalContext::registry_config`].
-    pub fn registry_token(&self, sid: &SourceId) -> CargoResult<OptValue<Secret<String>>> {
+    pub fn registry_token(&self, sid: &SourceId) -> CargoResult<Option<RegistryToken>> {
         let credentials = self.credentials_config()?;
         let mut key = if sid.is_crates_io() {
             ConfigKey::from_parts(["registry"])
@@ -588,9 +606,9 @@ impl GlobalContext {
         };
         key.push("token");
         let credentials_token = match credentials.get_cv(&key)? {
-            Some(CV::String(val, definition)) => Some(Value {
+            Some(CV::String(val, definition)) => Some(RegistryToken {
                 val: Secret::from(val),
-                definition,
+                origin: definition.origin().clone(),
             }),
             Some(cv) => return Err(ConfigError::expected(&key, "a string", &cv).into()),
             None => None,
@@ -608,10 +626,10 @@ impl GlobalContext {
                     Scope::Environment | Scope::Cli
                 ) =>
             {
-                Some(config_token)
+                Some(RegistryToken::from_config(config_token))
             }
             (_, Some(credentials_token)) => Some(credentials_token),
-            (config_token, None) => config_token,
+            (config_token, None) => config_token.map(RegistryToken::from_config),
         };
 
         Ok(token)

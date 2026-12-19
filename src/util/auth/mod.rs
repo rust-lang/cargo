@@ -72,7 +72,7 @@ fn credential_provider(
                     warn(format!(
                         "{sid} has a token configured in {} that will be ignored \
                         because this registry is configured to use credential-provider `{}`",
-                        token.definition, provider[0],
+                        token.origin, provider[0],
                     ))?;
                 }
             }
@@ -89,7 +89,7 @@ fn credential_provider(
                     "{sid} has a token configured in {} that will be ignored \
                     because the `cargo:token` credential provider is not listed in \
                     `registry.global-credential-providers`",
-                    token.definition
+                    token.origin
                 ))?;
             }
         }
