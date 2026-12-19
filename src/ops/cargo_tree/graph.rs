@@ -3,12 +3,12 @@
 use cargo_util::collections::{HashMap, HashSet};
 
 use super::TreeOptions;
-use crate::compiler::{CompileKind, RustcTargetData};
+use crate::compiler::{CompileKind, CompileTarget, RustcTargetData};
 use crate::resolver::Resolve;
 use crate::resolver::features::{CliFeatures, FeaturesFor, ResolvedFeatures};
 use crate::util::CargoResult;
 use crate::util::interning::{INTERNED_DEFAULT, InternedString};
-use crate::workspace::dependency::DepKind;
+use crate::workspace::dependency::{ArtifactTarget, DepKind};
 use crate::workspace::{FeatureMap, FeatureValue, Package, PackageId, PackageIdSpec, Workspace};
 
 #[derive(Debug, Copy, Clone)]
@@ -487,25 +487,24 @@ fn add_pkg(
         let dep_pkg = graph.package_map[&dep_id];
 
         for dep in deps {
-            let dep_features_for = match dep
-                .artifact()
-                .and_then(|artifact| artifact.target())
-                .and_then(|target| target.to_resolved_compile_target(requested_kind))
-            {
-                // Dependency has a `{ …, target = <tuple> }`
-                Some(target) => FeaturesFor::ArtifactDep(target),
-                // Get the information of the dependent crate from `features_for`.
-                // If a dependent crate is
+            let dep_features_for = match dep.artifact().and_then(|artifact| artifact.target()) {
+                // Dependency has a `{ …, target = <tuple> }`.
+                Some(ArtifactTarget::Force(target)) => FeaturesFor::ArtifactDep(target),
+                // Dependency has a `{ …, target = "target" }`.
+                // Match `FeatureResolver::deps`, which resolves `CompileKind::Host`
+                // to the host triple as an `ArtifactDep` target.
+                Some(ArtifactTarget::BuildDependencyAssumeTarget) => {
+                    let target = match requested_kind {
+                        CompileKind::Host => CompileTarget::new(&target_data.rustc.host, false)
+                            .expect("host triple is always valid"),
+                        CompileKind::Target(target) => target,
+                    };
+                    FeaturesFor::ArtifactDep(target)
+                }
+                // Match `FeatureResolver::deps`:
                 //
-                // * specified as an artifact dep with a `target`, or
-                // * a host dep,
-                //
-                // its transitive deps, including build-deps, need to be built on that target.
-                None if features_for != FeaturesFor::default() => features_for,
-                // Dependent crate is a normal dep, then back to old rules:
-                //
-                // * normal deps, dev-deps -> inherited target
-                // * build-deps -> host
+                // * build-deps and proc-macros -> host (even under an artifact dep)
+                // * normal deps, dev-deps -> inherited `features_for`
                 None => {
                     if dep.is_build() || dep_pkg.proc_macro() {
                         FeaturesFor::HostDep

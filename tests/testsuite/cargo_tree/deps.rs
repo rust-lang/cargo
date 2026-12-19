@@ -2426,3 +2426,167 @@ foo v0.1.0 ([ROOT]/foo)
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn artifact_build_dep_target_assumed() {
+    // Regression test for https://github.com/rust-lang/cargo/issues/17911
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [resolver]
+                feature-unification = "workspace"
+            "#,
+        )
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                resolver = "3"
+                members = ["foo_library", "foo_library_use"]
+            "#,
+        )
+        .file(
+            "foo_library/Cargo.toml",
+            r#"
+                [package]
+                name = "foo_library"
+                version = "0.1.0"
+                edition = "2024"
+                links = "some-native-lib"
+
+                [lib]
+                crate-type = ["cdylib"]
+            "#,
+        )
+        .file("foo_library/src/lib.rs", "")
+        .file("foo_library/build.rs", "fn main() {}")
+        .file(
+            "foo_library_use/Cargo.toml",
+            r#"
+                [package]
+                name = "foo_library_use"
+                version = "0.1.0"
+                edition = "2024"
+
+                [build-dependencies]
+                foo_library = { path = "../foo_library", artifact = "cdylib", target = "target" }
+            "#,
+        )
+        .file("foo_library_use/src/lib.rs", "")
+        .build();
+
+    p.cargo("tree -Zbindeps -Zfeature-unification")
+        .masquerade_as_nightly_cargo(&["bindeps", "feature-unification"])
+        .with_stdout_data(str![[r#"
+foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+foo_library_use v0.1.0 ([ROOT]/foo/foo_library_use)
+[build-dependencies]
+└── foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+"#]])
+        .run();
+
+    p.cargo("tree -Zbindeps -Zfeature-unification -p foo_library_use")
+        .masquerade_as_nightly_cargo(&["bindeps", "feature-unification"])
+        .with_stdout_data(str![[r#"
+foo_library_use v0.1.0 ([ROOT]/foo/foo_library_use)
+[build-dependencies]
+└── foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+"#]])
+        .run();
+
+    p.cargo("tree -Zbindeps -Zfeature-unification")
+        .arg("--config")
+        .arg("resolver.feature-unification=\"selected\"")
+        .masquerade_as_nightly_cargo(&["bindeps", "feature-unification"])
+        .with_stdout_data(str![[r#"
+foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+foo_library_use v0.1.0 ([ROOT]/foo/foo_library_use)
+[build-dependencies]
+└── foo_library v0.1.0 ([ROOT]/foo/foo_library)
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn artifact_dep_with_build_dep() {
+    // An artifact dependency's own build-dependencies use HostDep features,
+    // not the artifact's target.
+    let host = rustc_host();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2024"
+
+                [build-dependencies]
+                bar = { path = "bar", artifact = "cdylib", target = "target" }
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(
+            "bar/Cargo.toml",
+            r#"
+                [package]
+                name = "bar"
+                version = "0.1.0"
+                edition = "2024"
+
+                [lib]
+                crate-type = ["cdylib"]
+
+                [build-dependencies]
+                bdep = { path = "../bdep" }
+            "#,
+        )
+        .file("bar/src/lib.rs", "")
+        .file("bar/build.rs", "fn main() {}")
+        .file(
+            "bdep/Cargo.toml",
+            r#"
+                [package]
+                name = "bdep"
+                version = "0.1.0"
+                edition = "2024"
+            "#,
+        )
+        .file("bdep/src/lib.rs", "")
+        .build();
+
+    p.cargo("tree -Zbindeps")
+        .masquerade_as_nightly_cargo(&["bindeps"])
+        .with_stdout_data(str![[r#"
+foo v0.1.0 ([ROOT]/foo)
+[build-dependencies]
+└── bar v0.1.0 ([ROOT]/foo/bar)
+    [build-dependencies]
+    └── bdep v0.1.0 ([ROOT]/foo/bdep)
+
+"#]])
+        .run();
+
+    p.cargo("tree -Zbindeps --target")
+        .arg(host)
+        .masquerade_as_nightly_cargo(&["bindeps"])
+        .with_stdout_data(str![[r#"
+foo v0.1.0 ([ROOT]/foo)
+[build-dependencies]
+└── bar v0.1.0 ([ROOT]/foo/bar)
+    [build-dependencies]
+    └── bdep v0.1.0 ([ROOT]/foo/bdep)
+
+"#]])
+        .run();
+}
