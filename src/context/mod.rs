@@ -562,7 +562,7 @@ impl GlobalContext {
     /// `None` if no configuration is found.
     ///
     /// **Note:** this does not load tokens from `credentials.toml`, see instead
-    /// [`Self::registry_credentials`].
+    /// [`Self::registry_token`].
     pub fn registry_config(&self, sid: &SourceId) -> CargoResult<Option<RegistryConfig>> {
         let mut cache = self.registry_config.lock().unwrap();
         if let Some(cfg) = cache.get(sid) {
@@ -573,11 +573,11 @@ impl GlobalContext {
         Ok(cfg)
     }
 
-    /// Gets the credentials configured for a remote registry.
+    /// Gets the token configured for a remote registry.
     ///
     /// This loads credentials if needed and resolves the registry name in the
     /// same way as [`GlobalContext::registry_config`].
-    pub fn registry_credentials(&self, sid: &SourceId) -> CargoResult<Option<RegistryCredential>> {
+    pub fn registry_token(&self, sid: &SourceId) -> CargoResult<OptValue<Secret<String>>> {
         let credentials = self.credentials_config()?;
         let mut key = if sid.is_crates_io() {
             ConfigKey::from_parts(["registry"])
@@ -586,7 +586,6 @@ impl GlobalContext {
         } else {
             return Ok(None);
         };
-        let has_credentials = credentials.get_cv(&key)?.is_some();
         key.push("token");
         let credentials_token = match credentials.get_cv(&key)? {
             Some(CV::String(val, definition)) => Some(Value {
@@ -597,9 +596,7 @@ impl GlobalContext {
             None => None,
         };
 
-        let config = self.registry_config(sid)?;
-        let has_config = config.is_some();
-        let config_token = config.and_then(|config| {
+        let config_token = self.registry_config(sid)?.and_then(|config| {
             #[expect(deprecated)]
             config.token
         });
@@ -616,7 +613,7 @@ impl GlobalContext {
             (config_token, None) => config_token,
         };
 
-        Ok((has_config || has_credentials).then_some(RegistryCredential { token }))
+        Ok(token)
     }
 
     /// Gets all config values from disk.

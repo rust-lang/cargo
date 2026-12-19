@@ -38,7 +38,7 @@ fn credential_provider(
     };
 
     let cfg = gctx.registry_config(sid)?;
-    let token = gctx.registry_credentials(sid)?.and_then(|c| c.token);
+    let token = gctx.registry_token(sid)?;
     let mut global_provider_defined = true;
     let default_providers = || {
         global_provider_defined = false;
