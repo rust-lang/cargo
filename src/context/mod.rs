@@ -356,8 +356,7 @@ impl GlobalContext {
     /// any config files from disk. Those will be loaded lazily as-needed.
     pub fn default() -> CargoResult<GlobalContext> {
         let shell = Shell::new();
-        let cwd =
-            env::current_dir().context("couldn't get the current directory of the process")?;
+        let cwd = current_dir()?;
         let cargo_home = cargo_home(&cwd)?;
         Ok(GlobalContext::new(shell, cwd, cargo_home))
     }
@@ -651,8 +650,7 @@ impl GlobalContext {
     ///
     /// There is not a need to also call [`Self::reload_rooted_at`].
     pub fn reload_cwd(&mut self) -> CargoResult<()> {
-        let cwd =
-            env::current_dir().context("couldn't get the current directory of the process")?;
+        let cwd = current_dir()?;
         let cargo_home = cargo_home(&cwd)?;
 
         self.cwd = cwd;
@@ -1561,6 +1559,20 @@ fn registry_name(gctx: &GlobalContext, sid: &SourceId) -> CargoResult<Option<Str
     };
 
     Ok(name)
+}
+
+fn current_dir() -> CargoResult<PathBuf> {
+    let cwd = env::current_dir().context("couldn't get the current directory of the process")?;
+
+    #[cfg(windows)]
+    if let Ok(canonical) = cwd.canonicalize()
+        && let Some(path) = canonical.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
+        && cwd.as_os_str().eq_ignore_ascii_case(OsStr::new(path))
+    {
+        return Ok(PathBuf::from(path));
+    }
+
+    Ok(cwd)
 }
 
 pub fn cargo_home(cwd: &Path) -> CargoResult<PathBuf> {
