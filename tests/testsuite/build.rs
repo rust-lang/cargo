@@ -7041,6 +7041,92 @@ fn should_include_deps_paths_of_lib_crate_type_with_proc_macro_true() {
         .run();
 }
 
+/// Regression test of <https://github.com/rust-lang/cargo/issues/3334>.
+#[cargo_test]
+fn should_include_reexported_proc_macro_paths_with_target() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+                resolver = "3"
+
+                [dependencies]
+                my-direct-dep = { path = "my-direct-dep" }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"
+                pub fn value() -> u32 {
+                    my_direct_dep::answer!()
+                }
+            "#,
+        )
+        .file(
+            "my-direct-dep/Cargo.toml",
+            r#"
+                [package]
+                name = "my-direct-dep"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                my-proc-macro = { path = "../my-proc-macro" }
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("my-direct-dep/src/lib.rs", "pub use my_proc_macro::answer;")
+        .file(
+            "my-proc-macro/Cargo.toml",
+            r#"
+                [package]
+                name = "my-proc-macro"
+                version = "0.1.0"
+                edition = "2021"
+
+                [lib]
+                proc-macro = true
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file(
+            "my-proc-macro/src/lib.rs",
+            r#"
+                use proc_macro::TokenStream;
+
+                #[proc_macro]
+                pub fn answer(_: TokenStream) -> TokenStream {
+                    "42".parse().unwrap()
+                }
+            "#,
+        )
+        .build();
+
+    p.cargo("-v build --target host-tuple")
+        .with_stderr_data(str![[r#"
+[LOCKING] 2 packages to highest Rust [..] compatible versions
+[COMPILING] my-proc-macro v0.1.0 ([ROOT]/foo/my-proc-macro)
+[RUNNING] `rustc --crate-name my_proc_macro [..]`
+[COMPILING] my-direct-dep v0.1.0 ([ROOT]/foo/my-direct-dep)
+[RUNNING] `rustc --crate-name my_direct_dep [..] --out-dir [ROOT]/foo/target/[HOST_TARGET]/debug/build/my-direct-dep/[HASH]/out --target [HOST_TARGET] --extern my_proc_macro=[ROOT]/foo/target/debug/build/my-proc-macro/[HASH]/out/[..] --force-warn=unused_crate_dependencies`
+[COMPILING] foo v0.0.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..] --out-dir [ROOT]/foo/target/[HOST_TARGET]/debug/build/foo/[HASH]/out --target [HOST_TARGET] -L dependency=[ROOT]/foo/target/debug/build/my-proc-macro/[HASH]/out --extern my_direct_dep=[ROOT]/foo/target/[HOST_TARGET]/debug/build/my-direct-dep/[HASH]/out/[..] --force-warn=unused_crate_dependencies`
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]].unordered())
+        .run();
+}
+
 #[cargo_test]
 fn should_not_overwrite_hardlinked_files() {
     let p = project()
