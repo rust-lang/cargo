@@ -890,6 +890,7 @@ pub struct TermConfig {
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct ProgressConfig {
+    #[cfg_attr(feature = "unstable-schema", serde(default))]
     pub when: ProgressWhen,
     pub width: Option<usize>,
     /// Communicate progress status with a terminal

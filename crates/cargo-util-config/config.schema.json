@@ -1698,7 +1698,8 @@
       "type": "object",
       "properties": {
         "when": {
-          "$ref": "#/$defs/ProgressWhen"
+          "$ref": "#/$defs/ProgressWhen",
+          "default": "auto"
         },
         "width": {
           "type": [
@@ -1715,10 +1716,7 @@
             "null"
           ]
         }
-      },
-      "required": [
-        "when"
-      ]
+      }
     },
     "ProgressWhen": {
       "type": "string",
