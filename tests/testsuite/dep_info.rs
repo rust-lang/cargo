@@ -246,6 +246,86 @@ fn no_rewrite_if_no_change() {
     );
 }
 
+#[cargo_test]
+fn no_rewrite_if_no_change_with_space_in_path() {
+    let p = project()
+        .file(
+            "src/main.rs",
+            "#[path = \"my mod.rs\"] mod m;\nfn main() {}",
+        )
+        .file("src/my mod.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    let dep_info = p.root().join("target/debug/foo.d");
+    let old = FileTime::from_unix_time(1_000_000_000, 0);
+    filetime::set_file_mtime(&dep_info, old).unwrap();
+    p.cargo("build").run();
+    let mtime = FileTime::from_last_modification_time(&dep_info.metadata().unwrap());
+
+    assert_eq!(mtime, old);
+}
+
+#[cargo_test]
+fn no_rewrite_if_no_change_with_many_files() {
+    let mut p = project();
+    let mut main = String::new();
+    for i in 0..16 {
+        main.push_str(&format!("mod m{i};\n"));
+        p = p.file(&format!("src/m{i}.rs"), "");
+    }
+    main.push_str("fn main() {}\n");
+    let p = p.file("src/main.rs", &main).build();
+
+    p.cargo("build").run();
+    let dep_info = p.root().join("target/debug/foo.d");
+    let old = FileTime::from_unix_time(1_000_000_000, 0);
+    filetime::set_file_mtime(&dep_info, old).unwrap();
+    p.cargo("build").run();
+    let mtime = FileTime::from_last_modification_time(&dep_info.metadata().unwrap());
+
+    assert_eq!(mtime, old);
+}
+
+#[cargo_test]
+fn no_rewrite_if_no_change_read_only() {
+    let p = project().file("src/main.rs", "fn main() {}").build();
+
+    p.cargo("build").run();
+    let dep_info = p.root().join("target/debug/foo.d");
+    let _read_only = paths::ReadOnly::new(&dep_info);
+    p.cargo("build").run();
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn no_rewrite_if_outputs_share_dep_info() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [lib]
+                crate-type = ["staticlib", "cdylib"]
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    let dep_info = p.root().join("target/debug/libfoo.d");
+    let old = FileTime::from_unix_time(1_000_000_000, 0);
+    filetime::set_file_mtime(&dep_info, old).unwrap();
+    p.cargo("build").run();
+    let mtime = FileTime::from_last_modification_time(&dep_info.metadata().unwrap());
+
+    assert_eq!(mtime, old);
+}
+
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
 fn relative_depinfo_paths_ws() {
     // Test relative dep-info paths in a workspace with --target with
