@@ -255,6 +255,16 @@
       "description": "A path, potentially relative to the config, not current_dir",
       "$ref": "#/$defs/Value"
     },
+    "StringList": {
+      "description": "A type to deserialize a list of strings from a toml file.\n\nSupports deserializing either a whitespace-separated list of arguments in a\nsingle string or a string list itself. For example these deserialize to\nequivalent values:\n\n```toml\na = 'a b c'\nb = ['a', 'b', 'c']\n```",
+      "type": [
+        "array",
+        "string"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
     "CargoBuildConfig": {
       "description": "The `[build]` table.\n\nExample configuration:\n\n```toml\n[build]\njobs = 4\ntarget = \"x86_64-unknown-linux-gnu\"\ntarget-dir = \"target\"\nrustflags = [\"-C\", \"link-arg=-fuse-ld=lld\"]\nincremental = true\n```",
       "type": "object",
@@ -492,16 +502,6 @@
           "type": "string"
         }
       ]
-    },
-    "StringList": {
-      "description": "A type to deserialize a list of strings from a toml file.\n\nSupports deserializing either a whitespace-separated list of arguments in a\nsingle string or a string list itself. For example these deserialize to\nequivalent values:\n\n```toml\na = 'a b c'\nb = ['a', 'b', 'c']\n```",
-      "type": [
-        "array",
-        "string"
-      ],
-      "items": {
-        "type": "string"
-      }
     },
     "ConfigRootRelativeProgramPath": {
       "description": "A path, potentially relative to the config, not current_dir",
@@ -1675,6 +1675,12 @@
             "null"
           ]
         },
+        "graphics": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "progress": {
           "anyOf": [
             {
@@ -1683,12 +1689,6 @@
             {
               "type": "null"
             }
-          ]
-        },
-        "graphics": {
-          "type": [
-            "boolean",
-            "null"
           ]
         }
       }
