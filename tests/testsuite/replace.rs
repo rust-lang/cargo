@@ -574,7 +574,7 @@ fn override_adds_some_deps() {
 [UPDATING] git repository `[ROOTURL]/override`
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();
@@ -582,7 +582,7 @@ fn override_adds_some_deps() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]])
         .run();

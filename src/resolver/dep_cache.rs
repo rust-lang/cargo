@@ -74,16 +74,16 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
             .query(dep, QueryKind::Exact, &mut |s| match s {
                 IndexSummary::Candidate(summary) => {
                     // Filter out versions that are too new,
-                    // unless pinned by a lock file or a `[patch]` entry.
+                    // unless allowed by a lock file or a `[patch]` entry.
                     //
                     // Unlike yanked, `cargo update --precise` does not opt in here
                     // unless `resolver.incompatible-publish-age = "allow"` is set.
                     let too_new = self.version_prefs.too_new(&summary).is_some();
-                    if !too_new || self.version_prefs.should_prefer(&summary.package_id()) {
+                    if !too_new || self.version_prefs.should_allow(&summary.package_id()) {
                         summaries.push(summary);
                     }
                 }
-                // Prefer yanked only when
+                // Filter out yanked versions, unless
                 //
                 // * it is recorded in lock file or a `[patch]` entry
                 // * it is specified in `cargo update --precise`
@@ -93,11 +93,14 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
                         .source_id()
                         .precise_registry_version(pkg_id.name().as_str())
                         .is_some_and(|(_, to)| to == pkg_id.version());
-                    if allow_precise || self.version_prefs.should_prefer(&pkg_id) {
+                    if allow_precise || self.version_prefs.should_allow(&pkg_id) {
                         summaries.push(summary);
                     }
                 }
-                _ => {}
+                IndexSummary::Unavailable(_)
+                | IndexSummary::Offline(_)
+                | IndexSummary::Unsupported(_, _)
+                | IndexSummary::Invalid(_) => {}
             })
             .await?;
 
