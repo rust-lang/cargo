@@ -115,6 +115,16 @@
         }
       ]
     },
+    "install": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InstallConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "net": {
       "anyOf": [
         {
@@ -942,6 +952,31 @@
           "type": [
             "string",
             "null"
+          ]
+        }
+      }
+    },
+    "InstallConfig": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConfigRootRelativePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProfileName"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }

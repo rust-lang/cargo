@@ -55,6 +55,7 @@ pub struct Config {
     pub env: Option<EnvConfig>,
     pub future_incompat_report: Option<CargoFutureIncompatConfig>,
     pub http: Option<CargoHttpConfig>,
+    pub install: Option<InstallConfig>,
     pub net: Option<CargoNetConfig>,
     pub patch: Option<HashMap<String, HashMap<String, PatchDependency>>>,
     pub path_bases: Option<HashMap<String, ConfigRootRelativePath>>,
@@ -191,6 +192,13 @@ impl DetailedIncludeConfig {
 }
 
 pub type Aliases = BTreeMap<String, StringList>;
+
+#[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Default, Deserialize, Serialize)]
+pub struct InstallConfig {
+    pub root: Option<ConfigRootRelativePath>,
+    pub profile: Option<ProfileName>,
+}
 
 pub type PatchDependency = cargo_util_schemas::manifest::TomlDependency<ConfigRootRelativePath>;
 
