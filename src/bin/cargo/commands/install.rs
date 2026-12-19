@@ -244,8 +244,9 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         gctx.cli_unstable().fail_if_stable_opt("--dry-run", 11123)?;
     }
 
+    let root = ops::resolve_root(root, gctx)?;
     if args.flag("list") {
-        ops::install_list(root, gctx)?;
+        ops::install_list(&root, gctx)?;
     } else {
         ops::install(
             gctx,

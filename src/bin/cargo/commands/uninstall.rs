@@ -47,7 +47,8 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         .unwrap_or_else(|| args.get_many::<String>("package").unwrap_or_default())
         .map(String::as_str)
         .collect();
-    ops::uninstall(root, specs, &values(args, "bin"), gctx)?;
+    let root = ops::resolve_root(root, gctx)?;
+    ops::uninstall(&root, specs, &values(args, "bin"), gctx)?;
     Ok(())
 }
 
