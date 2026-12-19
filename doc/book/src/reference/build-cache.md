@@ -71,7 +71,6 @@ change. Some of these directories are:
 
 Directory | Description
 ----------|------------
-<code style="white-space: nowrap">\<build-dir>/debug/incremental/</code> | `rustc` [incremental output], a cache used to speed up subsequent builds.
 <code style="white-space: nowrap">\<build-dir>/debug/build/</code> | Build step results including compilation artifacts and [build script] output.
 
 > [!NOTE]
@@ -115,7 +114,6 @@ configuration][config]. Refer to sccache documentation for more details.
 [def-workspace]:  ../appendix/glossary.md#workspace  '"workspace" (glossary entry)'
 [target]: ../appendix/glossary.md#target '"target" (glossary entry)'
 [environment variable]: ../reference/environment-variables.md
-[incremental output]: ../reference/profiles.md#incremental
 [sccache]: https://github.com/mozilla/sccache
 [profile]: ../reference/profiles.md
 [binary executables]: ../reference/cargo-targets.md#binaries

@@ -54,10 +54,6 @@
 //!         # from using it at the same time.
 //!         .cargo-lock
 //!
-//!         # Directory used to store incremental data for the compiler (when
-//!         # incremental is enabled.
-//!         incremental/
-//!
 //!         # Main directory for storing build unit related files.
 //!         # Files are organized by Cargo build unit (`$pkgname/$META`) so that
 //!         # related files are stored in a single directory.
@@ -75,6 +71,10 @@
 //!
 //!                         # For artifact dependency units, the output is nested by the kind
 //!                         artifact/$kind
+//!
+//!                     # Directory used to store incremental data for the compiler
+//!                     # (when incremental is enabled).
+//!                     incremental/
 //!
 //!                     # Directory that holds all of the fingerprint files for the build unit.
 //!                     fingerprint/
@@ -230,7 +230,6 @@ impl Layout {
             build_dir: BuildDirLayout {
                 root: build_root.clone(),
                 build: build_dest.join("build"),
-                incremental: build_dest.join("incremental"),
                 tmp: build_root.join("tmp"),
                 _lock: build_dir_lock,
             },
@@ -307,8 +306,6 @@ pub struct BuildDirLayout {
     root: PathBuf,
     /// The primary directory for build files
     build: PathBuf,
-    /// The directory for incremental files
-    incremental: PathBuf,
     /// The directory for temporary data of integration tests and benches
     tmp: PathBuf,
     /// The lockfile for a build (`.cargo-lock`). Will be unlocked when this
@@ -322,7 +319,6 @@ pub struct BuildDirLayout {
 impl BuildDirLayout {
     /// Makes sure all directories stored in the Layout exist on the filesystem.
     pub fn prepare(&mut self) -> CargoResult<()> {
-        paths::create_dir_all(&self.incremental)?;
         paths::create_dir_all(&self.build)?;
 
         Ok(())
@@ -339,8 +335,8 @@ impl BuildDirLayout {
         &self.root
     }
     /// Fetch the incremental path.
-    pub fn incremental(&self) -> &Path {
-        &self.incremental
+    pub fn incremental(&self, pkg_dir: &str) -> PathBuf {
+        self.build_unit(pkg_dir).join("incremental")
     }
     /// Fetch the fingerprint path.
     pub fn fingerprint(&self, pkg_dir: &str) -> PathBuf {
