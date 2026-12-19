@@ -1075,7 +1075,7 @@ pub type EnvConfig = HashMap<String, EnvConfigValue>;
 #[serde(rename_all = "kebab-case")]
 pub struct RegistryCredential {
     #[cfg_attr(feature = "unstable-schema", schemars(with = "Option<String>"))]
-    pub token: OptValue<Secret<String>>,
+    pub token: Option<Secret<String>>,
 }
 
 /// `[registries.NAME]` tables.

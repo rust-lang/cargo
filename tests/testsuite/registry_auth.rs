@@ -210,7 +210,11 @@ Caused by:
   unable to update registry `alternative`
 
 Caused by:
-  error in [ROOT]/home/.cargo/credentials.toml: `registries.alternative.token` expected a string, but found a integer
+  failed to read `registries.alternative` in `[ROOT]/home/.cargo/credentials.toml`
+
+Caused by:
+  invalid type: integer `123`, expected a string
+  in `token`
 
 "#]])
         .run();

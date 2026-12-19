@@ -88,6 +88,7 @@ use self::ConfigValue as CV;
 use crate::compiler::shared_storage;
 use crate::config::ConfigLoader;
 use crate::config::ConfigReader;
+use crate::config::CredentialsFile;
 use crate::config::Env;
 use crate::config::Origin;
 use crate::ops::RegistryCredentialConfig;
@@ -171,8 +172,8 @@ pub struct GlobalContext {
     shell: Mutex<Shell>,
     /// A collection of configuration options
     config: OnceLock<ConfigStore>,
-    /// A collection of configuration options from the credentials file
-    credentials_config: OnceLock<ConfigStore>,
+    /// Registry credentials from the credentials file.
+    credentials: OnceLock<Option<CredentialsFile>>,
     /// CLI config values, passed in via `configure`.
     cli_config: Option<Vec<String>>,
     /// The current working directory of cargo
@@ -329,7 +330,7 @@ impl GlobalContext {
             cargo_home: Filesystem::new(cargo_home),
             shell: Mutex::new(shell),
             config: Default::default(),
-            credentials_config: Default::default(),
+            credentials: Default::default(),
             cli_config: None,
             cwd,
             search_stop_path: None,
@@ -596,21 +597,27 @@ impl GlobalContext {
     /// This loads credentials if needed and resolves the registry name in the
     /// same way as [`GlobalContext::registry_config`].
     pub fn registry_token(&self, sid: &SourceId) -> CargoResult<Option<RegistryToken>> {
-        let credentials = self.credentials_config()?;
-        let mut key = if sid.is_crates_io() {
-            ConfigKey::from_parts(["registry"])
+        let credentials_file = self.credentials()?;
+        let alt_name = if sid.is_crates_io() {
+            None
         } else if let Some(name) = registry_name(self, sid)? {
-            ConfigKey::from_parts(["registries", &name])
+            Some(name)
         } else {
             return Ok(None);
         };
-        key.push("token");
-        let credentials_token = match credentials.get_cv(&key)? {
-            Some(CV::String(val, definition)) => Some(RegistryToken {
-                val: Secret::from(val),
-                origin: definition.origin().clone(),
-            }),
-            Some(cv) => return Err(ConfigError::expected(&key, "a string", &cv).into()),
+        let credentials_token = match credentials_file {
+            Some(file) => {
+                let credential = match alt_name.as_deref() {
+                    Some(name) => file.alt_registry(name)?,
+                    None => file.crates_io()?,
+                };
+                credential
+                    .and_then(|credential| credential.token)
+                    .map(|val| RegistryToken {
+                        val,
+                        origin: Origin::Path(file.path().to_owned()),
+                    })
+            }
             None => None,
         };
 
@@ -1105,10 +1112,11 @@ impl GlobalContext {
         Ok(url)
     }
 
-    /// Gets configuration values from the credentials file, loading them on first use.
-    fn credentials_config(&self) -> CargoResult<&ConfigStore> {
-        self.credentials_config
+    /// Gets registry credentials from the credentials file, loading them on first use.
+    fn credentials(&self) -> CargoResult<Option<&CredentialsFile>> {
+        self.credentials
             .try_borrow_with(|| self.config_loader().load_credentials())
+            .map(Option::as_ref)
     }
 
     /// Looks for a path for `tool` in an environment variable or the given config, and returns

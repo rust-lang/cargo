@@ -6,18 +6,16 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::MutexGuard;
 
-use ConfigValue as CV;
 use anyhow::Context as _;
 use anyhow::Result;
 use anyhow::bail;
-use cargo_util::collections::HashMap;
 use cargo_util::collections::HashSet;
 use cargo_util::is_glob_pattern;
 use cargo_util::paths;
 use cargo_util_terminal::Shell;
 use cargo_util_terminal::report::Level;
 
-use super::ConfigValue;
+use super::CredentialsFile;
 use super::Scope;
 use super::schema::{DetailedIncludeConfig, IncludeConfig};
 use super::{ConfigKey, ConfigReader, ConfigStore};
@@ -269,27 +267,12 @@ impl<'a> ConfigLoader<'a> {
         Ok(())
     }
 
-    /// Loads credentials config from the credentials file, if present.
-    pub fn load_credentials(&self) -> Result<ConfigStore> {
+    /// Loads the credentials file, if present.
+    pub fn load_credentials(&self) -> Result<Option<CredentialsFile>> {
         let Some(credentials) = self.get_file_path(self.cargo_home, "credentials", true)? else {
-            return Ok(ConfigStore::default());
+            return Ok(None);
         };
-
-        let mut config = ConfigStore::read_layer(&credentials, Scope::Path)?;
-        // Backwards compatibility for old `.cargo/credentials` layout.
-        {
-            let def = config.definition().clone();
-            let value_map = config.values_mut();
-
-            if let Some(token) = value_map.remove("token") {
-                value_map.entry("registry".into()).or_insert_with(|| {
-                    let map = HashMap::from_iter([("token".into(), token)]);
-                    CV::Table(map, def.clone())
-                });
-            }
-        }
-
-        Ok(config)
+        CredentialsFile::read(credentials).map(Some)
     }
 
     fn shell(&self) -> MutexGuard<'_, Shell> {
