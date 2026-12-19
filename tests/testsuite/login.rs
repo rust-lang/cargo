@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths;
 use cargo_test_support::registry::{self, RegistryBuilder};
 use cargo_test_support::str;
@@ -79,6 +80,11 @@ fn registry_credentials() {
         .build();
 
     setup_new_credentials();
+    cargo_util::paths::append(
+        &credentials_toml(),
+        b"\n[registries.alternative]\nunknown = \"kept\"\n",
+    )
+    .unwrap();
 
     let reg = "alternative";
 
@@ -104,6 +110,22 @@ fn registry_credentials() {
     check_token(Some(ORIGINAL_TOKEN), None);
     check_token(Some(TOKEN), Some(reg));
     check_token(Some(TOKEN2), Some(reg2));
+
+    assert_e2e().eq(
+        fs::read_to_string(credentials_toml()).unwrap(),
+        str![[r#"
+[registry]
+token = "api-token"
+
+[registries.alternative]
+unknown = "kept"
+token = "test-token"
+
+[registries.alternative2]
+token = "test-token2"
+
+"#]],
+    );
 }
 
 #[cargo_test]
