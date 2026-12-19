@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use cargo::CargoResult;
 use cargo::context::RegistryConfig;
 use cargo::context::Value;
-use cargo::context::{self, Definition, GlobalContext, JobsConfig, SslVersionConfig, StringList};
+use cargo::context::{
+    self, Definition, GlobalContext, JobsConfig, Scope, SslVersionConfig, StringList,
+};
 use cargo::workspace::PackageIdSpec;
 use cargo::workspace::features::{GitFeatures, GitoxideFeatures};
 use cargo_test_support::compare::assert_e2e;
@@ -1740,11 +1742,11 @@ known-hosts = [
         .unwrap();
     assert_eq!(kh.len(), 4);
     assert_eq!(kh[0].val, "example.com ...");
-    assert_eq!(kh[0].definition, Definition::path(root_path.clone()));
+    assert_eq!(kh[0].definition, Definition::local(root_path.clone()));
     assert_eq!(kh[1].val, "example.net ...");
-    assert_eq!(kh[1].definition, Definition::path(root_path.clone()));
+    assert_eq!(kh[1].definition, Definition::local(root_path.clone()));
     assert_eq!(kh[2].val, "example.org ...");
-    assert_eq!(kh[2].definition, Definition::path(foo_path.clone()));
+    assert_eq!(kh[2].definition, Definition::local(foo_path.clone()));
     assert_eq!(kh[3].val, "env-example");
     assert_eq!(
         kh[3].definition,
@@ -2536,7 +2538,7 @@ fn nested_array() {
     let nested = gctx
         .get::<Vec<Value<Vec<Value<i32>>>>>(["nested_ints"])
         .unwrap();
-    let def = Definition::path(root_path);
+    let def = Definition::local(root_path);
     assert_eq!(
         nested,
         vec![
@@ -2648,15 +2650,15 @@ fn mixed_type_array() {
             val: vec![
                 Value {
                     val: T { x: 1 },
-                    definition: Definition::path(root_path.clone()),
+                    definition: Definition::local(root_path.clone()),
                 },
                 Value {
                     val: B(true),
-                    definition: Definition::path(foo_path.clone()),
+                    definition: Definition::local(foo_path.clone()),
                 },
                 Value {
                     val: L(vec![false]),
-                    definition: Definition::path(foo_path.clone()),
+                    definition: Definition::local(foo_path.clone()),
                 },
                 Value {
                     val: S("hello".into()),
@@ -2729,6 +2731,50 @@ rustdocflags = ["--default-theme=dark"]
         .cwd(&project_in_b)
         .env("CARGO_HOME", &cargo_home)
         .run();
+}
+
+#[cargo_test]
+fn cargo_home_ancestor_precedence() {
+    write_config_at("home/.cargo/config.toml", "k = 'home'");
+    let local_path = paths::root().join("home/foo/.cargo/config.toml");
+    write_config_at(&local_path, "k = 'local'");
+
+    let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
+    let v = gctx.get::<Value<String>>(["k"]).unwrap();
+    assert_eq!(v.val, "local");
+    assert_eq!(v.definition, Definition::local(local_path));
+    assert_e2e().eq(
+        v.definition.to_string(),
+        str!["[ROOT]/home/foo/.cargo/config.toml"],
+    );
+}
+
+#[cargo_test]
+fn outer_config_above_cargo_home() {
+    write_config_at(".cargo/config.toml", "k = 'outer'\na = ['outer']");
+    write_config_at("home/.cargo/config.toml", "k = 'home'\na = ['home']");
+
+    let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
+    let v = gctx.get::<Value<String>>(["k"]).unwrap();
+    assert_eq!(v.val, "home");
+    assert_eq!(v.definition.scope(), Scope::User);
+    assert_e2e().eq(
+        v.definition.to_string(),
+        str!["[ROOT]/home/.cargo/config.toml"],
+    );
+
+    let a = gctx.get::<Vec<Value<String>>>(["a"]).unwrap();
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[0].val, "outer");
+    assert_e2e().eq(
+        a[0].definition.to_string(),
+        str!["[ROOT]/.cargo/config.toml"],
+    );
+    assert_eq!(a[1].val, "home");
+    assert_e2e().eq(
+        a[1].definition.to_string(),
+        str!["[ROOT]/home/.cargo/config.toml"],
+    );
 }
 
 #[cargo_test]
