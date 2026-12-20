@@ -515,7 +515,7 @@ version = "0.4.17"
 
 [[package]]
 name = "cargo-test-support"
-version = "0.12.2"
+version = "0.12.3"
 dependencies = [
  "anyhow",
  "cargo-test-macro",
