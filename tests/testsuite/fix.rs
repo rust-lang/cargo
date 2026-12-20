@@ -754,13 +754,16 @@ fn warns_about_dirty_working_directory_sha256() {
     p.change_file("src/lib.rs", "pub fn foo() -> i32 { let mut x = 1; x }");
 
     p.cargo("fix")
+        .with_status(101)
         .with_stderr_data(str![[r#"
-[CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FIXED] src/lib.rs (1 fix)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[ERROR] Repository configuration could not be loaded
+
+Caused by:
+  Object format is not enabled in this build, input="sha256", key="extensions.objectFormat"
 
 "#]])
         .run();
+    p.cargo("fix --allow-dirty").run();
 }
 
 #[cargo_test]

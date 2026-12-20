@@ -279,9 +279,13 @@ fn git_dirty_and_staged_files(path: &Path) -> CargoResult<(Vec<String>, Vec<Stri
     use gix::status::Item;
     use gix::status::index_worktree;
 
-    let Ok(repo) = gix::discover(path) else {
+    // Not a git repository at all.
+    if gix::discover::upwards(path).is_err() {
         return Ok(Default::default());
-    };
+    }
+
+    // A repo gix cannot open must not pass as no vcs
+    let repo = gix::discover(path)?;
 
     let dirwalk = repo
         .dirwalk_options()?
