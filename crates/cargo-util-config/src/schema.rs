@@ -72,6 +72,7 @@ pub struct Config {
 /// Cargo's `credentials.toml` file
 #[cfg(feature = "unstable-schema")]
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub struct Credentials {
     pub registry: Option<RegistryCredential>,
     pub registries: Option<HashMap<String, RegistryCredential>>,
@@ -153,6 +154,7 @@ impl IncludeConfig {
 /// Represents a config-include value in the configuration.
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub struct DetailedIncludeConfig {
     pub path: ConfigParentRelativePath,
     /// Whether this include is optional (missing files are silently ignored)
@@ -195,6 +197,7 @@ pub type Aliases = BTreeMap<String, StringList>;
 
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
 pub struct InstallConfig {
     pub root: Option<ConfigRootRelativePath>,
     pub profile: Option<ProfileName>,
@@ -337,6 +340,7 @@ pub struct DocConfig {
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(default)]
+#[serde(rename_all = "kebab-case")]
 pub struct RustdocExternMap {
     #[serde(deserialize_with = "default_crates_io_to_docs_rs")]
     /// * Key is the registry name in the configuration `[registries.<name>]`.
@@ -970,6 +974,7 @@ impl<'de> Deserialize<'de> for EnvConfigValueInner {
         D: serde::Deserializer<'de>,
     {
         #[derive(Deserialize)]
+        #[serde(rename_all = "kebab-case")]
         struct WithOptions {
             value: ConfigRootRelativePath,
             #[serde(default)]
