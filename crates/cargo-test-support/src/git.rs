@@ -146,6 +146,25 @@ pub fn init(path: &Path) -> git2::Repository {
     repo
 }
 
+/// Initialize a new SHA256 repository at the given path.
+pub fn init_sha256(path: &Path) {
+    fs::create_dir_all(path).unwrap();
+    git_cli(path, &["init", "--quiet", "--object-format=sha256"]);
+    git_cli(path, &["config", "user.email", "foo@bar.com"]);
+    git_cli(path, &["config", "user.name", "Foo Bar"]);
+}
+
+fn git_cli(cwd: &Path, args: &[&str]) {
+    crate::process("git")
+        .cwd(cwd)
+        .args(args)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .exec_with_output()
+        .unwrap();
+}
+
 fn default_search_path() {
     use git2::{ConfigLevel, opts::set_search_path};
 
@@ -188,6 +207,22 @@ where
     add(&repo);
     commit(&repo);
     (git_project, repo)
+}
+
+/// Create a new [`Project`] in a SHA256 git repository
+pub fn new_sha256<F>(name: &str, callback: F) -> Project
+where
+    F: FnOnce(ProjectBuilder) -> ProjectBuilder,
+{
+    let mut git_project = project().at(name);
+    git_project = callback(git_project);
+    let git_project = git_project.build();
+
+    let root = git_project.root();
+    init_sha256(&root);
+    git_cli(&root, &["add", "."]);
+    git_cli(&root, &["commit", "--quiet", "-m", "Initial commit"]);
+    git_project
 }
 
 /// *(`git2`)* Add all files in the working directory to the git index
