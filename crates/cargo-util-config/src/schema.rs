@@ -250,7 +250,7 @@ pub struct CargoNewConfig {
 
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum VersionControl {
     Git,
     Hg,
@@ -381,7 +381,7 @@ impl hash::Hash for RustdocExternMap {
 /// [1]: https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#rustdoc-map
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Hash, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum RustdocExternMode {
     /// Use a local `file://` URL.
     Local,
@@ -717,7 +717,7 @@ pub enum BuildStdWhen {
 /// Valid values are "core", "alloc", "std", or an array of crate names
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
 #[derive(Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum BuildStdCrates {
     Core,
     Alloc,
