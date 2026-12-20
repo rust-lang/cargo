@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use cargo::context::InstallConfig;
 use cargo::{CargoResult, ops, workspace::PackageId};
 use clap_complete::ArgValueCandidates;
 
@@ -47,7 +48,9 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         .unwrap_or_else(|| args.get_many::<String>("package").unwrap_or_default())
         .map(String::as_str)
         .collect();
-    ops::uninstall(root, specs, &values(args, "bin"), gctx)?;
+    let install = gctx.get::<InstallConfig>(["install"])?;
+    let root = ops::resolve_root(root, &install, gctx);
+    ops::uninstall(&root, specs, &values(args, "bin"), gctx)?;
     Ok(())
 }
 
@@ -60,7 +63,8 @@ fn get_installed_crates_() -> Option<Vec<clap_complete::CompletionCandidate>> {
 
     let gctx = new_gctx_for_completions().ok()?;
 
-    let root = ops::resolve_root(None, &gctx).ok()?;
+    let install = gctx.get::<InstallConfig>(["install"]).ok()?;
+    let root = ops::resolve_root(None, &install, &gctx);
 
     let tracker = ops::InstallTracker::load(&gctx, &root).ok()?;
 
@@ -94,7 +98,8 @@ fn get_installed_package_candidates() -> Vec<clap_complete::CompletionCandidate>
 
 fn get_installed_packages() -> CargoResult<Vec<(PackageId, BTreeSet<String>)>> {
     let gctx = new_gctx_for_completions()?;
-    let root = ops::resolve_root(None, &gctx)?;
+    let install = gctx.get::<InstallConfig>(["install"])?;
+    let root = ops::resolve_root(None, &install, &gctx);
 
     let tracker = ops::InstallTracker::load(&gctx, &root)?;
     Ok(tracker

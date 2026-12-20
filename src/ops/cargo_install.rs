@@ -707,7 +707,7 @@ Consider enabling some of the needed features by passing, e.g., `--features=\"{e
 
 pub fn install(
     gctx: &GlobalContext,
-    root: Option<&str>,
+    root: Filesystem,
     krates: Vec<(String, Option<VersionReq>)>,
     source_id: SourceId,
     from_cwd: bool,
@@ -716,7 +716,6 @@ pub fn install(
     no_track: bool,
     dry_run: bool,
 ) -> CargoResult<()> {
-    let root = resolve_root(root, gctx)?;
     // Normalize to absolute path for consistency throughout.
     // See: https://github.com/rust-lang/cargo/issues/16023
     let dst = root.join("bin").into_path_unlocked();
@@ -939,9 +938,8 @@ fn make_ws_rustc_target<'gctx>(
 }
 
 /// Display a list of installed binaries.
-pub fn install_list(dst: Option<&str>, gctx: &GlobalContext) -> CargoResult<()> {
-    let root = resolve_root(dst, gctx)?;
-    let tracker = InstallTracker::load(gctx, &root)?;
+pub fn install_list(root: &Filesystem, gctx: &GlobalContext) -> CargoResult<()> {
+    let tracker = InstallTracker::load(gctx, root)?;
     for (k, v) in tracker.all_installed_bins() {
         drop_println!(gctx, "{}:", k);
         for bin in v {

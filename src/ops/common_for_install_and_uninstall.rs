@@ -14,7 +14,7 @@ use ops::FilterRule;
 use serde::{Deserialize, Serialize};
 
 use crate::compiler::{DirtyReason, Freshness};
-use crate::context::ConfigRootRelativePath;
+use crate::context::InstallConfig;
 use crate::ops::{self, CompileFilter, CompileOptions};
 use crate::sources::IndexSummary;
 use crate::sources::PathSource;
@@ -546,16 +546,15 @@ impl InstallInfo {
 }
 
 /// Determines the root directory where installation is done.
-pub fn resolve_root(flag: Option<&str>, gctx: &GlobalContext) -> CargoResult<Filesystem> {
-    let config_root = gctx
-        .get::<Option<ConfigRootRelativePath>>(["install", "root"])?
-        .map(|p| p.resolve(gctx.cwd()));
-
-    Ok(flag
-        .map(PathBuf::from)
-        .or_else(|| config_root)
+pub fn resolve_root(
+    flag: Option<&str>,
+    install: &InstallConfig,
+    gctx: &GlobalContext,
+) -> Filesystem {
+    flag.map(PathBuf::from)
+        .or_else(|| install.root.as_ref().map(|p| p.resolve(gctx.cwd())))
         .map(Filesystem::new)
-        .unwrap_or_else(|| gctx.cargo_home().clone()))
+        .unwrap_or_else(|| gctx.cargo_home().clone())
 }
 
 /// Determines the `PathSource` from a `SourceId`.
