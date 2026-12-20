@@ -255,6 +255,38 @@ fn package_verbose() {
 }
 
 #[cargo_test]
+fn package_verbose_sha256() {
+    let p = git::new_sha256("foo", |p| {
+        p.file("Cargo.toml", &basic_manifest("foo", "0.0.1"))
+            .file("src/main.rs", "fn main() {}")
+    });
+
+    p.cargo("package -v --no-verify")
+        .with_stderr_data(str![[r#"
+[WARNING] manifest has no description, license, license-file, documentation, homepage or repository
+ |
+ = [NOTE] see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
+[WARNING] no (git) VCS found for `[ROOT]/foo`
+[PACKAGING] foo v0.0.1 ([ROOT]/foo)
+[ARCHIVING] Cargo.lock
+[ARCHIVING] Cargo.toml
+[ARCHIVING] Cargo.toml.orig
+[ARCHIVING] src/main.rs
+[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+
+"#]])
+        .run();
+
+    let f = File::open(&p.root().join("target/package/foo-0.0.1.crate")).unwrap();
+    validate_crate_contents(
+        f,
+        "foo-0.0.1.crate",
+        &["Cargo.lock", "Cargo.toml", "Cargo.toml.orig", "src/main.rs"],
+        (),
+    );
+}
+
+#[cargo_test]
 fn package_verification() {
     let p = project().file("src/main.rs", "fn main() {}").build();
     p.cargo("build").run();
@@ -1185,6 +1217,40 @@ Cargo.lock
 Cargo.toml
 Cargo.toml.orig
 src/build/mod.rs
+src/lib.rs
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn dirty_ignored_sha256() {
+    let p = git::new_sha256("foo", |p| {
+        p.file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+                description = "foo"
+                license = "foo"
+                documentation = "foo"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(".gitignore", "secret.txt")
+    });
+    p.change_file("src/lib.rs", "// uncommitted");
+    p.change_file("secret.txt", "ignored");
+
+    p.cargo("package --list")
+        .with_stderr_data("")
+        .with_stdout_data(str![[r#"
+Cargo.lock
+Cargo.toml
+Cargo.toml.orig
+secret.txt
 src/lib.rs
 
 "#]])
