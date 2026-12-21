@@ -1279,9 +1279,8 @@ mod tests {
 
     #[test]
     fn rev_to_oid_sha256_length() {
-        // only SHA1 is enabled for now
         let sha256 = "0123456789abcdef".repeat(4);
-        assert!(rev_to_oid(&sha256).is_none());
+        assert_eq!(rev_to_oid(&sha256).unwrap().to_string(), sha256);
     }
 
     #[test]

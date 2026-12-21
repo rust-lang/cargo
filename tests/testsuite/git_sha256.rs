@@ -150,13 +150,7 @@ Caused by:
   failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
 
 Caused by:
-  Failed to list references on the remote
-
-Caused by:
-  Could not decode object ID
-
-Caused by:
-  A hash sized 64 hexadecimal characters is invalid
+  Cannot fetch from a remote that uses sha256 while local repository uses sha1 for object hashes
 
 "#]])
         .run();
