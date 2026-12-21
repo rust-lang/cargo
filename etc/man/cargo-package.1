@@ -90,6 +90,10 @@ Will generate a \fB\&.cargo_vcs_info.json\fR in the following format
 .fi
 .RE
 .sp
+\fBsha1\fR is the commit ID of Git \fBHEAD\fR\&.
+The field name depends on the repository\[cq]s object format,
+for example, it would be \fBsha256\fR for SHA\-256.
+.sp
 \fBdirty\fR indicates that the Git worktree was dirty when the package
 was built.
 .sp
