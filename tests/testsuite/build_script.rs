@@ -574,6 +574,9 @@ fn custom_build_env_var_rustc_linker_host_target() {
 #[cargo_test]
 fn custom_build_env_var_rustc_linker_host_target_env() {
     let target = rustc_host();
+    if cross_compile_disabled() {
+        return;
+    }
     let p = project()
         .file(
             ".cargo/config.toml",
@@ -751,6 +754,10 @@ fn custom_build_linker_bad_host_with_arch() {
 
 #[cargo_test]
 fn custom_build_env_var_rustc_linker_cross_arch_host() {
+    if cross_compile_disabled() {
+        return;
+    }
+
     let target = rustc_host();
     let cross_target = cross_compile::alternate();
     let p = project()
@@ -791,6 +798,10 @@ fn custom_build_env_var_rustc_linker_cross_arch_host() {
 
 #[cargo_test]
 fn custom_build_linker_bad_cross_arch_host() {
+    if cross_compile_disabled() {
+        return;
+    }
+
     let target = rustc_host();
     let cross_target = cross_compile::alternate();
     let p = project()
