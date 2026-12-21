@@ -281,7 +281,7 @@ fn package_verbose_sha256() {
     let vcs_contents = format!(
         r#"{{
   "git": {{
-    "sha1": "{}"
+    "sha256": "{}"
   }},
   "path_in_vcs": ""
 }}"#,
