@@ -68,7 +68,7 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
             .get_cv_with_env(&key)?
             .ok_or_else(|| format_err!("config value `{}` is not set", key))?;
         match opts.format {
-            ConfigFormat::Toml => print_toml(gctx, opts, &key, &cv),
+            ConfigFormat::Toml => print_toml(gctx, opts.show_origin, &key, &cv),
             ConfigFormat::Json => print_json(gctx, &key, &cv, true),
             ConfigFormat::JsonValue => print_json(gctx, &key, &cv, false),
         }
@@ -80,7 +80,7 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
         }
     } else {
         match &opts.format {
-            ConfigFormat::Toml => print_toml_unmerged(gctx, opts, &key)?,
+            ConfigFormat::Toml => print_toml_unmerged(gctx, opts.show_origin, &key)?,
             format => bail!(
                 "the `{}` format does not support --merged=no, try the `toml` format instead",
                 format
@@ -110,9 +110,9 @@ fn maybe_env<'gctx>(
     if env.is_empty() { None } else { Some(env) }
 }
 
-fn print_toml(gctx: &GlobalContext, opts: &GetOptions<'_>, key: &ConfigKey, cv: &CV) {
+fn print_toml(gctx: &GlobalContext, show_origin: bool, key: &ConfigKey, cv: &CV) {
     let origin = |def: &Definition| -> String {
-        if !opts.show_origin {
+        if !show_origin {
             return "".to_string();
         }
         format!(" # {}", def)
@@ -143,7 +143,7 @@ fn print_toml(gctx: &GlobalContext, opts: &GetOptions<'_>, key: &ConfigKey, cv: 
             origin(def)
         ),
         CV::List(vals, _def) => {
-            if opts.show_origin {
+            if show_origin {
                 drop_println!(gctx, "{} = [", key);
                 for cv in vals {
                     let val = cv_to_toml(cv);
@@ -164,7 +164,7 @@ fn print_toml(gctx: &GlobalContext, opts: &GetOptions<'_>, key: &ConfigKey, cv: 
                 // push or push_sensitive shouldn't matter here, since this is
                 // not dealing with environment variables.
                 subkey.push(table_key);
-                print_toml(gctx, opts, &subkey, val);
+                print_toml(gctx, show_origin, &subkey, val);
             }
         }
     }
@@ -233,12 +233,12 @@ fn print_json(gctx: &GlobalContext, key: &ConfigKey, cv: &CV, include_key: bool)
 
 fn print_toml_unmerged(
     gctx: &GlobalContext,
-    opts: &GetOptions<'_>,
+    show_origin: bool,
     key: &ConfigKey,
 ) -> CargoResult<()> {
     let print_table = |def: &Definition, cv: &CV| {
         drop_println!(gctx, "# {def}");
-        print_toml(gctx, opts, &ConfigKey::new(), cv);
+        print_toml(gctx, show_origin, &ConfigKey::new(), cv);
         drop_println!(gctx, "");
     };
     // This removes entries from the given CV so that all that remains is the
