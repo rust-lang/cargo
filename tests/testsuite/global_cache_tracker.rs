@@ -24,8 +24,8 @@ use cargo_test_support::paths;
 use cargo_test_support::paths::ReadOnly;
 use cargo_test_support::registry::{Package, RegistryBuilder};
 use cargo_test_support::{
-    Execs, Project, basic_manifest, execs, git, process, project, retry, sleep_ms, str,
-    symlink_supported, thread_wait_timeout,
+    Execs, Project, ProjectBuilder, basic_manifest, execs, git, process, project, retry,
+    rustc_host, sleep_ms, str, symlink_supported, thread_wait_timeout,
 };
 use itertools::Itertools;
 
@@ -97,6 +97,51 @@ fn workspace_build_dirs() -> Vec<(WorkspaceBuildKind, PathBuf)> {
         .collect();
     dirs.sort();
     dirs
+}
+
+/// Returns the recorded build units as the build directory, the unit
+/// directory relative to it, and the last-use timestamp.
+fn build_units() -> Vec<(PathBuf, PathBuf, u64)> {
+    let gctx = GlobalContextBuilder::new().build();
+    let _lock = gctx
+        .acquire_package_cache_lock(CacheLockMode::MutateExclusive)
+        .unwrap();
+    let tracker = GlobalCacheTracker::new(&gctx).unwrap();
+    let mut units: Vec<_> = tracker
+        .build_unit_all()
+        .unwrap()
+        .into_iter()
+        .map(|(build_unit, timestamp)| (build_unit.build_dir, build_unit.path, timestamp))
+        .collect();
+    units.sort();
+    units
+}
+
+#[track_caller]
+fn assert_unit_timestamps(expected: &[(&str, String)]) {
+    let units = build_units();
+    let timestamps: Vec<_> = units
+        .iter()
+        .map(|(_, path, timestamp)| (unit_package(path), timestamp.to_string()))
+        .sorted()
+        .collect();
+    assert_eq!(timestamps, expected);
+}
+
+/// Returns the host unit directories in `build_dir`, relative to it.
+fn build_unit_dirs_on_disk(build_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs: Vec<_> = glob::glob(build_dir.join("*/build/*/*").to_str().unwrap())
+        .unwrap()
+        .map(|p| p.unwrap().strip_prefix(build_dir).unwrap().to_owned())
+        .collect();
+    dirs.sort();
+    dirs
+}
+
+/// Returns the package name in a unit path such as
+/// `debug/build/foo/0123456789abcdef`.
+fn unit_package(path: &Path) -> &str {
+    path.iter().rev().nth(1).unwrap().to_str().unwrap()
 }
 
 fn days_ago(n: u64) -> SystemTime {
@@ -1784,6 +1829,10 @@ fn clean_max_build_age() {
             (WorkspaceBuildKind::Build, new.build_dir()),
         ]
     );
+    // The units of the deleted directory are deleted with it.
+    let units = build_units();
+    assert_eq!(units.len(), 1);
+    assert_eq!(units[0].0, new.build_dir().canonicalize().unwrap());
 }
 
 #[cargo_test]
@@ -2201,6 +2250,7 @@ fn install_temp_target_dir() {
 
     cargo_process("install foo").run();
     assert!(workspace_build_dirs().is_empty());
+    assert!(build_units().is_empty());
 }
 
 #[cargo_test]
@@ -2217,8 +2267,128 @@ fn install_temp_target_dir_separate_build_dir() {
         .run();
     assert_eq!(
         workspace_build_dirs(),
-        [(WorkspaceBuildKind::Build, build_dir)]
+        [(WorkspaceBuildKind::Build, build_dir.clone())]
     );
+    let units = build_units();
+    assert_eq!(units.len(), 1);
+    assert_eq!(units[0].0, build_dir.canonicalize().unwrap());
+    assert_eq!(unit_package(&units[0].1), "foo");
+}
+
+fn project_with_path_dep() -> ProjectBuilder {
+    project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = { path = "bar" }
+            "#,
+        )
+        .file("bar/Cargo.toml", &basic_manifest("bar", "0.1.0"))
+        .file("bar/src/lib.rs", "")
+}
+
+#[cargo_test]
+fn tracks_build_units() {
+    // Cargo creates a unit directory for doctests even when the library
+    // has no examples to run.
+    let p = project_with_path_dep()
+        .file("src/lib.rs", "extern crate bar;")
+        .file("build.rs", "fn main() {}")
+        .build();
+    p.cargo("test").run();
+
+    let units = build_units();
+    let root = p.build_dir().canonicalize().unwrap();
+    assert!(units.iter().all(|(dir, ..)| *dir == root));
+    let paths: Vec<_> = units.into_iter().map(|(_, path, _)| path).collect();
+    assert_eq!(
+        paths
+            .iter()
+            .map(|path| unit_package(path))
+            .collect::<Vec<_>>(),
+        ["bar", "foo", "foo", "foo", "foo", "foo"]
+    );
+    assert_eq!(paths, build_unit_dirs_on_disk(&p.build_dir()));
+}
+
+#[cargo_test]
+fn tracks_fresh_build_units() {
+    // A rebuild records its fresh units again. A unit that the rebuild does
+    // not use keeps its old timestamp.
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = { path = "bar" }
+
+                [features]
+                f = []
+            "#,
+        )
+        .file("src/lib.rs", "extern crate bar;")
+        .file("bar/Cargo.toml", &basic_manifest("bar", "0.1.0"))
+        .file("bar/src/lib.rs", "")
+        .build();
+    p.cargo("check --features f")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(4))
+        .run();
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(2))
+        .run();
+
+    assert_unit_timestamps(&[
+        ("bar", days_ago_unix(2)),
+        ("foo", days_ago_unix(4)),
+        ("foo", days_ago_unix(2)),
+    ]);
+}
+
+#[cargo_test]
+fn tracks_build_units_of_failed_build() {
+    // A failed build still used its fresh units.
+    let p = project_with_path_dep()
+        .file("src/lib.rs", "extern crate bar;")
+        .build();
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(4))
+        .run();
+    p.change_file("src/lib.rs", "invalid rust");
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(2))
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[ERROR] could not compile `foo` (lib) due to 1 previous error
+
+"#]])
+        .run();
+
+    assert_unit_timestamps(&[("bar", days_ago_unix(2)), ("foo", days_ago_unix(2))]);
+}
+
+#[cargo_test]
+fn tracks_build_units_with_target() {
+    let p = project().file("src/lib.rs", "").build();
+    let host = rustc_host();
+    p.cargo("check --target").arg(host).run();
+
+    let units = build_units();
+    assert_eq!(units.len(), 1);
+    assert_eq!(units[0].0, p.build_dir().canonicalize().unwrap());
+    let prefix = Path::new(host).join("debug/build/foo");
+    assert!(units[0].1.starts_with(prefix));
 }
 
 #[cargo_test]

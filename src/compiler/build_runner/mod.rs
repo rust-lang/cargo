@@ -217,8 +217,15 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
         }
 
         // Now that we've figured out everything that we're going to do, do it!
-        queue.execute(&mut self)?;
+        let result = queue.execute(&mut self).and_then(|()| self.finish_build());
+        // Even a failed build used its fresh dependencies.
+        self.save_build_usage(result.is_ok())?;
+        result?;
+        Ok(self.compilation)
+    }
 
+    /// Collects the results of the build after all jobs finished.
+    fn finish_build(&mut self) -> CargoResult<()> {
         // Add `OUT_DIR` to env vars if unit has a build script.
         let units_with_build_script = &self
             .bcx
@@ -303,7 +310,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
                 });
             }
 
-            super::output_depinfo(&mut self, unit)?;
+            super::output_depinfo(self, unit)?;
         }
 
         for (script_meta, output) in self.build_script_outputs.lock().unwrap().iter() {
@@ -319,7 +326,32 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
                     .insert(dir.clone().into_path_buf());
             }
         }
-        Ok(self.compilation)
+        Ok(())
+    }
+
+    fn save_build_usage(&self, successful: bool) -> CargoResult<()> {
+        let build_dir = self.bcx.ws.build_dir().into_path_unlocked();
+        // `self.compiled` also contains fresh units. Without them, GC could delete
+        // dependencies that builds still use but never recompile.
+        let mut paths = HashSet::default();
+        for unit in &self.compiled {
+            if unit.skip_non_compile_time_dep {
+                continue;
+            }
+            let unit_dir = self.files().build_unit_dir(unit);
+            let Ok(path) = unit_dir.strip_prefix(&build_dir) else {
+                // `--target` with an absolute path puts units outside of the build directory.
+                // Don't replace the last successful build with a partial record.
+                return Ok(());
+            };
+            // SQLite compares paths as bytes, so use the same separators as GC.
+            paths.insert(path.components().collect::<PathBuf>());
+        }
+        let gctx = self.bcx.gctx;
+        let target_dir = self.bcx.ws.target_dir().into_path_unlocked();
+        gctx.deferred_global_last_use()?
+            .save_build_usage(gctx, target_dir, build_dir, paths, successful);
+        Ok(())
     }
 
     fn collect_tests_and_executables(&mut self, unit: &Unit) -> CargoResult<()> {
