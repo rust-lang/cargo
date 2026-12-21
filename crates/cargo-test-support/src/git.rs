@@ -215,6 +215,21 @@ where
     git_project
 }
 
+/// Create a new [`Project`] in a SHA256 git [`Repository`]
+pub fn new_sha256_repo<F>(name: &str, callback: F) -> (Project, git2::Repository)
+where
+    F: FnOnce(ProjectBuilder) -> ProjectBuilder,
+{
+    let mut git_project = project().at(name);
+    git_project = callback(git_project);
+    let git_project = git_project.build();
+
+    let repo = init_sha256(&git_project.root());
+    add(&repo);
+    commit(&repo);
+    (git_project, repo)
+}
+
 /// *(`git2`)* Add all files in the working directory to the git index
 pub fn add(repo: &git2::Repository) {
     let mut index = t!(repo.index());
