@@ -58,7 +58,13 @@ fn validate(_: &str) {
 fn make_exe() -> &'static str {
     if cfg!(windows) {
         "mingw32-make"
-    } else if cfg!(target_os = "aix") {
+    } else if cfg!(any(
+        target_os = "aix",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd",
+    )) {
         "gmake"
     } else {
         "make"
