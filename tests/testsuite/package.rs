@@ -256,7 +256,7 @@ fn package_verbose() {
 
 #[cargo_test]
 fn package_verbose_sha256() {
-    let p = git::new_sha256("foo", |p| {
+    let (p, repo) = git::new_sha256_repo("foo", |p| {
         p.file("Cargo.toml", &basic_manifest("foo", "0.0.1"))
             .file("src/main.rs", "fn main() {}")
     });
@@ -266,23 +266,38 @@ fn package_verbose_sha256() {
 [WARNING] manifest has no description, license, license-file, documentation, homepage or repository
  |
  = [NOTE] see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
-[WARNING] no (git) VCS found for `[ROOT]/foo`
 [PACKAGING] foo v0.0.1 ([ROOT]/foo)
+[ARCHIVING] .cargo_vcs_info.json
 [ARCHIVING] Cargo.lock
 [ARCHIVING] Cargo.toml
 [ARCHIVING] Cargo.toml.orig
 [ARCHIVING] src/main.rs
-[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+[PACKAGED] 5 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
 
 "#]])
         .run();
 
     let f = File::open(&p.root().join("target/package/foo-0.0.1.crate")).unwrap();
+    let vcs_contents = format!(
+        r#"{{
+  "git": {{
+    "sha1": "{}"
+  }},
+  "path_in_vcs": ""
+}}"#,
+        repo.head().unwrap().target().unwrap()
+    );
     validate_crate_contents(
         f,
         "foo-0.0.1.crate",
-        &["Cargo.lock", "Cargo.toml", "Cargo.toml.orig", "src/main.rs"],
-        (),
+        &[
+            "Cargo.lock",
+            "Cargo.toml",
+            "Cargo.toml.orig",
+            "src/main.rs",
+            ".cargo_vcs_info.json",
+        ],
+        [(".cargo_vcs_info.json", &vcs_contents)],
     );
 }
 
@@ -1245,15 +1260,16 @@ fn dirty_ignored_sha256() {
     p.change_file("secret.txt", "ignored");
 
     p.cargo("package --list")
-        .with_stderr_data("")
-        .with_stdout_data(str![[r#"
-Cargo.lock
-Cargo.toml
-Cargo.toml.orig
-secret.txt
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] 1 files in the working directory contain changes that were not yet committed into git:
+
 src/lib.rs
 
+to proceed despite this and include the uncommitted changes, pass the `--allow-dirty` flag
+
 "#]])
+        .with_stdout_data(str![""])
         .run();
 }
 
