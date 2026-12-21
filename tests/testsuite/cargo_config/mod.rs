@@ -959,3 +959,67 @@ key = 1
         .with_stderr_data(str![[r#""#]])
         .run();
 }
+
+#[cargo_test]
+fn unmerged_empty_table() {
+    write_config_at(
+        paths::home().join(".cargo/config.toml"),
+        "
+        [build]
+        jobs = 99
+        ",
+    );
+    let sub_folder = paths::root().join("foo/.cargo");
+    write_config_at(
+        sub_folder.join("config.toml"),
+        "
+        [empty]
+        ",
+    );
+
+    cargo_process("config get --merged=no -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# [ROOT]/foo/.cargo/config.toml
+
+# [ROOT]/home/.cargo/config.toml
+build.jobs = 99
+
+
+"##]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+}
+
+#[cargo_test]
+fn unmerged_partial_layer_match() {
+    let sub_folder = common_setup();
+    cargo_process("config get --merged=no build.jobs -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# [ROOT]/home/.cargo/config.toml
+build.jobs = 99
+
+
+"#]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+
+    cargo_process("config get --merged=no alias.sub-example -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# [ROOT]/foo/.cargo/config.toml
+alias.sub-example = ["sub", "example"]
+
+
+"#]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+}
