@@ -1023,3 +1023,208 @@ alias.sub-example = ["sub", "example"]
         .with_stderr_data(str![[r#""#]])
         .run();
 }
+
+#[cargo_test]
+fn list_gated() {
+    cargo_process("config list")
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_toml() {
+    let sub_folder = common_setup();
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_cli() {
+    let sub_folder = common_setup();
+    write_config_at(
+        sub_folder.parent().unwrap().join("cli.toml"),
+        "
+        [build]
+        jobs = 42
+        ",
+    );
+    cargo_process("config list -Zunstable-options --config")
+        .arg("build.rustflags=[\"cli1\",\"cli2\"]")
+        .arg("--config")
+        .arg("cli.toml")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_includes() {
+    let sub_folder = common_setup();
+    fs::write(
+        sub_folder.join("config.toml"),
+        "
+        include = ['other.toml', 'other2.toml']
+        [build]
+        rustflags = [\"--flag-directory\"]
+        ",
+    )
+    .unwrap();
+    fs::write(
+        sub_folder.join("other.toml"),
+        "
+        include = ['nested.toml']
+        [build]
+        rustflags = [\"--flag-other\"]
+        ",
+    )
+    .unwrap();
+    fs::write(
+        sub_folder.join("nested.toml"),
+        "
+        [build]
+        rustflags = [\"--flag-nested\"]
+        ",
+    )
+    .unwrap();
+    fs::write(
+        sub_folder.join("other2.toml"),
+        "
+        [build]
+        rustflags = [\"--flag-other2\"]
+        ",
+    )
+    .unwrap();
+
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_env() {
+    let sub_folder = common_setup();
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .env("CARGO_ALIAS_BAR", "cat dog")
+        .env("CARGO_BUILD_JOBS", "100")
+        .with_status(1)
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_empty_table() {
+    write_config_at(
+        paths::home().join(".cargo/config.toml"),
+        "
+        [build]
+        jobs = 99
+        ",
+    );
+    let sub_folder = paths::root().join("foo/.cargo");
+    write_config_at(
+        sub_folder.join("config.toml"),
+        "
+        [empty]
+        ",
+    );
+
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_empty_nested_table() {
+    write_config_at(
+        paths::home().join(".cargo/config.toml"),
+        "
+        [build]
+        jobs = 99
+        ",
+    );
+    let sub_folder = paths::root().join("foo/.cargo");
+    write_config_at(
+        sub_folder.join("config.toml"),
+        "
+        [a.b]
+        ",
+    );
+
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![[r#"
+[ERROR] unrecognized subcommand 'list'
+
+Usage: cargo config get [OPTIONS] [key]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
