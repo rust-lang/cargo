@@ -434,7 +434,7 @@ pub(crate) fn with_fetch_options(
     gctx: &GlobalContext,
     cb: &mut dyn FnMut(git2::FetchOptions<'_>) -> CargoResult<()>,
 ) -> CargoResult<()> {
-    with_remote_callbacks(git_config, url, gctx, |rcb| {
+    with_remote_callbacks(git_config, url, gctx, true, |rcb| {
         // Create a local anonymous remote in the repository to fetch the url
         let mut opts = git2::FetchOptions::new();
         opts.remote_callbacks(rcb);
@@ -447,13 +447,14 @@ fn with_remote_callbacks<T>(
     git_config: &git2::Config,
     url: &str,
     gctx: &GlobalContext,
+    retry: bool,
     mut cb: impl FnMut(git2::RemoteCallbacks<'_>) -> CargoResult<T>,
 ) -> CargoResult<T> {
     let mut progress = Progress::new("Fetch", gctx);
     let ssh_config = gctx.net_config()?.ssh.as_ref();
     let config_known_hosts = ssh_config.and_then(|ssh| ssh.known_hosts.as_ref());
     let diagnostic_home_config = gctx.diagnostic_home_config();
-    network::retry::with_retry(gctx, || {
+    let mut connect = || {
         // Hack: libgit2 disallows overriding the error from check_cb since v1.8.0,
         // so we store the error additionally and unwrap it later
         let mut check_cb_result = Ok(());
@@ -526,7 +527,13 @@ fn with_remote_callbacks<T>(
             check_cb_result?;
         }
         auth_result
-    })
+    };
+
+    if retry {
+        network::retry::with_retry(gctx, connect)
+    } else {
+        connect()
+    }
 }
 
 #[tracing::instrument(skip(repo, gctx))]
