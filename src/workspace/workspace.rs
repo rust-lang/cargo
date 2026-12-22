@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Component::{CurDir, ParentDir};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -2057,6 +2058,14 @@ impl WorkspaceRootConfig {
                 // as a member.
                 for expanded_path in expanded_paths {
                     if expanded_path.is_dir() {
+                        if used_glob_pattern
+                            && matches!(
+                                expanded_path.components().next_back(),
+                                Some(CurDir | ParentDir)
+                            )
+                        {
+                            continue;
+                        }
                         expanded_list.push((expanded_path, glob));
                     }
                 }
