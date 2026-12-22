@@ -58,7 +58,7 @@ pub mod unused_deps;
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::env;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt::Display;
 use std::fs::{self, File};
 use std::io::{BufRead, BufWriter, Write};
@@ -369,6 +369,7 @@ fn rustc(
     let name = unit.pkg.name();
 
     let root = build_runner.files().output_dir(unit);
+    let incremental = unit.profile.incremental;
 
     // Prepare the native lib state (extra `-L` and `-l` flags).
     let build_script_outputs = Arc::clone(&build_runner.build_script_outputs);
@@ -449,12 +450,7 @@ fn rustc(
     }
     let env_config = Arc::clone(build_runner.bcx.gctx.env_config()?);
     return Ok(Work::new(move |state| {
-        // Remove all files from the out dir to avoid overwriting a file that is hardlinked
-        // outside of build-dir.
-        if root.exists() {
-            paths::remove_dir_all(&root)?;
-        }
-        paths::create_dir_all(&root)?;
+        prepare_out_dir(&root, incremental)?;
 
         // Only at runtime have we discovered what the extra -L and -l
         // arguments are for native libraries, so we process those here. We
@@ -653,6 +649,38 @@ fn rustc(
         }
         Ok(())
     }
+}
+
+fn prepare_out_dir(root: &Path, incremental: bool) -> CargoResult<()> {
+    if !root.exists() {
+        return paths::create_dir_all(root);
+    }
+
+    // Avoid overwriting files hardlinked outside of build-dir.
+    if !incremental || paths::symlink_metadata(root)?.is_symlink() {
+        paths::remove_dir_all(root)?;
+        return paths::create_dir_all(root);
+    }
+
+    let entries = root
+        .read_dir()
+        .with_context(|| format!("failed to read directory `{}`", root.display()))?;
+    for entry in entries {
+        let entry = entry?;
+        let path = entry.path();
+        let file_type = entry.file_type()?;
+        // Reused codegen units can still refer to .dwo files from earlier sessions.
+        // See https://github.com/rust-lang/rust/issues/167153.
+        if file_type.is_file() && path.extension() == Some(OsStr::new("dwo")) {
+            continue;
+        }
+        if file_type.is_dir() {
+            paths::remove_dir_all(path)?;
+        } else {
+            paths::remove_file(path)?;
+        }
+    }
+    Ok(())
 }
 
 fn verbose_if_simple_exit_code(err: Error) -> Error {

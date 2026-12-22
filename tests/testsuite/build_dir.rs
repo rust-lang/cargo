@@ -64,6 +64,53 @@ fn binary_with_debug() {
 "#]]);
 }
 
+/// Regression test for https://github.com/rust-lang/cargo/issues/17867
+#[cfg(target_os = "linux")]
+#[cargo_test]
+fn incremental_rebuild_preserves_referenced_dwo_files() {
+    let p = project()
+        .file(
+            "src/main.rs",
+            r#"mod a; fn main() { println!("{}", a::value()); }"#,
+        )
+        .file("src/a.rs", "pub fn value() -> u64 { 1 }")
+        .build();
+
+    let build = || {
+        p.cargo("build")
+            .env("CARGO_INCREMENTAL", "1")
+            .env("CARGO_PROFILE_DEV_SPLIT_DEBUGINFO", "unpacked")
+            .run();
+    };
+    build();
+    let dwo_files: Vec<_> = p
+        .glob("target/debug/build/foo/*/out/*.dwo")
+        .map(Result::unwrap)
+        .collect();
+    assert!(!dwo_files.is_empty());
+    let stale_object = dwo_files[0].with_file_name("stale.o");
+    std::fs::write(&stale_object, b"").unwrap();
+
+    p.change_file("src/a.rs", "pub fn value() -> u64 { 2 }");
+    build();
+
+    assert_not_exists(&stale_object);
+    // Reused codegen units can still refer to .dwo files from the first build.
+    let binary = std::fs::read(p.bin("foo")).unwrap();
+    let mut found_reference = false;
+    for path in &dwo_files {
+        let name = path.file_name().unwrap().as_encoded_bytes();
+        if memchr::memmem::find(&binary, name).is_some() {
+            found_reference = true;
+            assert_exists(path);
+        }
+    }
+    assert!(
+        found_reference,
+        "expected the rebuilt binary to reference a .dwo file from the first build"
+    );
+}
+
 #[cargo_test]
 fn binary_with_release() {
     let p = project()
