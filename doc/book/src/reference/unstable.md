@@ -1377,7 +1377,8 @@ timeout = 300  # in seconds
 The `cargo config` subcommand provides a way to display the configuration
 files that cargo loads. It currently includes the `get` subcommand (which
 can take an optional config key to display) and the `list` subcommand
-(which displays unmerged configuration values with their origin).
+(which displays unmerged configuration values with their origin, optionally
+filtered by `--scope`).
 
 ```console
 cargo +nightly -Zunstable-options config get build.rustflags

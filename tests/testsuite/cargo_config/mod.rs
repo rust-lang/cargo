@@ -1133,16 +1133,21 @@ target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.t
         .arg("cli.toml")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![""])
-        .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
+        .with_stdout_data(str![[r##"
+# [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
 
-Usage: cargo config list [OPTIONS]
 
-For more information, try '--help'.
-
-"#]])
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1238,31 +1243,57 @@ target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.t
     cargo_process("config list --scope local -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![""])
-        .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
+        .with_stdout_data(str![[r##"
+# [ROOT]/foo/.cargo/config.toml
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+include = [
+    "other.toml", # [ROOT]/foo/.cargo/config.toml
+    "other2.toml", # [ROOT]/foo/.cargo/config.toml
+]
 
-Usage: cargo config list [OPTIONS]
+# [ROOT]/foo/.cargo/other2.toml
+build.rustflags = [
+    "--flag-other2", # [ROOT]/foo/.cargo/other2.toml
+]
 
-For more information, try '--help'.
+# [ROOT]/foo/.cargo/other.toml
+build.rustflags = [
+    "--flag-other", # [ROOT]/foo/.cargo/other.toml
+]
+include = [
+    "nested.toml", # [ROOT]/foo/.cargo/other.toml
+]
 
-"#]])
+# [ROOT]/foo/.cargo/nested.toml
+build.rustflags = [
+    "--flag-nested", # [ROOT]/foo/.cargo/nested.toml
+]
+
+
+"##]])
+        .with_stderr_data(str![""])
         .run();
 
     cargo_process("config list --scope user -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![""])
-        .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
+        .with_stdout_data(str![[r##"
+# [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
 
-Usage: cargo config list [OPTIONS]
 
-For more information, try '--help'.
-
-"#]])
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1311,16 +1342,19 @@ target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.t
         .masquerade_as_nightly_cargo(&["cargo-config"])
         .env("CARGO_ALIAS_BAR", "cat dog")
         .env("CARGO_BUILD_JOBS", "100")
-        .with_status(1)
-        .with_stdout_data(str![""])
-        .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
+        .with_stdout_data(str![[r##"
+# [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
 
-Usage: cargo config list [OPTIONS]
 
-For more information, try '--help'.
-
-"#]])
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1360,31 +1394,20 @@ build.jobs = 99 # [ROOT]/home/.cargo/config.toml
     cargo_process("config list --scope local -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![""])
-        .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
-
-Usage: cargo config list [OPTIONS]
-
-For more information, try '--help'.
-
-"#]])
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![""])
         .run();
 
     cargo_process("config list --scope user -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![""])
-        .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
+        .with_stdout_data(str![[r#"
+# [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
 
-Usage: cargo config list [OPTIONS]
-
-For more information, try '--help'.
 
 "#]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1431,9 +1454,8 @@ fn list_scope_invalid() {
         .with_status(1)
         .with_stdout_data(str![""])
         .with_stderr_data(str![[r#"
-[ERROR] unexpected argument '--scope' found
-
-Usage: cargo config list [OPTIONS]
+[ERROR] invalid value 'cli' for '--scope <scope>'
+  [possible values: user, local]
 
 For more information, try '--help'.
 
