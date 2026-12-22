@@ -240,8 +240,14 @@ impl<'gctx> GitSource<'gctx> {
 
                 let locked_rev = locked_rev.clone().into();
                 let manifest_reference = self.source_id.borrow().git_reference().unwrap();
-                self.remote
-                    .checkout(&db_path, db, manifest_reference, &locked_rev, self.gctx)?
+                self.remote.checkout(
+                    &db_path,
+                    db,
+                    manifest_reference,
+                    &locked_rev,
+                    git2::ObjectFormat::Sha1,
+                    self.gctx,
+                )?
             }
         };
         Ok((db, actual_rev))
