@@ -76,9 +76,6 @@ fn fetch_with_libgit2() {
         .env("CARGO_NET_GIT_FETCH_WITH_CLI", "false")
         .with_stderr_data(str![[r#"
 [UPDATING] git repository `[ROOTURL]/dep1`
-[WARNING] spurious network error (3 tries remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
-[WARNING] spurious network error (2 tries remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
-[WARNING] spurious network error (1 try remaining): the remote uses sha256 object ids, but the repository uses sha1; class=Net (12)
 [LOCKING] 1 package to highest compatible version
 [CHECKING] dep1 v1.0.0 ([ROOTURL]/dep1#[..])
 [CHECKING] foo v0.0.0 ([ROOT]/foo)

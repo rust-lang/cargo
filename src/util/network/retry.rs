@@ -217,7 +217,15 @@ fn maybe_spurious(err: &Error) -> bool {
             git2::ErrorClass::Net
             | git2::ErrorClass::Os
             | git2::ErrorClass::Zlib
-            | git2::ErrorClass::Http => return git_err.code() != git2::ErrorCode::Certificate,
+            | git2::ErrorClass::Http => {
+                // A remote in another object format is a network error in libgit2
+                // https://github.com/libgit2/libgit2/blob/b12839275d3de04acc82014fd689c507afd8d416/src/libgit2/remote.c#L1061-L1064
+                // we stop here to avoid unnecessary retries
+                let object_format_mismatch = git_err
+                    .message()
+                    .contains(" object ids, but the repository uses ");
+                return git_err.code() != git2::ErrorCode::Certificate && !object_format_mismatch;
+            }
             _ => (),
         }
     }
