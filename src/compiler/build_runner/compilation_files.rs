@@ -295,12 +295,6 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         self.host.build_dir().root()
     }
 
-    /// Returns the host `out` directory path for a given build unit.
-    pub fn host_deps(&self, unit: &Unit) -> PathBuf {
-        let dir = self.pkg_dir(unit);
-        self.host.build_dir().out(&dir)
-    }
-
     /// Returns the `out` directory for the specified unit.
     pub fn out_dir(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
