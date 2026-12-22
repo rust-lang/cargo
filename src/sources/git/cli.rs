@@ -365,9 +365,17 @@ help: upgrade `git` to 2.29 or newer"
         minor: 54,
         patch: 0,
     };
+    let mut object_format_checked = false;
     network::retry::with_retry(gctx, || {
         cmd.exec().map_err(|_error| {
-            let spurious = git_version < min_version_max_retries;
+            let mut spurious = git_version < min_version_max_retries;
+            // A remote in another object format fails every attempt.
+            // Probe remote object format here to avoid accessive retry.
+            if spurious && !object_format_checked {
+                object_format_checked = true;
+                let remote = probe_remote_object_format(url, repo.path());
+                spurious = !remote.is_ok_and(|format| format != repo.object_format());
+            }
             let pr_hint = note_github_pull_request(url).unwrap_or_default();
             let ssh_config_hint = note_ssh_config(gctx).unwrap_or_default().unwrap_or_default();
             let git_config_hint = note_git_config(gctx).unwrap_or_default().unwrap_or_default();
