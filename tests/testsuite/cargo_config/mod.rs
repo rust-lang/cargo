@@ -1126,6 +1126,24 @@ target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.t
 "##]])
         .with_stderr_data(str![""])
         .run();
+
+    cargo_process("config list --scope user -Zunstable-options --config")
+        .arg("build.rustflags=[\"cli1\",\"cli2\"]")
+        .arg("--config")
+        .arg("cli.toml")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1216,6 +1234,36 @@ target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.t
 "##]])
         .with_stderr_data(str![""])
         .run();
+
+    cargo_process("config list --scope local -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+
+    cargo_process("config list --scope user -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1257,6 +1305,23 @@ target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.t
 "##]])
         .with_stderr_data(str![""])
         .run();
+
+    cargo_process("config list --scope local -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .env("CARGO_ALIAS_BAR", "cat dog")
+        .env("CARGO_BUILD_JOBS", "100")
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1291,6 +1356,36 @@ build.jobs = 99 # [ROOT]/home/.cargo/config.toml
 "#]])
         .with_stderr_data(str![""])
         .run();
+
+    cargo_process("config list --scope local -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+
+    cargo_process("config list --scope user -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -1324,5 +1419,24 @@ build.jobs = 99 # [ROOT]/home/.cargo/config.toml
 
 "#]])
         .with_stderr_data(str![[r#""#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_scope_invalid() {
+    let sub_folder = common_setup();
+    cargo_process("config list --scope cli -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] unexpected argument '--scope' found
+
+Usage: cargo config list [OPTIONS]
+
+For more information, try '--help'.
+
+"#]])
         .run();
 }
