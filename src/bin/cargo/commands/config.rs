@@ -30,6 +30,7 @@ pub fn cli() -> Command {
                         .default_value("yes"),
                 ),
         )
+        .subcommand(subcommand("list").about("Display all configuration values"))
 }
 
 pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
@@ -49,6 +50,9 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
                 merged: args.get_one::<String>("merged").map(String::as_str) == Some("yes"),
             };
             cargo_config::get(gctx, &opts)?;
+        }
+        Some(("list", _)) => {
+            cargo_config::list(gctx)?;
         }
         Some((cmd, _)) => {
             unreachable!("unexpected command {}", cmd)

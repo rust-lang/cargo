@@ -1028,13 +1028,10 @@ alias.sub-example = ["sub", "example"]
 fn list_gated() {
     cargo_process("config list")
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
+        .with_status(101)
         .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
-
-Usage: cargo config get [OPTIONS] [key]
-
-For more information, try '--help'.
+[ERROR] the `cargo config` command is unstable, pass `-Z unstable-options` to enable it
+See https://github.com/rust-lang/cargo/issues/9301 for more information about the `cargo config` command.
 
 "#]])
         .run();
@@ -1046,16 +1043,34 @@ fn list_toml() {
     cargo_process("config list -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![[r#""#]])
-        .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
 
-Usage: cargo config get [OPTIONS] [key]
+# local: [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
 
-For more information, try '--help'.
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
 
-"#]])
+
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1075,16 +1090,41 @@ fn list_cli() {
         .arg("cli.toml")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![[r#""#]])
-        .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
+        .with_stdout_data(str![[r##"
+# --config cli option
+build.jobs = 42 # [ROOT]/foo/cli.toml
+build.rustflags = [
+    "cli1", # --config cli option
+    "cli2", # --config cli option
+]
 
-Usage: cargo config get [OPTIONS] [key]
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
 
-For more information, try '--help'.
+# local: [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
 
-"#]])
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1129,16 +1169,52 @@ fn list_includes() {
     cargo_process("config list -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![[r#""#]])
-        .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
 
-Usage: cargo config get [OPTIONS] [key]
+# local: [ROOT]/foo/.cargo/config.toml
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+include = [
+    "other.toml", # [ROOT]/foo/.cargo/config.toml
+    "other2.toml", # [ROOT]/foo/.cargo/config.toml
+]
 
-For more information, try '--help'.
+# local: [ROOT]/foo/.cargo/other2.toml
+build.rustflags = [
+    "--flag-other2", # [ROOT]/foo/.cargo/other2.toml
+]
 
-"#]])
+# local: [ROOT]/foo/.cargo/other.toml
+build.rustflags = [
+    "--flag-other", # [ROOT]/foo/.cargo/other.toml
+]
+include = [
+    "nested.toml", # [ROOT]/foo/.cargo/other.toml
+]
+
+# local: [ROOT]/foo/.cargo/nested.toml
+build.rustflags = [
+    "--flag-nested", # [ROOT]/foo/.cargo/nested.toml
+]
+
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1150,16 +1226,36 @@ fn list_env() {
         .masquerade_as_nightly_cargo(&["cargo-config"])
         .env("CARGO_ALIAS_BAR", "cat dog")
         .env("CARGO_BUILD_JOBS", "100")
-        .with_status(1)
-        .with_stdout_data(str![[r#""#]])
-        .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_ALIAS_BAR=[..]cat dog[..]
+# CARGO_BUILD_JOBS=100
+# CARGO_HOME=[ROOT]/home/.cargo
 
-Usage: cargo config get [OPTIONS] [key]
+# local: [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
 
-For more information, try '--help'.
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
 
-"#]])
+
+"##]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1183,16 +1279,17 @@ fn list_empty_table() {
     cargo_process("config list -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![[r#""#]])
-        .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
+        .with_stdout_data(str![[r#"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
 
-Usage: cargo config get [OPTIONS] [key]
+# user: [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
 
-For more information, try '--help'.
 
 "#]])
+        .with_stderr_data(str![""])
         .run();
 }
 
@@ -1216,15 +1313,16 @@ fn list_empty_nested_table() {
     cargo_process("config list -Zunstable-options")
         .cwd(&sub_folder.parent().unwrap())
         .masquerade_as_nightly_cargo(&["cargo-config"])
-        .with_status(1)
-        .with_stdout_data(str![[r#""#]])
-        .with_stderr_data(str![[r#"
-[ERROR] unrecognized subcommand 'list'
+        .with_stdout_data(str![[r#"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
 
-Usage: cargo config get [OPTIONS] [key]
+# user: [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
 
-For more information, try '--help'.
 
 "#]])
+        .with_stderr_data(str![[r#""#]])
         .run();
 }

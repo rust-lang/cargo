@@ -1375,14 +1375,15 @@ timeout = 300  # in seconds
 * Tracking Issue: [#9301](https://github.com/rust-lang/cargo/issues/9301)
 
 The `cargo config` subcommand provides a way to display the configuration
-files that cargo loads. It currently includes the `get` subcommand which
-can take an optional config value to display.
+files that cargo loads. It currently includes the `get` subcommand (which
+can take an optional config key to display) and the `list` subcommand
+(which displays unmerged configuration values with their origin).
 
 ```console
 cargo +nightly -Zunstable-options config get build.rustflags
 ```
 
-If no config value is included, it will display all config values. See the
+If no config key is passed to `get`, it will display all config values. See the
 `--help` output for more options available.
 
 ## rustc `--print`

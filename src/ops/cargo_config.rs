@@ -7,7 +7,7 @@ use std::str::FromStr;
 use anyhow::{Error, bail, format_err};
 use serde_json::json;
 
-use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext};
+use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext, Scope};
 use crate::util::errors::CargoResult;
 use crate::{drop_eprintln, drop_println};
 
@@ -80,7 +80,15 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
         }
     } else {
         match &opts.format {
-            ConfigFormat::Toml => print_toml_unmerged(gctx, opts.show_origin, &key)?,
+            ConfigFormat::Toml => print_toml_unmerged(
+                gctx,
+                &key,
+                UnmergedOptions {
+                    show_origin: opts.show_origin,
+                    show_scope: false,
+                    skip_empty: false,
+                },
+            )?,
             format => bail!(
                 "the `{}` format does not support --merged=no, try the `toml` format instead",
                 format
@@ -88,6 +96,19 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
         }
     }
     Ok(())
+}
+
+/// Prints the full unmerged configuration for `cargo config list`.
+pub fn list(gctx: &GlobalContext) -> CargoResult<()> {
+    print_toml_unmerged(
+        gctx,
+        &ConfigKey::new(),
+        UnmergedOptions {
+            show_origin: true,
+            show_scope: true,
+            skip_empty: true,
+        },
+    )
 }
 
 /// Checks for environment variables that might be used.
@@ -231,14 +252,39 @@ fn print_json(gctx: &GlobalContext, key: &ConfigKey, cv: &CV, include_key: bool)
     }
 }
 
+struct UnmergedOptions {
+    show_origin: bool,
+    show_scope: bool,
+    skip_empty: bool,
+}
+
 fn print_toml_unmerged(
     gctx: &GlobalContext,
-    show_origin: bool,
     key: &ConfigKey,
+    opts: UnmergedOptions,
 ) -> CargoResult<()> {
+    fn has_printable_value(cv: &CV) -> bool {
+        match cv {
+            CV::Table(table, _) => table.values().any(has_printable_value),
+            CV::Boolean(..) | CV::Integer(..) | CV::String(..) | CV::List(..) => true,
+        }
+    }
+
     let print_table = |def: &Definition, cv: &CV| {
-        drop_println!(gctx, "# {def}");
-        print_toml(gctx, show_origin, &ConfigKey::new(), cv);
+        if opts.skip_empty && !has_printable_value(cv) {
+            return;
+        }
+        let prefix = if opts.show_scope {
+            match def.scope() {
+                Scope::User => "user: ",
+                Scope::Local => "local: ",
+                Scope::Cli | Scope::Environment | Scope::BuiltIn => "",
+            }
+        } else {
+            ""
+        };
+        drop_println!(gctx, "# {prefix}{def}");
+        print_toml(gctx, opts.show_origin, &ConfigKey::new(), cv);
         drop_println!(gctx, "");
     };
     // This removes entries from the given CV so that all that remains is the
