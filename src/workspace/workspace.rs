@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Component::{CurDir, ParentDir};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -2057,15 +2056,14 @@ impl WorkspaceRootConfig {
                 // Check and filter out non-directory paths to prevent pushing such accidental unwanted path
                 // as a member.
                 for expanded_path in expanded_paths {
+                    let is_dot_dir = expanded_path
+                        .to_str()
+                        .and_then(|s| s.rsplit(std::path::is_separator).next())
+                        .is_some_and(|name| matches!(name, "." | ".."));
+                    if used_glob_pattern && is_dot_dir {
+                        continue;
+                    }
                     if expanded_path.is_dir() {
-                        if used_glob_pattern
-                            && matches!(
-                                expanded_path.components().next_back(),
-                                Some(CurDir | ParentDir)
-                            )
-                        {
-                            continue;
-                        }
                         expanded_list.push((expanded_path, glob));
                     }
                 }

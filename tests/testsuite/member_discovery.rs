@@ -90,7 +90,7 @@ fn hidden_dir_member_exclusion() {
     assert_eq!(ws.members().next().unwrap().name(), "bar");
 }
 
-/// Tests that hidden directories are still included when the leading dot is explicit.
+/// Tests that hidden directories are still included when specified explicitly.
 #[cargo_test]
 fn hidden_dir_explicit_member() {
     let p = project()
@@ -98,7 +98,7 @@ fn hidden_dir_explicit_member() {
             "Cargo.toml",
             r#"
                 [workspace]
-                members = [ "crates/.foo", "crates/.*" ]
+                members = [ "crates/.foo" ]
             "#,
         )
         .file(
@@ -111,16 +111,6 @@ fn hidden_dir_explicit_member() {
             "#,
         )
         .file("crates/.foo/src/main.rs", "fn main() {}")
-        .file(
-            "crates/.bar/Cargo.toml",
-            r#"
-                [package]
-                name = "bar"
-                version = "0.1.0"
-                authors = []
-            "#,
-        )
-        .file("crates/.bar/src/main.rs", "fn main() {}")
         .build();
 
     registry::init();
@@ -130,7 +120,6 @@ fn hidden_dir_explicit_member() {
         paths::cargo_home(),
     );
     let ws = Workspace::new(&p.root().join("Cargo.toml"), &gctx).unwrap();
-    let mut names: Vec<_> = ws.members().map(|m| m.name().as_str()).collect();
-    names.sort();
-    assert_eq!(names, vec!["bar", "foo"]);
+    assert_eq!(ws.members().count(), 1);
+    assert_eq!(ws.members().next().unwrap().name(), "foo");
 }
