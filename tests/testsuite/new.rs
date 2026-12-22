@@ -590,3 +590,13 @@ It is recommended to use a different name to avoid problems.
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn existing_repo_ignores_git_dir_env() {
+    // Git hooks set `GIT_DIR`; detection shouldn't depend on it.
+    cargo_process("new foo").run();
+    cargo_process("new foo/bar")
+        .env("GIT_DIR", paths::root().join("nonexistent"))
+        .run();
+    assert!(!paths::root().join("foo/bar/.git").exists());
+}

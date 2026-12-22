@@ -105,3 +105,46 @@ impl FossilRepo {
         Ok(FossilRepo)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixture() -> tempfile::TempDir {
+        let dir = tempfile::TempDir::new().unwrap();
+        let repo = dir.path().join("repo");
+        for sub in ["src", "components/nested", "build"] {
+            std::fs::create_dir_all(repo.join(sub)).unwrap();
+        }
+        std::fs::create_dir_all(dir.path().join("outside")).unwrap();
+        git2::Repository::init(&repo).unwrap();
+        std::fs::write(repo.join(".gitignore"), "components\nbuild/\n").unwrap();
+        dir
+    }
+
+    fn in_git_repo(path: &Path) -> bool {
+        in_git_repo_with_libgit2(path, path)
+    }
+
+    #[test]
+    fn in_git_repo_cases() {
+        let dir = fixture();
+        let cases = [
+            // In the repo
+            ("repo", true),
+            ("repo/src", true),
+            // Ignored
+            ("repo/components", false),
+            ("repo/build", false),
+            ("repo/components/nested", false),
+            // Doesn't exist yet
+            ("repo/missing/deeper", false),
+            // No repo
+            ("outside", false),
+        ];
+        for (rel, expected) in cases {
+            let path = dir.path().join(rel);
+            assert_eq!(in_git_repo(&path), expected, "{rel}");
+        }
+    }
+}
