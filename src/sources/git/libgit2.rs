@@ -530,23 +530,7 @@ pub(crate) fn fetch_with_libgit2(
 ) -> CargoResult<()> {
     debug!(target: "git-fetch", backend = "libgit2");
 
-    static INIT: Once = Once::new();
-    INIT.call_once(|| {
-        // SAFETY:
-        //
-        // The unsafety of the registration function derives from two aspects:
-        //
-        // 1. This call must be synchronized with all other registration calls as
-        //    well as construction of new transports.
-        // 2. The argument is leaked.
-        //
-        // We're clear on point (1) because this is the only `register2` call we make in the
-        // cargo-binary and cargo-library is not officially supported and it is under a lock.
-        // Technically, `git2_curl` also has a lock but that isn't part of their API guarantees.
-        //
-        // We're mostly clear on point (2) because we'd only free it after everything is done anyway
-        unsafe { init_git_transports(gctx) };
-    });
+    configure_git_transports(gctx);
 
     let git_config = git2::Config::open_default()?;
     with_fetch_options(&git_config, remote_url, gctx, &mut |mut opts| {
@@ -594,6 +578,26 @@ pub(crate) fn fetch_with_libgit2(
         }
         Ok(())
     })
+}
+
+fn configure_git_transports(gctx: &GlobalContext) {
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        // SAFETY:
+        //
+        // The unsafety of the registration function derives from two aspects:
+        //
+        // 1. This call must be synchronized with all other registration calls as
+        //    well as construction of new transports.
+        // 2. The argument is leaked.
+        //
+        // We're clear on point (1) because this is the only `register2` call we make in the
+        // cargo-binary and cargo-library is not officially supported and it is under a lock.
+        // Technically, `git2_curl` also has a lock but that isn't part of their API guarantees.
+        //
+        // We're mostly clear on point (2) because we'd only free it after everything is done anyway
+        unsafe { init_git_transports(gctx) };
+    });
 }
 
 /// Configure libgit2 to use libcurl if necessary.
