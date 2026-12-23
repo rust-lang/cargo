@@ -2438,6 +2438,23 @@ fn old_build_units_project() -> (Project, Vec<PathBuf>) {
     (p, old)
 }
 
+/// Deletes the record of a unit. An interrupted build and a Cargo version
+/// without tracking also leave units that have no record.
+fn forget_build_unit(build_dir: &Path, unit: &Path) {
+    let build_dir = build_dir.canonicalize().unwrap();
+    let gctx = GlobalContextBuilder::new().build();
+    let db_path = GlobalCacheTracker::db_path(&gctx).into_path_unlocked();
+    let deleted = rusqlite::Connection::open(db_path)
+        .unwrap()
+        .execute(
+            "DELETE FROM build_unit WHERE path = ?1
+             AND dir_id = (SELECT id FROM build_cache_dir WHERE path = ?2)",
+            [unit, &build_dir].map(|path| path.to_str().unwrap().as_bytes()),
+        )
+        .unwrap();
+    assert_eq!(deleted, 1);
+}
+
 /// Returns the size of a directory as GC calculates it.
 fn dir_size(path: &Path) -> u64 {
     cargo_util::du(path, &[]).unwrap()
@@ -3056,6 +3073,62 @@ fn clean_max_build_dir_size_protects_dependencies() {
 
 "#]])
         .run();
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_untracked_units() {
+    let (p, old) = old_build_units_project();
+    let build_dir = p.build_dir();
+    for path in &old {
+        forget_build_unit(&build_dir, path);
+    }
+    let units = build_units();
+    clean_gc_build_dir_size(&p, 0, "--dry-run").run();
+    assert_eq!(build_units(), units);
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(1))
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+    assert_eq!(build_unit_dirs_on_disk(&build_dir).len(), 3);
+    assert_eq!(build_units().len(), 1);
+
+    // A later successful build does not use them.
+    p.cargo("check").run();
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+    let dirs = build_unit_dirs_on_disk(&build_dir);
+    assert_eq!(dirs.len(), 3);
+    assert!(old.iter().all(|path| dirs.contains(path)));
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_untracked_units_in_nested_dirs() {
+    let p = project().file("src/lib.rs", "").build();
+    // The unit in `nested` is also visible from `target`.
+    p.cargo("check").run();
+    p.cargo("check --target-dir target/nested").run();
+    let tracked = || {
+        build_units()
+            .into_iter()
+            .map(|(dir, path, _)| (dir, path))
+            .collect::<Vec<_>>()
+    };
+    let units = tracked();
+    assert_eq!(units.len(), 2);
+    for (dir, path) in &units {
+        forget_build_unit(dir, path);
+    }
+
+    clean_gc_build_dir_size(&p, 0, "").run();
+    assert!(tracked().is_empty());
 }
 
 #[cargo_test]
