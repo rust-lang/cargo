@@ -143,6 +143,8 @@ use crate::workspace::Workspace;
 use crate::workspace::gc::GcOpts;
 use crate::{CargoResult, GlobalContext};
 
+mod build_unit_gc;
+
 /// The filename of the database.
 const GLOBAL_CACHE_FILENAME: &str = ".global-cache";
 
@@ -834,23 +836,48 @@ impl GlobalCacheTracker {
         Ok(())
     }
 
-    /// Deletes workspace target and build directories that have not been
-    /// used since the given age.
-    pub fn clean_workspace_builds(
+    /// Deletes build caches based on the age and size limits in the given options.
+    #[tracing::instrument(skip_all)]
+    pub fn clean_build_cache(
         &mut self,
         clean_ctx: &mut CleanContext<'_>,
-        max_age: Duration,
+        gc_opts: &GcOpts,
     ) -> CargoResult<()> {
-        self.clean_workspace_builds_inner(clean_ctx, max_age)
-            .context("failed to clean workspace target and build directories")
+        // Apply the age limit first. Otherwise, an expired directory nested in an
+        // active build directory counts toward the size limit of the active one,
+        // and we could delete units that would fit without it.
+        let removed_dirs = match gc_opts.max_build_age {
+            Some(max_age) => self
+                .clean_workspace_builds(clean_ctx, max_age)
+                .context("failed to clean workspace target and build directories")?,
+            None => Vec::new(),
+        };
+        let Some(max_size) = gc_opts.max_build_dir_size else {
+            return Ok(());
+        };
+        let tx = self.conn.transaction()?;
+        // A dry run leaves the expired directories on disk, so pass them on to
+        // exclude them from the size and the summary.
+        build_unit_gc::clean(&tx, clean_ctx, max_size, &removed_dirs)
+            .context("failed to clean build units")?;
+        if clean_ctx.dry_run {
+            tx.rollback()?;
+        } else {
+            tx.commit()?;
+        }
+        Ok(())
     }
 
+    /// Deletes workspace target and build directories that have not been
+    /// used since the given age.
+    ///
+    /// Returns the absolute paths selected for removal, even with `--dry-run`.
     #[tracing::instrument(skip_all)]
-    fn clean_workspace_builds_inner(
+    fn clean_workspace_builds(
         &mut self,
         clean_ctx: &mut CleanContext<'_>,
         max_age: Duration,
-    ) -> CargoResult<()> {
+    ) -> CargoResult<Vec<PathBuf>> {
         let max_age = now().saturating_sub(max_age.as_secs());
         let tx = self.conn.transaction()?;
         let delete_paths = Self::get_workspace_builds_to_clean(&tx, clean_ctx.gctx, max_age)?;
@@ -862,7 +889,7 @@ impl GlobalCacheTracker {
         } else {
             tx.commit()?;
         }
-        Ok(())
+        Ok(delete_paths)
     }
 
     /// Returns workspace target and build directories to delete that have not

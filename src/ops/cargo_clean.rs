@@ -414,6 +414,10 @@ impl<'gctx> CleanContext<'gctx> {
     }
 
     pub fn rm_rf(&mut self, path: &Path) -> CargoResult<()> {
+        self.rm_rf_except(path, &HashSet::default())
+    }
+
+    fn rm_rf_except(&mut self, path: &Path, removed_dirs: &HashSet<&Path>) -> CargoResult<()> {
         let meta = match fs::symlink_metadata(path) {
             Ok(meta) => meta,
             Err(e) => {
@@ -449,7 +453,14 @@ impl<'gctx> CleanContext<'gctx> {
             return rm_file(path, Ok(meta));
         }
 
-        for entry in walkdir::WalkDir::new(path).contents_first(true) {
+        // WalkDir can only skip a subtree if it visits the directory first.
+        // Real removals need children first, but a dry run can skip directories
+        // that an earlier cleanup already counted.
+        let entries = walkdir::WalkDir::new(path)
+            .contents_first(!self.dry_run || removed_dirs.is_empty())
+            .into_iter()
+            .filter_entry(|e| !e.file_type().is_dir() || !removed_dirs.contains(e.path()));
+        for entry in entries {
             let entry = entry?;
             self.progress.on_clean()?;
             if self.dry_run {
@@ -515,13 +526,23 @@ impl<'gctx> CleanContext<'gctx> {
     /// generate an error. This only generates an error for other issues, like
     /// not being able to write to the console.
     pub fn remove_paths(&mut self, paths: &[PathBuf]) -> CargoResult<()> {
+        self.remove_paths_except(paths, &HashSet::default())
+    }
+
+    /// Like [`Self::remove_paths`], but a dry run skips `removed_dirs`, which an
+    /// earlier cleanup already counted.
+    pub fn remove_paths_except(
+        &mut self,
+        paths: &[PathBuf],
+        removed_dirs: &HashSet<&Path>,
+    ) -> CargoResult<()> {
         let num_paths = paths
             .iter()
             .map(|path| walkdir::WalkDir::new(path).into_iter().count())
             .sum();
         self.progress = Box::new(CleaningFolderBar::new(self.gctx, num_paths));
         for path in paths {
-            self.rm_rf(path)?;
+            self.rm_rf_except(path, removed_dirs)?;
         }
         Ok(())
     }
