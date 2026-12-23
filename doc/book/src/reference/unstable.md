@@ -2512,5 +2512,5 @@ for more information.
 
 ## mem-stats
 
-Reporting peak memory usage in `--timings` HTML output was stabilized in Rust 1.103.
+Reporting peak memory usage in `--timings` HTML output was stabilized in Rust 1.102.
 See [the timings doc](timings.md#reading-the-graphs) for more information.
