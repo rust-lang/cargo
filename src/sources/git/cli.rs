@@ -70,6 +70,17 @@ impl GitVersion {
     }
 }
 
+impl std::fmt::Display for GitVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let GitVersion {
+            major,
+            minor,
+            patch,
+        } = self;
+        write!(f, "{major}.{minor}.{patch}")
+    }
+}
+
 impl std::str::FromStr for GitVersion {
     type Err = anyhow::Error;
 
