@@ -50,6 +50,11 @@ pub(crate) fn git_version() -> Option<GitVersion> {
     *CACHE.get_or_init(git_version)
 }
 
+const GIT_NOT_AVAILABLE: &str = "`git` is not available
+help: to still use `git` for fetching, please install it
+help: to use Cargo's native git support, re-try with `net.git-fetch-with-cli = false`
+https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli";
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[allow(unused)]
 pub(crate) struct GitVersion {
@@ -160,12 +165,7 @@ pub(crate) fn fetch_with_cli(
     debug!(target: "git-fetch", backend = "git-cli");
 
     let Some(git_version) = git_version() else {
-        anyhow::bail!(
-            "`git` is not available
-help: to still use `git` for fetching, please install it
-help: to use Cargo's native git support, re-try with `net.git-fetch-with-cli = false`
-https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli"
-        );
+        anyhow::bail!(GIT_NOT_AVAILABLE);
     };
 
     let mut cmd = ProcessBuilder::new("git");
