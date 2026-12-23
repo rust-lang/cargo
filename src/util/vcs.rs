@@ -3,15 +3,22 @@ use std::path::Path;
 use cargo_util::ProcessBuilder;
 use cargo_util::paths;
 
+use crate::sources::git::{in_git_repo_with_cli, should_detect_repo_with_cli};
 use crate::util::CargoResult;
+use crate::util::GlobalContext;
 
 // Check if we are in an existing repo. We define that to be true if either:
 //
 // 1. We are in a git repo and the path to the new package is not an ignored
 //    path in that repo.
 // 2. We are in an HG repo.
-pub fn existing_vcs_repo(path: &Path, cwd: &Path) -> bool {
-    in_git_repo_with_libgit2(path, cwd) || HgRepo::discover(path, cwd).is_ok()
+pub fn existing_vcs_repo(path: &Path, cwd: &Path, gctx: &GlobalContext) -> bool {
+    let in_git_repo = if should_detect_repo_with_cli(gctx) {
+        in_git_repo_with_cli(path)
+    } else {
+        in_git_repo_with_libgit2(path, cwd)
+    };
+    in_git_repo || HgRepo::discover(path, cwd).is_ok()
 }
 
 /// Git repo detection via libgit2.
@@ -123,7 +130,16 @@ mod tests {
     }
 
     fn in_git_repo(path: &Path) -> bool {
-        in_git_repo_with_libgit2(path, path)
+        let libgit2 = in_git_repo_with_libgit2(path, path);
+        if std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_ok()
+        {
+            let cli = in_git_repo_with_cli(path);
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {path:?}");
+        }
+        libgit2
     }
 
     #[test]

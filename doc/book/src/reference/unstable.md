@@ -1543,6 +1543,7 @@ Valid operations are the following:
 * `shallow-deps` - perform a shallow clone of git dependencies.
 * `checkout` - check out git dependencies with the `git` CLI
 * `resolve-ref` - resolve git references (branches, tags, revs) with the `git` CLI
+* `vcs-detection` - detect existing git repositories with the `git` CLI
 
 **Details on shallow clones**
 
