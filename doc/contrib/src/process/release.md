@@ -149,16 +149,48 @@ affected package. Then you need to work with the Release Team to get a release
 published to crates.io.[^release-problem]
 
 Some packages are not published automatically because they are not part of the
-Rust release train. This currently only includes the [`home`] package. These
-are published manually on an as-needed or as-requested basis by whoever has
-permissions (currently [@ehuss] or the Release/Infra team)[^fix-manual-release].
+Rust release train. This currently only includes the [`home`] package.
+A Cargo team member can publish it as needed.
+
+1. bump its version in a PR
+2. run the [`release-home` workflow] on the `master` branch from GitHub Actions.[^home-tag]
 
 [^release-problem]: Unfortunately there are some complications with this process. See <https://github.com/rust-lang/cargo/issues/14538> for more detail, and thoughts on how to improve this.
 
-[^fix-manual-release]: This should be fixed, see [crate ownership policy](https://forge.rust-lang.org/policies/crate-ownership.html) about removing ownership. Also see <https://github.com/rust-lang/cargo/issues/14538> for problems with tagging. In general, these should be published from GitHub Actions, but we don't have the infrastructure set up for that, yet.
+[^home-tag]: These releases are not tagged. See <https://github.com/rust-lang/cargo/issues/14538>.
 
 [`home`]: https://github.com/rust-lang/cargo/tree/master/crates/home
+[`release-home` workflow]: https://github.com/rust-lang/cargo/actions/workflows/release-home.yml
 [`publish.py` script]: https://github.com/rust-lang/cargo/blob/master/publish.py
+
+### Adding a new publishable crate
+
+The release workflow publishes crates via [Trusted Publishing], which the infra team manages.
+
+To set up a new crate, you'll need to follow these in order:
+
+1. Publish its first `0.0.0` version manually from your own crates.io account.
+2. Invite [`rust-lang-owner`] to own it.
+   For example, run  `cargo owner --add rust-lang-owner <crate>`.
+3. Open a PR to the [`rust-lang/team`] repo that adds the new crate to the `[[crates-io]]` section in [`repos/rust-lang/cargo.toml`]
+4. Open a PR to the cargo repo that
+   * adds the new crate to `TO_PUBLISH` in the [`publish.py` script]
+   * adds the new crate to `crates_not_checked` in [`crates/xtask-bump-check/src/xtask.rs`]
+     (drop it after the release workflow first publishes the crate)
+5. Ask in [`#t-infra`] for help merge the team PR and kick your account off the new crate.
+   See [#t-infra > Transfer `cargo-util-config`][transfer-crate-example] as an example.
+
+The steps above must finish before the `TO_PUBLISH` change reaches a stable release,
+Otherwise it would block other existing crates' release process.
+Better finish them all in the same nightly release before beta cutoff.
+
+[Trusted Publishing]: https://forge.rust-lang.org/infra/docs/trusted-publishing.html
+[`rust-lang-owner`]: https://crates.io/users/rust-lang-owner
+[`rust-lang/team`]: https://github.com/rust-lang/team
+[`repos/rust-lang/cargo.toml`]: https://github.com/rust-lang/team/blob/main/repos/rust-lang/cargo.toml
+[`crates/xtask-bump-check/src/xtask.rs`]: https://github.com/rust-lang/cargo/blob/master/crates/xtask-bump-check/src/xtask.rs
+[`#t-infra`]: https://rust-lang.zulipchat.com/#narrow/channel/242791-t-infra
+[transfer-crate-example]: https://rust-lang.zulipchat.com/#narrow/channel/242791-t-infra/topic/.E2.9C.94.20Transfer.20.60cargo-util-config.60/with/639343062
 
 ## Beta backports
 
