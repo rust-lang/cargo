@@ -852,28 +852,9 @@ fn mk(gctx: &GlobalContext, opts: &MkOptions<'_>) -> CargoResult<()> {
         }
 
         let default_file_content: &[u8] = if i.bin {
-            b"\
-fn main() {
-    println!(\"Hello, world!\");
-}
-"
+            include_bytes!("template_main.rs")
         } else {
-            b"\
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
-"
+            include_bytes!("template_lib.rs")
         };
 
         if !path_of_source_file.is_file() {
