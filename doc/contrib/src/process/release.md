@@ -149,15 +149,18 @@ affected package. Then you need to work with the Release Team to get a release
 published to crates.io.[^release-problem]
 
 Some packages are not published automatically because they are not part of the
-Rust release train. This currently only includes the [`home`] package. These
-are published manually on an as-needed or as-requested basis by whoever has
-permissions (currently [@ehuss] or the Release/Infra team)[^fix-manual-release].
+Rust release train. This currently only includes the [`home`] package.
+A Cargo team member can publish it as needed.
+
+1. bump its version in a PR
+2. run the [`release-home` workflow] on the `master` branch from GitHub Actions.[^home-tag]
 
 [^release-problem]: Unfortunately there are some complications with this process. See <https://github.com/rust-lang/cargo/issues/14538> for more detail, and thoughts on how to improve this.
 
-[^fix-manual-release]: This should be fixed, see [crate ownership policy](https://forge.rust-lang.org/policies/crate-ownership.html) about removing ownership. Also see <https://github.com/rust-lang/cargo/issues/14538> for problems with tagging. In general, these should be published from GitHub Actions, but we don't have the infrastructure set up for that, yet.
+[^home-tag]: These releases are not tagged. See <https://github.com/rust-lang/cargo/issues/14538>.
 
 [`home`]: https://github.com/rust-lang/cargo/tree/master/crates/home
+[`release-home` workflow]: https://github.com/rust-lang/cargo/actions/workflows/release-home.yml
 [`publish.py` script]: https://github.com/rust-lang/cargo/blob/master/publish.py
 
 ## Beta backports
