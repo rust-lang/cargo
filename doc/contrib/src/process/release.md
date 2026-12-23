@@ -163,6 +163,35 @@ A Cargo team member can publish it as needed.
 [`release-home` workflow]: https://github.com/rust-lang/cargo/actions/workflows/release-home.yml
 [`publish.py` script]: https://github.com/rust-lang/cargo/blob/master/publish.py
 
+### Adding a new publishable crate
+
+The release workflow publishes crates via [Trusted Publishing], which the infra team manages.
+
+To set up a new crate, you'll need to follow these in order:
+
+1. Publish its first `0.0.0` version manually from your own crates.io account.
+2. Invite [`rust-lang-owner`] to own it.
+   For example, run  `cargo owner --add rust-lang-owner <crate>`.
+3. Open a PR to the [`rust-lang/team`] repo that adds the new crate to the `[[crates-io]]` section in [`repos/rust-lang/cargo.toml`]
+4. Open a PR to the cargo repo that
+   * adds the new crate to `TO_PUBLISH` in the [`publish.py` script]
+   * adds the new crate to `crates_not_checked` in [`crates/xtask-bump-check/src/xtask.rs`]
+     (drop it after the release workflow first publishes the crate)
+5. Ask in [`#t-infra`] for help merge the team PR and kick your account off the new crate.
+   See [#t-infra > Transfer `cargo-util-config`][transfer-crate-example] as an example.
+
+The steps above must finish before the `TO_PUBLISH` change reaches a stable release,
+Otherwise it would block other existing crates' release process.
+Better finish them all in the same nightly release before beta cutoff.
+
+[Trusted Publishing]: https://forge.rust-lang.org/infra/docs/trusted-publishing.html
+[`rust-lang-owner`]: https://crates.io/users/rust-lang-owner
+[`rust-lang/team`]: https://github.com/rust-lang/team
+[`repos/rust-lang/cargo.toml`]: https://github.com/rust-lang/team/blob/main/repos/rust-lang/cargo.toml
+[`crates/xtask-bump-check/src/xtask.rs`]: https://github.com/rust-lang/cargo/blob/master/crates/xtask-bump-check/src/xtask.rs
+[`#t-infra`]: https://rust-lang.zulipchat.com/#narrow/channel/242791-t-infra
+[transfer-crate-example]: https://rust-lang.zulipchat.com/#narrow/channel/242791-t-infra/topic/.E2.9C.94.20Transfer.20.60cargo-util-config.60/with/639343062
+
 ## Beta backports
 
 If there is a regression or major problem detected during the beta phase, it
