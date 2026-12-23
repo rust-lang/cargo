@@ -194,8 +194,6 @@
   [#17637](https://github.com/rust-lang/cargo/pull/17637)
 - Embed man pages without a tarball
   [#17640](https://github.com/rust-lang/cargo/pull/17640)
-- Clean the `out` directory of a unit before compilation
-  [#17675](https://github.com/rust-lang/cargo/pull/17675)
 - Don't initialize windows-specific code on all platforms
   [#17615](https://github.com/rust-lang/cargo/pull/17615)
 - Simplify dependency source validation
