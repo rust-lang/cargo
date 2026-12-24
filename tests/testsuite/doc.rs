@@ -41,7 +41,7 @@ fn simple() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -80,7 +80,7 @@ fn doc_twice() {
     p.cargo("doc")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -88,7 +88,7 @@ fn doc_twice() {
 
     p.cargo("doc")
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -123,8 +123,8 @@ fn doc_deps() {
 [DOCUMENTING] bar v0.0.1 ([ROOT]/foo/bar)
 [CHECKING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -146,7 +146,7 @@ fn doc_deps() {
     // Make sure it doesn't recompile.
     p.cargo("doc")
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -183,7 +183,7 @@ fn doc_no_deps() {
 [LOCKING] 1 package to highest compatible version
 [CHECKING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -321,8 +321,8 @@ fn doc_multiple_targets_same_name() {
  = [NOTE] this is a known bug where multiple crates with the same name use the same path; see <https://github.com/rust-lang/cargo/issues/6313>
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo_lib/index.html and 1 other file
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered())
         .run();
@@ -437,7 +437,7 @@ fn doc_lib_bin_same_name_documents_lib() {
     p.cargo("doc")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -472,7 +472,7 @@ fn doc_lib_bin_same_name_documents_lib_when_requested() {
     p.cargo("doc --lib")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -494,7 +494,7 @@ fn doc_lib_bin_same_name_with_dash() {
     p.cargo("doc")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo-bar v1.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo_bar/index.html
 
 "#]])
@@ -535,8 +535,8 @@ fn doc_lib_bin_same_name_documents_named_bin_when_requested() {
  = [NOTE] this is a known bug where multiple crates with the same name use the same path; see <https://github.com/rust-lang/cargo/issues/6313>
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered())
         .run();
@@ -577,8 +577,8 @@ fn doc_lib_bin_same_name_documents_bins_when_requested() {
  = [NOTE] this is a known bug where multiple crates with the same name use the same path; see <https://github.com/rust-lang/cargo/issues/6313>
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered())
         .run();
@@ -623,8 +623,8 @@ fn doc_lib_bin_example_same_name_documents_named_example_when_requested() {
             str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/ex1/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -680,8 +680,8 @@ fn doc_lib_bin_example_same_name_documents_examples_when_requested() {
             str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/ex1/index.html and 1 other file
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -743,8 +743,8 @@ fn doc_dash_p() {
 [DOCUMENTING] b v0.0.1 ([ROOT]/foo/b)
 [CHECKING] b v0.0.1 ([ROOT]/foo/b)
 [DOCUMENTING] a v0.0.1 ([ROOT]/foo/a)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/a/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -771,7 +771,7 @@ fn doc_all_exclude() {
     p.cargo("doc --workspace --exclude baz")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html
 
 "#]])
@@ -797,7 +797,7 @@ fn doc_all_exclude_glob() {
     p.cargo("doc --workspace --exclude '*z'")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html
 
 "#]])
@@ -1084,8 +1084,8 @@ fn features() {
 [CHECKING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1101,8 +1101,8 @@ fn features() {
 [CHECKING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1116,8 +1116,8 @@ fn features() {
             str![[r#"
 [DOCUMENTING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1189,8 +1189,8 @@ fn rerun_bin_doc_when_lib_rebuilt_after_lib_doc() {
 [DIRTY] foo v0.0.1 ([ROOT]/foo): the dependency `foo` was rebuilt ([TIME_DIFF_AFTER_LAST_BUILD])
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustdoc [..]--crate-name cli [..]`
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/cli/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1202,8 +1202,8 @@ fn rerun_bin_doc_when_lib_rebuilt_after_lib_doc() {
             str![[r#"
 [FRESH] bar v0.0.1 ([ROOT]/foo/bar)
 [FRESH] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/cli/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1286,8 +1286,8 @@ fn doc_all_workspace() {
 [CHECKING] bar v0.1.0 ([ROOT]/foo/bar)
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html and 1 other file
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1327,9 +1327,9 @@ fn doc_all_workspace_verbose() {
 [CHECKING] bar v0.1.0 ([ROOT]/foo/bar)
 [RUNNING] `rustc [..]
 [RUNNING] `rustdoc [..]
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1359,8 +1359,8 @@ fn doc_all_virtual_manifest() {
             str![[r#"
 [DOCUMENTING] baz v0.1.0 ([ROOT]/foo/baz)
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html and 1 other file
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1389,9 +1389,9 @@ fn doc_virtual_manifest_all_implied() {
         .with_stderr_data(
             str![[r#"
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html and 1 other file
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
 [DOCUMENTING] baz v0.1.0 ([ROOT]/foo/baz)
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1418,7 +1418,7 @@ fn doc_virtual_manifest_one_project() {
     p.cargo("doc -p bar")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html
 
 "#]])
@@ -1444,7 +1444,7 @@ fn doc_virtual_manifest_glob() {
     p.cargo("doc -p '*z'")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] baz v0.1.0 ([ROOT]/foo/baz)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/baz/index.html
 
 "#]])
@@ -1491,8 +1491,8 @@ fn doc_all_member_dependency_same_name() {
 [DOCUMENTING] bar v0.1.0
 [CHECKING] bar v0.1.0
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/bar/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered())
         .run();
@@ -1521,8 +1521,8 @@ fn doc_workspace_open_help_message() {
             str![[r#"
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo/foo)
 [DOCUMENTING] bar v0.1.0 ([ROOT]/foo/bar)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [OPENING] [ROOT]/foo/target/doc/bar/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1583,7 +1583,7 @@ fn open_no_doc_crate() {
         .env("BROWSER", "do_not_run_me")
         .with_status(101)
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [ERROR] cannot open specified crate's documentation: no documentation generated
 
 "#]])
@@ -1618,7 +1618,7 @@ fn doc_workspace_open_different_library_and_package_names() {
         .env("BROWSER", tools::echo())
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [OPENING] [ROOT]/foo/target/doc/foolib/index.html
 
 "#]])
@@ -1678,7 +1678,7 @@ fn doc_workspace_open_binary() {
         .env("BROWSER", tools::echo())
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [OPENING] [ROOT]/foo/target/doc/foobin/index.html
 
 "#]])
@@ -1719,8 +1719,8 @@ fn doc_workspace_open_binary_and_library() {
             str![[r#"
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo/foo)
 [CHECKING] foo v0.1.0 ([ROOT]/foo/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [OPENING] [ROOT]/foo/target/doc/foolib/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1871,7 +1871,6 @@ fn doc_private_ws() {
 [RUNNING] `rustdoc [..] b/src/lib.rs [..]--document-private-items[..]
 [WARNING] `b` (lib) generated 1 warning
 [RUNNING] `rustdoc [..] b/src/bin/b-cli.rs [..]--document-private-items[..]
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/a/index.html
 [GENERATED] [ROOT]/foo/target/doc/b/index.html
 [GENERATED] [ROOT]/foo/target/doc/b_cli/index.html
@@ -1924,8 +1923,8 @@ fn doc_cap_lints() {
 [DOCUMENTING] a v0.5.0 ([..])
 [CHECKING] a v0.5.0 ([..])
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -2225,7 +2224,7 @@ fn bin_private_items() {
     p.cargo("doc")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -2290,8 +2289,8 @@ fn bin_private_items_deps() {
 [DOCUMENTING] bar v0.0.1 ([ROOT]/foo/bar)
 [CHECKING] bar v0.0.1 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -2327,7 +2326,7 @@ fn crate_versions() {
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v1.2.4 ([ROOT]/foo)
 [RUNNING] `rustdoc --edition=2015 --crate-type lib --crate-name foo src/lib.rs [..]--crate-version 1.2.4`
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -2749,7 +2748,7 @@ fn doc_fingerprint_unusual_behavior() {
     p.cargo("doc")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -2813,7 +2812,7 @@ fn lib_before_bin() {
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustdoc --edition=2015 --crate-type lib --crate-name foo src/lib.rs [..]
 [RUNNING] `rustdoc --edition=2015 --crate-type bin --crate-name somebin src/bin/somebin.rs [..]
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 [GENERATED] [ROOT]/foo/target/doc/somebin/index.html
 
@@ -2867,7 +2866,7 @@ fn doc_lib_false() {
 [CHECKING] bar v0.1.0 ([ROOT]/foo/bar)
 [CHECKING] foo v0.1.0 ([ROOT]/foo)
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/some_bin/index.html
 
 "#]])
@@ -2916,7 +2915,7 @@ fn doc_lib_false_dep() {
 [LOCKING] 1 package to highest compatible version
 [CHECKING] bar v0.1.0 ([ROOT]/foo/bar)
 [DOCUMENTING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -2946,7 +2945,7 @@ fn link_to_private_item() {
     p.cargo("doc")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -4418,7 +4417,7 @@ fn doc_fixable_warning_no_fix_suggestion() {
 [WARNING] this URL is not a hyperlink
 ...
 [WARNING] `foo` (lib doc) generated 1 warning
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])

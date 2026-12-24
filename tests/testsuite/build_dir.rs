@@ -1525,9 +1525,9 @@ fn dylib_deps_output_overwrite() {
 [COMPILING] bar v0.1.0 ([ROOT]/foo/bar)
 [COMPILING] baz v0.1.0 ([ROOT]/foo/baz)
 [COMPILING] main v0.0.0 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] unittests src/main.rs (build-dir/debug/build/main/[HASH]/out/[..])
 [RUNNING] tests/use_both_dylibs.rs (build-dir/debug/build/main/[HASH]/out/[..])
+[FINISHED] `test` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
