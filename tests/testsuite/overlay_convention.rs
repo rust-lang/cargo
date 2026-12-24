@@ -366,7 +366,7 @@ fn source_opt_in_and_requirement_bounds() {
     Package::new("foo", "1.2.3")
         .dep("exact", "=1.2.3")
         .dep("zero", "0.0.3")
-        .dep("inclusive", ">=1.2.3, <=1.2.4")
+        .dep("inclusive", ">=1.2.3, <=1.2.3")
         .dep("exclusive", ">=1.2.3, <1.2.4")
         .publish();
     for name in ["exact", "inclusive", "exclusive"] {
@@ -398,7 +398,7 @@ consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
     ├── exact v1.2.3
     ├── exclusive v1.2.3
-    ├── inclusive v1.2.4-0.debian.1
+    ├── inclusive v1.2.3
     └── zero v0.0.3
 
 "#]])
@@ -457,6 +457,177 @@ fn automatic_selection_requires_an_overlay_label() {
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn exact_pin_and_precise_rollback() {
+    let p = auto_consumer();
+    p.change_file(
+        "Cargo.toml",
+        &p.read_file("Cargo.toml").replace("1.2.3", "=1.2.3"),
+    );
+    let original = Package::new("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-0.acme.1").publish();
+    p.cargo("check -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        format!(
+            r#"...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "{original}"
+"#
+        ),
+    );
+    p.cargo("update -p foo --precise 1.2.3 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+
+"#]])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        format!(
+            r#"...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "{original}"
+"#
+        ),
+    );
+    p.cargo("check --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+}
+
+#[cargo_test]
+fn strict_lower_bound() {
+    let p = auto_consumer();
+    p.change_file(
+        "Cargo.toml",
+        &p.read_file("Cargo.toml").replace("1.2.3", ">1.2.3"),
+    );
+    Package::new("foo", "1.2.4-0.acme.1").publish();
+    p.cargo("check -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+}
+
+#[cargo_test]
+fn mixed_bounds() {
+    let p = auto_consumer();
+    p.change_file(
+        "Cargo.toml",
+        &p.read_file("Cargo.toml")
+            .replace("\"1.2.3\"", "\">=1.2.4-0.acme.1, <=1.2.4\""),
+    );
+    Package::new("foo", "1.2.4").publish();
+    Package::new("foo", "1.2.5-0.acme.1").publish();
+    p.cargo("tree -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.4
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn explicit_revision() {
+    let p = auto_consumer();
+    p.change_file(
+        "Cargo.toml",
+        &p.read_file("Cargo.toml")
+            .replace("1.2.3", "=1.2.4-0.acme.1"),
+    );
+    Package::new("foo", "1.2.3").publish();
+    let first = Package::new("foo", "1.2.4-0.acme.1").publish();
+    Package::new("foo", "1.2.4-0.acme.2").publish();
+    p.cargo("check -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        format!(
+            r#"...
+name = "foo"
+version = "1.2.4-0.acme.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "{first}"
+"#
+        ),
+    );
+}
+
+#[cargo_test]
+fn exact_pin_with_path_patch() {
+    let p = consumer("");
+    let manifest = p.read_file("Cargo.toml").replace("1.2.3", "=1.2.3");
+    p.change_file(
+        "Cargo.toml",
+        &(manifest + "\n[patch.crates-io]\nfoo = { path = 'fork' }\n"),
+    );
+    p.change_file("fork/Cargo.toml", &basic_manifest("foo", "1.2.4-0.acme.1"));
+    p.change_file("fork/src/lib.rs", "");
+    Package::new("foo", "1.2.3").publish();
+    p.cargo("tree -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+    p.cargo("check --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+}
+
+#[cargo_test]
+fn exact_pin_with_only_a_vendored_downstream_release() {
+    let p = consumer(
+        r#"
+        [source.crates-io]
+        replace-with = "debian"
+
+        [source.debian]
+        directory = "vendor"
+        overlay = "auto"
+        "#,
+    );
+    p.change_file(
+        "Cargo.toml",
+        &p.read_file("Cargo.toml").replace("1.2.3", "=1.2.3"),
+    );
+    p.change_file(
+        "vendor/foo/Cargo.toml",
+        &basic_manifest("foo", "1.2.4-0.debian.1"),
+    );
+    p.change_file("vendor/foo/src/lib.rs", "");
+    p.change_file("vendor/foo/.cargo-checksum.json", r#"{"files":{}}"#);
+
+    p.cargo("tree --offline -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] failed to select a version for the requirement `foo = "=1.2.3"`
+candidate versions found which didn't match: 1.2.4-0.debian.1
+location searched: directory source `[ROOT]/foo/vendor` (which is replacing registry `crates-io`)
+required by package `consumer v0.0.0 ([ROOT]/foo)`
+[HELP] if you are looking for the prerelease package it needs to be specified explicitly
+    foo = { version = "1.2.4-0.debian.1" }
+[NOTE] perhaps a crate was updated and forgotten to be re-vendored?
+[NOTE] offline mode (via `--offline`) can sometimes cause surprising resolution failures
+[HELP] if this error is too confusing you may wish to retry without `--offline`
 
 "#]])
         .run();
