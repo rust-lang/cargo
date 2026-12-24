@@ -785,9 +785,13 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                         self.query_with_locked_overlay_versions(&*source, dep, ids, callback)
                             .await
                     }
+                    OverlayUpdates::OverlayOnly(map) if let Some(ids) = map.for_query(dep, kind) => {
+                        Self::query_overlay_updates(&*source, dep, ids, callback).await
+                    }
                     OverlayUpdates::Normal
                     // No previous version applies to this query.
-                    | OverlayUpdates::Retain(_) => {
+                    | OverlayUpdates::Retain(_)
+                    | OverlayUpdates::OverlayOnly(_) => {
                         Self::query_with_context(&*source, dep, kind, callback).await
                     }
                 };

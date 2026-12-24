@@ -38,6 +38,14 @@ pub fn cli() -> Command {
                 .value_name("PRECISE")
                 .requires("package-group"),
         )
+        .arg(
+            flag(
+                "overlay-only",
+                "Adopt newer downstream releases without changing upstream versions",
+            )
+            .hide(true)
+            .conflicts_with_all(["precise", "workspace"]),
+        )
         .arg_silent_suggestion()
         .arg(
             flag("workspace", "Only update the workspace packages")
@@ -74,12 +82,26 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         }
     }
 
+    if args.flag("overlay-only") {
+        let enabled = gctx
+            .cli_unstable()
+            .overlay
+            .is_some_and(|overlay| overlay.convention);
+        gctx.cli_unstable().fail_if_stable_opt_custom_z(
+            "--overlay-only",
+            17994,
+            "overlay=convention",
+            enabled,
+        )?;
+    }
+
     let update_opts = UpdateOptions {
         recursive: args.flag("recursive"),
         precise: args.get_one::<String>("precise").map(String::as_str),
         to_update,
         dry_run: args.dry_run(),
         workspace: args.flag("workspace"),
+        overlay_only: args.flag("overlay-only"),
         gctx,
     };
 

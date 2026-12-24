@@ -30,6 +30,7 @@ pub struct UpdateOptions<'a> {
     pub recursive: bool,
     pub dry_run: bool,
     pub workspace: bool,
+    pub overlay_only: bool,
 }
 
 pub fn generate_lockfile(ws: &Workspace<'_>) -> CargoResult<()> {
@@ -67,6 +68,7 @@ pub fn update_lockfile(ws: &Workspace<'_>, opts: &UpdateOptions<'_>) -> CargoRes
 
     let previous_resolve = match ops::load_pkg_lockfile(ws)? {
         Some(resolve) => resolve,
+        None if opts.overlay_only => anyhow::bail!("a Cargo.lock must exist for `--overlay-only`"),
         None => {
             match opts.precise {
                 None => return generate_lockfile(ws),
@@ -155,7 +157,14 @@ pub fn update_lockfile(ws: &Workspace<'_>, opts: &UpdateOptions<'_>) -> CargoRes
         registry.add_sources(sources)?;
     }
 
-    if opts
+    if opts.overlay_only {
+        prepare_overlay_update(
+            &mut registry,
+            &mut to_avoid,
+            &previous_resolve,
+            opts.recursive,
+        )?;
+    } else if opts
         .gctx
         .cli_unstable()
         .overlay
@@ -210,6 +219,26 @@ pub fn update_lockfile(ws: &Workspace<'_>, opts: &UpdateOptions<'_>) -> CargoRes
     } else {
         ops::write_pkg_lockfile(ws, &mut resolve)?;
     }
+    Ok(())
+}
+
+/// Limit each targeted package to its locked version and newer downstream releases
+/// of the same upstream version.
+fn prepare_overlay_update(
+    registry: &mut PackageRegistry<'_>,
+    targets: &mut HashSet<PackageId>,
+    previous: &Resolve,
+    recursive: bool,
+) -> CargoResult<()> {
+    // Only update registry dependencies. Git revisions can change without
+    // a version bump, and path dependencies have no other versions to select.
+    targets.retain(|id| id.source_id().is_registry() && previous.contains(id));
+    if recursive {
+        // Request an index refresh so we can find new downstream releases even when
+        // the parent is locked.
+        registry.add_sources(targets.iter().map(|id| id.source_id().without_precise()))?;
+    }
+    registry.restrict_to_overlay_updates(targets.iter().copied());
     Ok(())
 }
 

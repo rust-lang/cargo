@@ -658,7 +658,7 @@ fn recursive_overlay_only_update() {
     }
 
     // `--recursive` also covers `bar`'s dependency `leaf`, but not `baz`.
-    p.cargo("update -p bar --recursive -Zoverlay=convention")
+    p.cargo("update -p bar --recursive --overlay-only -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .run();
     p.cargo("tree --locked -Zoverlay=convention")
@@ -666,8 +666,8 @@ fn recursive_overlay_only_update() {
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
-    ├── bar v1.0.0
-    │   └── leaf v1.0.0
+    ├── bar v1.0.1-0.acme.1
+    │   └── leaf v1.0.1-0.acme.1
     └── baz v1.0.0
 
 "#]])
@@ -698,7 +698,7 @@ fn overlay_only_updates() {
     Package::new("baz", "1.0.1-0.dev1.1").publish();
     Package::new("baz", "1.0.1").publish();
 
-    p.cargo("update -p bar -Zoverlay=convention")
+    p.cargo("update -p bar --overlay-only -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .run();
     p.cargo("tree --locked -Zoverlay=convention")
@@ -706,7 +706,7 @@ fn overlay_only_updates() {
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
-    ├── bar v1.0.1
+    ├── bar v1.0.1-0.acme.1
     └── baz v1.0.0
 
 "#]])
@@ -718,14 +718,16 @@ consumer v0.0.0 ([ROOT]/foo)
         "[registries.dummy-registry]\noverlay = 'auto'",
     );
     Package::new("bar", "1.0.1-0.acme.2").publish();
-    p.cargo("update -Zoverlay=convention")
+    p.cargo("update --overlay-only -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .run();
     p.cargo("tree --locked -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
-└── foo v1.2.5-0.acme.1
+└── foo v1.2.4-0.acme.1
+    ├── bar v1.0.1-0.acme.2
+    └── baz v1.0.0
 
 "#]])
         .run();
@@ -753,24 +755,25 @@ fn overlay_can_add_and_upgrade_dependencies() {
     Package::new("baz", "1.1.0").publish();
     Package::new("new-dep", "1.0.0").publish();
 
-    p.cargo("update -p foo -Zoverlay=convention")
-        .masquerade_as_nightly_cargo(&["overlay"])
-        .run();
-    assert_eq!(p.read_lockfile(), locked);
-
-    p.cargo("update -Zoverlay=convention")
-        .masquerade_as_nightly_cargo(&["overlay"])
-        .run();
-    p.cargo("tree --locked -Zoverlay=convention")
-        .masquerade_as_nightly_cargo(&["overlay"])
-        .with_stdout_data(str![[r#"
+    for command in ["update -p foo", "update"] {
+        p.change_file("Cargo.lock", &locked);
+        p.cargo(command)
+            .args(&["--overlay-only", "-Zoverlay=convention"])
+            .masquerade_as_nightly_cargo(&["overlay"])
+            .run();
+        p.cargo("tree --locked -Zoverlay=convention")
+            .masquerade_as_nightly_cargo(&["overlay"])
+            .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
-├── bar v1.1.0
-└── foo v1.2.3
-    └── baz v1.1.0
+├── bar v1.0.0
+└── foo v1.2.4-0.acme.1
+    ├── bar v2.0.0
+    ├── baz v1.1.0
+    └── new-dep v1.0.0
 
 "#]])
-        .run();
+            .run();
+    }
 }
 
 #[cargo_test]
@@ -802,16 +805,16 @@ fn overlay_only_updates_multiple_locked_versions() {
     Package::new("bar", "2.0.2-0.acme.1")
         .feature("modern", &[])
         .publish();
-    p.cargo("update -Zoverlay=convention")
+    p.cargo("update --overlay-only -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .run();
     p.cargo("tree --locked -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
-├── bar v1.0.0
+├── bar v1.0.1-0.acme.1
 └── foo v1.2.3
-    └── bar v2.0.0
+    └── bar v2.0.1-0.acme.1
 
 "#]])
         .run();
@@ -831,13 +834,45 @@ fn overlay_only_skips_an_overlay_requiring_a_shared_upgrade() {
         .dep("bar", "1.1")
         .publish();
     Package::new("bar", "1.1.0").publish();
-    p.cargo("update -p foo -Zoverlay=convention")
-        .masquerade_as_nightly_cargo(&["overlay"])
-        .run();
-    assert_eq!(p.read_lockfile(), locked);
+    // The root still accepts bar 1.0, so its query excludes 1.1.
+    for command in ["update -p foo", "update"] {
+        p.cargo(command)
+            .args(&["--overlay-only", "-Zoverlay=convention"])
+            .masquerade_as_nightly_cargo(&["overlay"])
+            .run();
+        assert_eq!(p.read_lockfile(), locked);
+    }
+}
 
-    p.cargo("update -Zoverlay=convention")
-        .masquerade_as_nightly_cargo(&["overlay"])
+#[cargo_test]
+fn overlay_only_requires_opt_in_and_a_lockfile() {
+    let p = consumer("");
+    // On the stable channel.
+    p.cargo("update --overlay-only")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] the `--overlay-only` flag is unstable, and only available on the nightly channel of Cargo, but this is the `stable` channel
+See https://doc.rust-lang.org/book/appendix-07-nightly-rust.html for more information about Rust release channels.
+See https://github.com/rust-lang/cargo/issues/17994 for more information about the `--overlay-only` flag.
+
+"#]])
         .run();
-    assert_ne!(p.read_lockfile(), locked);
+    // On nightly, without `-Zoverlay=convention`.
+    p.cargo("update --overlay-only")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] the `--overlay-only` flag is unstable, pass `-Z overlay=convention` to enable it
+See https://github.com/rust-lang/cargo/issues/17994 for more information about the `--overlay-only` flag.
+
+"#]])
+        .run();
+    p.cargo("update --overlay-only -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] a Cargo.lock must exist for `--overlay-only`
+
+"#]])
+        .run();
 }

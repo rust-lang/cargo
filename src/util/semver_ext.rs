@@ -80,6 +80,16 @@ fn upstream_version(version: &Version) -> Version {
     }
 }
 
+/// Accept the locked release or a newer downstream release of the same upstream version.
+pub(crate) fn is_overlay_update(candidate: &Version, locked: &Version) -> bool {
+    locked == candidate
+        || (is_overlay_version(candidate)
+            && candidate > locked
+            && upstream_version(candidate)
+                .cmp_precedence(&upstream_version(locked))
+                .is_eq())
+}
+
 /// Controls how a version requirement is matched.
 #[derive(Clone, Copy, Debug)]
 pub enum VersionReqMatchMode {
@@ -109,6 +119,28 @@ pub enum OptVersionReq {
 impl OptVersionReq {
     pub fn exact(version: &Version) -> Self {
         OptVersionReq::Req(version.to_exact_req())
+    }
+
+    /// Return the version range to query for `locked` and newer downstream releases of
+    /// its upstream version, such as `>=1.2.3, <1.2.4-1` for `1.2.3`. The range also
+    /// admits other pre-releases, so callers should still check candidates with
+    /// [`is_overlay_update`] and the dependency's requirement.
+    pub(crate) fn overlay_candidates(locked: &Version) -> Self {
+        let base = upstream_version(locked);
+        let Some(patch) = base.patch.checked_add(1) else {
+            return Self::exact(locked);
+        };
+        let mut req = locked.to_req(Op::GreaterEq);
+        req.comparators.push(Comparator {
+            op: Op::Less,
+            major: base.major,
+            minor: Some(base.minor),
+            patch: Some(patch),
+            // Use a prerelease bound so SemVer considers prereleases of the next patch.
+            // For example, <1.2.4-1 admits all 1.2.4-0.* because 0 sorts before 1.
+            pre: Prerelease::new("1").unwrap(),
+        });
+        Self::Req(req)
     }
 
     // Since some registries have allowed crate versions to differ only by build metadata,
@@ -278,6 +310,28 @@ mod matches_prerelease {
                 "{version}"
             );
         }
+    }
+
+    #[test]
+    fn overlay_candidates() {
+        let base = Version::new(1, 2, 3);
+        let first = Version::parse("1.2.4-0.acme.1").unwrap();
+        let second = Version::parse("1.2.4-0.acme.2").unwrap();
+        for mode in [VersionReqMatchMode::Default, VersionReqMatchMode::Overlay] {
+            for locked in [&base, &first] {
+                let req = OptVersionReq::overlay_candidates(locked);
+                assert!(req.matches(locked, mode));
+                assert!(req.matches(&second, mode));
+                assert!(!req.matches(&Version::new(1, 2, 2), mode));
+                assert!(!req.matches(&Version::new(1, 2, 4), mode));
+            }
+        }
+
+        let last = Version::new(1, 2, u64::MAX);
+        assert_eq!(
+            OptVersionReq::overlay_candidates(&last),
+            OptVersionReq::exact(&last)
+        );
     }
 
     #[test]

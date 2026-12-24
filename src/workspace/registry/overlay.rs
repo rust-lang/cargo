@@ -1,12 +1,13 @@
 //! How `-Zoverlay` queries, selects and reports downstream releases during resolution and
 //! updates.
 
-use cargo_util::collections::HashMap;
+use cargo_util::collections::{HashMap, HashSet};
 
 use crate::sources::IndexSummary;
 use crate::sources::source::{QueryKind, Source};
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
+use crate::util::{OptVersionReq, VersionReqMatchMode, is_overlay_update};
 use crate::workspace::{Dependency, PackageId, SourceId};
 
 use super::PackageRegistry;
@@ -17,6 +18,9 @@ pub(super) enum OverlayUpdates {
     Normal,
     /// Keep locked downstream releases eligible alongside ordinary update candidates.
     Retain(PreviousVersions),
+    /// When a locked version matches, allow only it and newer downstream releases of its
+    /// upstream version.
+    OverlayOnly(PreviousVersions),
 }
 
 /// Versions from the previous lockfile, grouped by source and name.
@@ -46,10 +50,50 @@ impl PreviousVersions {
 }
 
 impl<'gctx> PackageRegistry<'gctx> {
+    /// For `cargo update --overlay-only`, limit each package in `ids` to its locked
+    /// version and newer downstream releases of the same upstream version.
+    pub(crate) fn restrict_to_overlay_updates(&mut self, ids: impl Iterator<Item = PackageId>) {
+        self.overlay_updates = OverlayUpdates::OverlayOnly(PreviousVersions::new(ids));
+    }
+
     /// For `cargo update` without `--overlay-only`, keep the locked downstream releases
     /// in `ids` eligible without locking them.
     pub(crate) fn retain_locked_overlay_versions(&mut self, ids: impl Iterator<Item = PackageId>) {
         self.overlay_updates = OverlayUpdates::Retain(PreviousVersions::new(ids));
+    }
+
+    /// Query for locked versions and newer downstream releases of their upstream versions.
+    pub(super) async fn query_overlay_updates(
+        source: &dyn Source,
+        dep: &Dependency,
+        previous: &[PackageId],
+        f: &mut dyn FnMut(IndexSummary),
+    ) -> CargoResult<()> {
+        let mode = VersionReqMatchMode::Overlay;
+        // Resolve normally if a downstream release requires a version absent from the lockfile.
+        if !previous.iter().any(|&locked| dep.matches_id(locked, mode)) {
+            return Self::query_with_context(source, dep, QueryKind::Exact, f).await;
+        }
+
+        // Query each range separately so the index can skip parsing unrelated versions.
+        let mut query = dep.clone();
+        let mut seen = HashSet::default();
+        for locked in previous {
+            query.set_version_req(OptVersionReq::overlay_candidates(locked.version()));
+            Self::query_with_context(source, &query, QueryKind::Exact, &mut |summary| {
+                let id = summary.package_id();
+                if !dep.matches_id(id, mode) || !is_overlay_update(id.version(), locked.version()) {
+                    return;
+                }
+                // Skip candidates already returned by another range.
+                if previous.len() > 1 && !seen.insert(id) {
+                    return;
+                }
+                f(summary);
+            })
+            .await?;
+        }
+        Ok(())
     }
 
     /// Include compatible locked downstream releases omitted by the ordinary dependency query.
