@@ -72,7 +72,7 @@ fn names_overlay_version(cmp: &Comparator) -> bool {
 }
 
 /// `x.y.(z + 1)-0.<letters>[.*]` is a downstream release of `x.y.z`.
-fn upstream_version(version: &Version) -> Version {
+pub(crate) fn upstream_version(version: &Version) -> Version {
     if is_overlay_version(version) {
         Version::new(version.major, version.minor, version.patch - 1)
     } else {

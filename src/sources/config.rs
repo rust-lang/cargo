@@ -205,7 +205,7 @@ restore the source replacement configuration to continue the build
     }
 
     /// Return the source's overlay mode, falling back to the registry setting.
-    fn overlay_mode(&self, id: SourceId) -> CargoResult<OverlayMode> {
+    pub(crate) fn overlay_mode(&self, id: SourceId) -> CargoResult<OverlayMode> {
         if !self
             .gctx
             .cli_unstable()
