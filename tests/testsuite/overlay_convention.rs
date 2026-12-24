@@ -90,12 +90,15 @@ fn update_does_not_retain_unrelated_prereleases() {
     Package::new("foo", "1.2.3").publish();
     Package::new("foo", "1.2.4-beta.1").publish();
     Package::new("foo", "1.2.4-0.debian.1").publish();
+    Package::new("foo", "1.3.0-0.acme.1").publish();
     let p = consumer("");
     // A plain `cargo update` drops each pinned pre-release, because none is a locked
     // downstream release.
     for (flag, version) in [
         // An ordinary pre-release.
         ("overlay=convention", "1.2.4-beta.1"),
+        // A patch number of 0 doesn't follow the convention.
+        ("overlay=convention", "1.3.0-0.acme.1"),
         ("prerelease", "1.2.4-beta.1"),
         // `-Zprerelease` alone treats this as an ordinary pre-release.
         ("prerelease", "1.2.4-0.debian.1"),
@@ -134,6 +137,7 @@ fn directory_with_only_a_prerelease() {
 
         [source.debian]
         directory = "vendor"
+        overlay = "auto"
         "#,
     );
     // Like a distribution that patches `foo 1.2.3` and vendors only its patched
@@ -144,6 +148,15 @@ fn directory_with_only_a_prerelease() {
     );
     p.change_file("vendor/foo/src/lib.rs", "");
     p.change_file("vendor/foo/.cargo-checksum.json", r#"{"files":{}}"#);
+
+    p.cargo("tree --offline -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
+...
+"#]])
+        .run();
 
     p.cargo("tree --offline")
         .with_status(101)
@@ -183,10 +196,11 @@ fn local_registry_selects_composed_revision() {
 
         [source.debian]
         local-registry = "../registry"
+        overlay = "auto"
         "#,
     );
-    p.cargo("tree --offline -Zprerelease")
-        .masquerade_as_nightly_cargo(&["prerelease"])
+    p.cargo("tree --offline -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
@@ -205,6 +219,53 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
     );
 }
 
+fn auto_consumer() -> Project {
+    consumer("[registries.dummy-registry]\noverlay = 'auto'")
+}
+
+#[cargo_test]
+fn retain_locked_base_until_update() {
+    Package::new("foo", "1.2.3").publish();
+    let p = auto_consumer();
+    // Lock upstream `1.2.3` before any downstream release is published.
+    p.cargo("generate-lockfile -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    Package::new("foo", "1.2.4-0.debian").publish();
+    Package::new("foo", "1.2.5-rc.1").publish();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+    p.change_file(
+        ".cargo/config.toml",
+        "[registries.dummy-registry]\noverlay = 'manual'",
+    );
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+}
+
 #[cargo_test]
 fn source_opt_in_and_requirement_bounds() {
     Package::new("foo", "1.2.3")
@@ -219,8 +280,24 @@ fn source_opt_in_and_requirement_bounds() {
     }
     Package::new("zero", "0.0.3").publish();
     Package::new("zero", "0.0.4-0.debian.1").publish();
-    let p = consumer("");
+    let p = auto_consumer();
+    // Without `-Zoverlay=convention`, `overlay = "auto"` has no effect.
     p.cargo("tree")
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+    ├── exact v1.2.3
+    ├── exclusive v1.2.3
+    ├── inclusive v1.2.3
+    └── zero v0.0.3
+
+"#]])
+        .run();
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
@@ -243,13 +320,14 @@ fn opt_in_is_local_to_one_registry() {
         Package::new("foo", version).publish();
         Package::new("bar", version).alternative(true).publish();
     }
-    let p = consumer("");
+    // Only the alternative registry, which supplies `bar`, sets `overlay = "auto"`.
+    let p = consumer("[registries.alternative]\noverlay = 'auto'");
     p.change_file(
         "Cargo.toml",
         &(p.read_file("Cargo.toml") + "\nbar = { version = '1', registry = 'alternative' }\n"),
     );
-    p.cargo("generate-lockfile -Zprerelease")
-        .masquerade_as_nightly_cargo(&["prerelease"])
+    p.cargo("generate-lockfile -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
         .run();
     p.assert_file(
         "Cargo.lock",
@@ -278,9 +356,9 @@ fn automatic_selection_requires_an_overlay_label() {
     ] {
         Package::new("foo", version).publish();
     }
-    let p = consumer("");
-    p.cargo("tree -Zprerelease")
-        .masquerade_as_nightly_cargo(&["prerelease"])
+    let p = auto_consumer();
+    p.cargo("tree -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
