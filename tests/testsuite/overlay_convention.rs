@@ -1,0 +1,266 @@
+//! Downstream releases selected by a shared prerelease prefix.
+
+use cargo_test_support::registry::Package;
+use cargo_test_support::{Project, basic_manifest, project, str};
+
+use crate::prelude::*;
+
+fn consumer(config: &str) -> Project {
+    project()
+        .file(
+            "Cargo.toml",
+            r#"
+            [package]
+            name = "consumer"
+            edition = "2021"
+
+            [dependencies]
+            foo = "1.2.3"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(".cargo/config.toml", config)
+        .build()
+}
+
+#[cargo_test]
+fn precise_prerelease_and_rollback() {
+    Package::new("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-beta.1").publish();
+    let p = consumer("");
+
+    p.cargo("tree -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+    p.cargo("update foo --precise 1.2.4-beta.1 -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] foo v1.2.3 -> v1.2.4-beta.1
+
+"#]])
+        .run();
+    p.cargo("tree --locked -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.4-beta.1
+
+"#]])
+        .run();
+    p.cargo("update foo --precise 1.2.3 -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[DOWNGRADING] foo v1.2.4-beta.1 -> v1.2.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn update_does_not_retain_unrelated_prereleases() {
+    Package::new("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-beta.1").publish();
+    Package::new("foo", "1.2.4-0.debian.1").publish();
+    let p = consumer("");
+    // A plain `cargo update` drops each pinned pre-release, because none is a locked
+    // downstream release.
+    for (flag, version) in [
+        ("prerelease", "1.2.4-beta.1"),
+        // `-Zprerelease` alone treats this as an ordinary pre-release.
+        ("prerelease", "1.2.4-0.debian.1"),
+    ] {
+        p.cargo("update foo --precise")
+            .arg(version)
+            .arg(format!("-Z{flag}"))
+            .masquerade_as_nightly_cargo(&[flag])
+            .run();
+        p.assert_file(
+            "Cargo.lock",
+            format!("...\nname = \"foo\"\nversion = \"{version}\"\n...\n"),
+        );
+        p.cargo("update")
+            .arg(format!("-Z{flag}"))
+            .masquerade_as_nightly_cargo(&[flag])
+            .run();
+        p.assert_file(
+            "Cargo.lock",
+            str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+...
+"#]],
+        );
+    }
+}
+
+#[cargo_test]
+fn directory_with_only_a_prerelease() {
+    let p = consumer(
+        r#"
+        [source.crates-io]
+        replace-with = "debian"
+
+        [source.debian]
+        directory = "vendor"
+        "#,
+    );
+    // Like a distribution that patches `foo 1.2.3` and vendors only its patched
+    // release, so Cargo can't fall back to upstream `1.2.3`.
+    p.change_file(
+        "vendor/foo/Cargo.toml",
+        &basic_manifest("foo", "1.2.4-0.debian.1"),
+    );
+    p.change_file("vendor/foo/src/lib.rs", "");
+    p.change_file("vendor/foo/.cargo-checksum.json", r#"{"files":{}}"#);
+
+    p.cargo("tree --offline")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
+candidate versions found which didn't match: 1.2.4-0.debian.1
+location searched: directory source `[ROOT]/foo/vendor` (which is replacing registry `crates-io`)
+required by package `consumer v0.0.0 ([ROOT]/foo)`
+[HELP] if you are looking for the prerelease package it needs to be specified explicitly
+    foo = { version = "1.2.4-0.debian.1" }
+[NOTE] perhaps a crate was updated and forgotten to be re-vendored?
+[NOTE] offline mode (via `--offline`) can sometimes cause surprising resolution failures
+[HELP] if this error is too confusing you may wish to retry without `--offline`
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn local_registry_selects_composed_revision() {
+    // Numeric identifiers sort numerically, so `debian.10` is newer than `debian.2`, and
+    // `debian.10.ubuntu.1` is newer than both.
+    for version in [
+        "1.2.3",
+        "1.2.4-0.debian.2",
+        "1.2.4-0.debian.10",
+        "1.2.4-0.debian.10.ubuntu.1",
+        "1.2.5-rc.1",
+    ] {
+        Package::new("foo", version).local(true).publish();
+    }
+
+    let p = consumer(
+        r#"
+        [source.crates-io]
+        replace-with = "debian"
+
+        [source.debian]
+        local-registry = "../registry"
+        "#,
+    );
+    p.cargo("tree --offline -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn source_opt_in_and_requirement_bounds() {
+    Package::new("foo", "1.2.3")
+        .dep("exact", "=1.2.3")
+        .dep("zero", "0.0.3")
+        .dep("inclusive", ">=1.2.3, <=1.2.4")
+        .dep("exclusive", ">=1.2.3, <1.2.4")
+        .publish();
+    for name in ["exact", "inclusive", "exclusive"] {
+        Package::new(name, "1.2.3").publish();
+        Package::new(name, "1.2.4-0.debian.1").publish();
+    }
+    Package::new("zero", "0.0.3").publish();
+    Package::new("zero", "0.0.4-0.debian.1").publish();
+    let p = consumer("");
+    p.cargo("tree")
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+    ├── exact v1.2.3
+    ├── exclusive v1.2.3
+    ├── inclusive v1.2.3
+    └── zero v0.0.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn opt_in_is_local_to_one_registry() {
+    cargo_test_support::registry::init();
+    let _alternative = cargo_test_support::registry::RegistryBuilder::new()
+        .alternative()
+        .build();
+    for version in ["1.2.3", "1.2.4-0.acme.1"] {
+        Package::new("foo", version).publish();
+        Package::new("bar", version).alternative(true).publish();
+    }
+    let p = consumer("");
+    p.change_file(
+        "Cargo.toml",
+        &(p.read_file("Cargo.toml") + "\nbar = { version = '1', registry = 'alternative' }\n"),
+    );
+    p.cargo("generate-lockfile -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "bar"
+version = "1.2.3"
+...
+name = "foo"
+version = "1.2.3"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn automatic_selection_requires_an_overlay_label() {
+    // Apart from `1.2.3`, none of these follow the convention: digits only after `-0.`,
+    // letters mixed with digits or `-`, or a patch number of 0.
+    for version in [
+        "1.2.3",
+        "1.2.4-0.16.0",
+        "1.2.4-0.dev3",
+        "1.2.4-0.dev-build.1",
+        "1.3.0-0.acme.1",
+    ] {
+        Package::new("foo", version).publish();
+    }
+    let p = consumer("");
+    p.cargo("tree -Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+
+"#]])
+        .run();
+}
