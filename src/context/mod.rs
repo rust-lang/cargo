@@ -1450,15 +1450,17 @@ impl GlobalContext {
     /// Mode for matching version requirements
     /// against versions already selected / locked.
     ///
-    /// Once stabilized,
-    /// this always returns [`VersionReqMatchMode::Prerelease`] (or remove and inline).
+    /// Once `-Zprerelease` is stabilized, this returns
+    /// [`VersionReqMatchMode::Prerelease`] unless `-Zoverlay=convention`
+    /// selects [`VersionReqMatchMode::Overlay`].
     pub fn version_req_match_mode(&self) -> VersionReqMatchMode {
-        if self.cli_unstable().prerelease
-            || self
-                .cli_unstable()
-                .overlay
-                .is_some_and(|overlay| overlay.convention)
+        if self
+            .cli_unstable()
+            .overlay
+            .is_some_and(|overlay| overlay.convention)
         {
+            VersionReqMatchMode::Overlay
+        } else if self.cli_unstable().prerelease {
             VersionReqMatchMode::Prerelease
         } else {
             VersionReqMatchMode::Default

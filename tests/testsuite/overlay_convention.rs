@@ -388,6 +388,8 @@ consumer v0.0.0 ([ROOT]/foo)
 
 "#]])
         .run();
+    // Each requirement accepts a downstream release when it accepts that release's
+    // upstream version.
     p.cargo("update -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .run();
@@ -396,10 +398,10 @@ consumer v0.0.0 ([ROOT]/foo)
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.3
-    ├── exact v1.2.3
-    ├── exclusive v1.2.3
-    ├── inclusive v1.2.3
-    └── zero v0.0.3
+    ├── exact v1.2.4-0.debian.1
+    ├── exclusive v1.2.4-0.debian.1
+    ├── inclusive v1.2.4-0.debian.1
+    └── zero v0.0.4-0.debian.1
 
 "#]])
         .run();
@@ -470,7 +472,8 @@ fn exact_pin_and_precise_rollback() {
         &p.read_file("Cargo.toml").replace("1.2.3", "=1.2.3"),
     );
     let original = Package::new("foo", "1.2.3").publish();
-    Package::new("foo", "1.2.4-0.acme.1").publish();
+    let overlay = Package::new("foo", "1.2.4-0.acme.1").publish();
+    // `=1.2.3` selects the downstream release of `1.2.3`.
     p.cargo("check -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .run();
@@ -479,9 +482,9 @@ fn exact_pin_and_precise_rollback() {
         format!(
             r#"...
 name = "foo"
-version = "1.2.3"
+version = "1.2.4-0.acme.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "{original}"
+checksum = "{overlay}"
 "#
         ),
     );
@@ -489,6 +492,7 @@ checksum = "{original}"
         .masquerade_as_nightly_cargo(&["overlay"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
+[DOWNGRADING] foo v1.2.4-0.acme.1 -> v1.2.3
 
 "#]])
         .run();
@@ -516,8 +520,15 @@ fn strict_lower_bound() {
         &p.read_file("Cargo.toml").replace("1.2.3", ">1.2.3"),
     );
     Package::new("foo", "1.2.4-0.acme.1").publish();
+    // `>1.2.3` excludes downstream releases of `1.2.3`.
     p.cargo("check -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[ERROR] failed to select a version for the requirement `foo = ">1.2.3"`
+...
+"#]])
         .run();
 }
 
@@ -531,11 +542,12 @@ fn mixed_bounds() {
     );
     Package::new("foo", "1.2.4").publish();
     Package::new("foo", "1.2.5-0.acme.1").publish();
+    // `<=1.2.4` applies to the upstream version of `1.2.5-0.acme.1`, which is `1.2.4`.
     p.cargo("tree -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
-└── foo v1.2.4
+└── foo v1.2.5-0.acme.1
 
 "#]])
         .run();
@@ -579,11 +591,12 @@ fn exact_pin_with_path_patch() {
     p.change_file("fork/Cargo.toml", &basic_manifest("foo", "1.2.4-0.acme.1"));
     p.change_file("fork/src/lib.rs", "");
     Package::new("foo", "1.2.3").publish();
+    // The patch applies even though `=1.2.3` names the upstream version.
     p.cargo("tree -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
-└── foo v1.2.3
+└── foo v1.2.4-0.acme.1 ([ROOT]/foo/fork)
 
 "#]])
         .run();
@@ -617,17 +630,9 @@ fn exact_pin_with_only_a_vendored_downstream_release() {
 
     p.cargo("tree --offline -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
-        .with_status(101)
-        .with_stderr_data(str![[r#"
-[ERROR] failed to select a version for the requirement `foo = "=1.2.3"`
-candidate versions found which didn't match: 1.2.4-0.debian.1
-location searched: directory source `[ROOT]/foo/vendor` (which is replacing registry `crates-io`)
-required by package `consumer v0.0.0 ([ROOT]/foo)`
-[HELP] if you are looking for the prerelease package it needs to be specified explicitly
-    foo = { version = "1.2.4-0.debian.1" }
-[NOTE] perhaps a crate was updated and forgotten to be re-vendored?
-[NOTE] offline mode (via `--offline`) can sometimes cause surprising resolution failures
-[HELP] if this error is too confusing you may wish to retry without `--offline`
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.4-0.debian.1
 
 "#]])
         .run();

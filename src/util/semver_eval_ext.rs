@@ -7,14 +7,7 @@
 use semver::{Comparator, Op, Prerelease, Version, VersionReq};
 
 pub(crate) fn matches_prerelease(req: &VersionReq, ver: &Version) -> bool {
-    // Whether there are pre release version can be as lower bound
-    let lower_bound_prerelease = &req.comparators.iter().any(|cmp| {
-        if matches!(cmp.op, Op::Greater | Op::GreaterEq) && !cmp.pre.is_empty() {
-            true
-        } else {
-            false
-        }
-    });
+    let lower_bound_prerelease = &has_prerelease_lower_bound(req);
     for cmp in &req.comparators {
         if !matches_prerelease_impl(cmp, ver, lower_bound_prerelease) {
             return false;
@@ -22,6 +15,22 @@ pub(crate) fn matches_prerelease(req: &VersionReq, ver: &Version) -> bool {
     }
 
     true
+}
+
+/// Like [`matches_prerelease`], for a single comparator of `req`.
+pub(crate) fn matches_prerelease_comparator(
+    req: &VersionReq,
+    cmp: &Comparator,
+    ver: &Version,
+) -> bool {
+    matches_prerelease_impl(cmp, ver, &has_prerelease_lower_bound(req))
+}
+
+/// Whether a `>` or `>=` bound of `req` names a pre-release.
+fn has_prerelease_lower_bound(req: &VersionReq) -> bool {
+    req.comparators
+        .iter()
+        .any(|cmp| matches!(cmp.op, Op::Greater | Op::GreaterEq) && !cmp.pre.is_empty())
 }
 
 fn matches_prerelease_impl(cmp: &Comparator, ver: &Version, lower_bound_prerelease: &bool) -> bool {

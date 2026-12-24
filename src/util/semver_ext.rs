@@ -66,6 +66,20 @@ fn matches_overlay_pattern(patch: u64, pre: &Prerelease) -> bool {
             .is_some_and(has_overlay_label)
 }
 
+fn names_overlay_version(cmp: &Comparator) -> bool {
+    cmp.patch
+        .is_some_and(|patch| matches_overlay_pattern(patch, &cmp.pre))
+}
+
+/// `x.y.(z + 1)-0.<letters>[.*]` is a downstream release of `x.y.z`.
+fn upstream_version(version: &Version) -> Version {
+    if is_overlay_version(version) {
+        Version::new(version.major, version.minor, version.patch - 1)
+    } else {
+        version.clone()
+    }
+}
+
 /// Controls how a version requirement is matched.
 #[derive(Clone, Copy, Debug)]
 pub enum VersionReqMatchMode {
@@ -73,6 +87,9 @@ pub enum VersionReqMatchMode {
     Default,
     /// Additionally match SemVer-compatible pre-release versions.
     Prerelease,
+    /// Match downstream releases against their upstream version, except bounds that
+    /// name a downstream release explicitly.
+    Overlay,
 }
 
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
@@ -168,7 +185,19 @@ impl OptVersionReq {
             OptVersionReq::Any => true,
             OptVersionReq::Req(req) => match mode {
                 VersionReqMatchMode::Default => req.matches(version),
-                VersionReqMatchMode::Prerelease => {
+                VersionReqMatchMode::Overlay if is_overlay_version(version) => {
+                    // Bounds that name a downstream release compare its full version.
+                    // Other bounds compare its upstream version.
+                    let upstream = upstream_version(version);
+                    req.comparators.iter().all(|c| {
+                        if names_overlay_version(c) {
+                            semver_eval_ext::matches_prerelease_comparator(req, c, version)
+                        } else {
+                            c.matches(&upstream)
+                        }
+                    })
+                }
+                VersionReqMatchMode::Prerelease | VersionReqMatchMode::Overlay => {
                     req.matches(version)
                         || (version.is_prerelease() && req.matches_prerelease(version))
                 }

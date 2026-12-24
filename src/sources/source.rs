@@ -162,7 +162,7 @@ pub(super) fn overlay_version_req_mode(
     overlay: OverlayMode,
 ) -> VersionReqMatchMode {
     if overlay == OverlayMode::Auto && is_overlay_version(version) {
-        VersionReqMatchMode::Prerelease
+        VersionReqMatchMode::Overlay
     } else {
         VersionReqMatchMode::Default
     }
