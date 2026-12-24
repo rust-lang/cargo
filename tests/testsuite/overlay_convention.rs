@@ -637,3 +637,207 @@ consumer v0.0.0 ([ROOT]/foo)
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn recursive_overlay_only_update() {
+    let p = consumer("");
+    Package::new("foo", "1.2.3")
+        .dep("bar", "1")
+        .dep("baz", "1")
+        .publish();
+    Package::new("bar", "1.0.0").dep("leaf", "1").publish();
+    Package::new("leaf", "1.0.0").publish();
+    Package::new("baz", "1.0.0").publish();
+    p.cargo("generate-lockfile").run();
+
+    // Publish a downstream release and a newer upstream release of each dependency.
+    for version in ["1.0.1-0.acme.1", "1.0.1"] {
+        Package::new("bar", version).dep("leaf", "1").publish();
+        Package::new("leaf", version).publish();
+        Package::new("baz", version).publish();
+    }
+
+    // `--recursive` also covers `bar`'s dependency `leaf`, but not `baz`.
+    p.cargo("update -p bar --recursive -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+    ├── bar v1.0.0
+    │   └── leaf v1.0.0
+    └── baz v1.0.0
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_only_updates() {
+    let p = consumer("");
+    Package::new("foo", "1.2.3")
+        .dep("bar", "1")
+        .dep("baz", "1")
+        .publish();
+    Package::new("bar", "1.0.0").publish();
+    Package::new("baz", "1.0.0").publish();
+    p.cargo("generate-lockfile").run();
+
+    // `foo 1.2.5-0.acme.1` is a downstream release of `1.2.4`, not of the locked `1.2.3`,
+    // and `baz 1.0.1-0.dev1.1` doesn't follow the convention.
+    Package::new("foo", "1.2.4-0.acme.1")
+        .dep("bar", "1")
+        .dep("baz", "1")
+        .publish();
+    Package::new("bar", "1.0.1-0.acme.1").publish();
+    Package::new("foo", "1.2.5-0.acme.1").publish();
+    Package::new("foo", "1.2.4").publish();
+    Package::new("bar", "1.0.1").publish();
+    Package::new("baz", "1.0.1-0.dev1.1").publish();
+    Package::new("baz", "1.0.1").publish();
+
+    p.cargo("update -p bar -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.3
+    ├── bar v1.0.1
+    └── baz v1.0.0
+
+"#]])
+        .run();
+
+    // Then switch to automatic mode and update every package.
+    p.change_file(
+        ".cargo/config.toml",
+        "[registries.dummy-registry]\noverlay = 'auto'",
+    );
+    Package::new("bar", "1.0.1-0.acme.2").publish();
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.5-0.acme.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_can_add_and_upgrade_dependencies() {
+    let p = consumer("");
+    p.change_file("Cargo.toml", &(p.read_file("Cargo.toml") + "\nbar = '1'\n"));
+    Package::new("foo", "1.2.3").dep("baz", "1").publish();
+    Package::new("baz", "1.0.0").publish();
+    Package::new("bar", "1.0.0").publish();
+    p.cargo("generate-lockfile").run();
+    let locked = p.read_lockfile();
+
+    // The downstream release adds `new-dep`, needs `baz 1.1`, and depends on `bar 2`
+    // alongside the root's `bar 1`.
+    Package::new("foo", "1.2.4-0.acme.1")
+        .dep("bar", "2")
+        .dep("baz", "1.1")
+        .dep("new-dep", "1")
+        .publish();
+    Package::new("bar", "1.1.0").publish();
+    Package::new("bar", "2.0.0").publish();
+    Package::new("baz", "1.1.0").publish();
+    Package::new("new-dep", "1.0.0").publish();
+
+    p.cargo("update -p foo -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    assert_eq!(p.read_lockfile(), locked);
+
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+├── bar v1.1.0
+└── foo v1.2.3
+    └── baz v1.1.0
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_only_updates_multiple_locked_versions() {
+    let p = consumer("");
+    // Both requirements match both locked versions. Each feature needs a different range.
+    p.change_file(
+        "Cargo.toml",
+        &(p.read_file("Cargo.toml") + "\nbar = { version = '>=1', features = ['legacy'] }\n"),
+    );
+    Package::new("foo", "1.2.3")
+        .feature_dep("bar", ">=1", &["modern"])
+        .publish();
+    Package::new("bar", "1.0.0")
+        .feature("legacy", &[])
+        .publish();
+    Package::new("bar", "2.0.0")
+        .feature("modern", &[])
+        .publish();
+    p.cargo("generate-lockfile").run();
+
+    // `2.0.2-0.acme.1` is a downstream release of `2.0.1`, not of the locked `2.0.0`.
+    Package::new("bar", "1.0.1-0.acme.1")
+        .feature("legacy", &[])
+        .publish();
+    Package::new("bar", "2.0.1-0.acme.1")
+        .feature("modern", &[])
+        .publish();
+    Package::new("bar", "2.0.2-0.acme.1")
+        .feature("modern", &[])
+        .publish();
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+├── bar v1.0.0
+└── foo v1.2.3
+    └── bar v2.0.0
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_only_skips_an_overlay_requiring_a_shared_upgrade() {
+    let p = consumer("");
+    p.change_file("Cargo.toml", &(p.read_file("Cargo.toml") + "\nbar = '1'\n"));
+    Package::new("foo", "1.2.3").dep("bar", "1").publish();
+    Package::new("bar", "1.0.0").publish();
+    p.cargo("generate-lockfile").run();
+    let locked = p.read_lockfile();
+
+    // The downstream release needs `bar 1.1`, which the root's `bar = '1'` also allows.
+    Package::new("foo", "1.2.4-0.acme.1")
+        .dep("bar", "1.1")
+        .publish();
+    Package::new("bar", "1.1.0").publish();
+    p.cargo("update -p foo -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    assert_eq!(p.read_lockfile(), locked);
+
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    assert_ne!(p.read_lockfile(), locked);
+}
