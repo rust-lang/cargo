@@ -30,6 +30,10 @@ use crate::util::interning::InternedString;
 use crate::util::{CanonicalUrl, GlobalContext};
 use crate::workspace::{Dependency, PackageId, PackageSet, Patch, SourceId, Summary};
 
+mod overlay;
+
+use self::overlay::OverlayUpdates;
+
 /// An abstraction provides a set of methods for querying source information
 /// about a group of packages, without leaking too much implementation details
 /// of the actual registry.
@@ -109,6 +113,8 @@ pub struct PackageRegistry<'gctx> {
     /// This is constructed via [`PackageRegistry::register_lock`].
     /// See also [`LockedMap`].
     locked: LockedMap,
+    /// How an update uses locked versions to select downstream releases.
+    overlay_updates: OverlayUpdates,
     source_config: SourceConfigMap<'gctx>,
 
     /// Patches registered during calls to [`PackageRegistry::patch`].
@@ -202,6 +208,7 @@ impl<'gctx> PackageRegistry<'gctx> {
             overrides: RefCell::new(Vec::new()),
             source_ids: RefCell::new(HashMap::default()),
             locked: HashMap::default(),
+            overlay_updates: OverlayUpdates::Normal,
             source_config,
             patches: HashMap::default(),
             patches_locked: false,
@@ -555,6 +562,25 @@ impl<'gctx> PackageRegistry<'gctx> {
         Ok(())
     }
 
+    // Helper function to add context for query errors.
+    async fn query_with_context(
+        source: &dyn Source,
+        dep: &Dependency,
+        kind: QueryKind,
+        f: &mut dyn FnMut(IndexSummary),
+    ) -> CargoResult<()> {
+        source
+            .query(dep, kind, f)
+            .await
+            .with_context(|| format!("unable to update {}", source.source_id()))
+            .with_context(|| {
+                format!(
+                    "failed to load source for dependency `{}`",
+                    dep.package_name()
+                )
+            })
+    }
+
     /// Queries path overrides from this registry.
     async fn query_overrides(&self, dep: &Dependency) -> CargoResult<Option<Summary>> {
         let overrides = self.overrides.borrow().clone();
@@ -721,25 +747,6 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                 )
             })?;
 
-        // Helper function to add context for query errors.
-        async fn query_with_context(
-            source: &dyn Source,
-            dep: &Dependency,
-            kind: QueryKind,
-            f: &mut dyn FnMut(IndexSummary),
-        ) -> CargoResult<()> {
-            source
-                .query(dep, kind, f)
-                .await
-                .with_context(|| format!("unable to update {}", source.source_id()))
-                .with_context(|| {
-                    format!(
-                        "failed to load source for dependency `{}`",
-                        dep.package_name()
-                    )
-                })
-        }
-
         let source = self.sources.borrow().get(dep.source_id()).cloned();
         match (override_summary, source) {
             (Some(_), None) => {
@@ -773,7 +780,17 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                         summary.map_summary(|summary| lock(locked, all_patches, summary, mode));
                     f(summary)
                 };
-                return query_with_context(&*source, dep, kind, callback).await;
+                return match &self.overlay_updates {
+                    OverlayUpdates::Retain(map) if let Some(ids) = map.for_query(dep, kind) => {
+                        self.query_with_locked_overlay_versions(&*source, dep, ids, callback)
+                            .await
+                    }
+                    OverlayUpdates::Normal
+                    // No previous version applies to this query.
+                    | OverlayUpdates::Retain(_) => {
+                        Self::query_with_context(&*source, dep, kind, callback).await
+                    }
+                };
             }
 
             // If we have an override summary then we query the source to sanity check its results.
@@ -797,7 +814,7 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                         }
                     }
                 };
-                query_with_context(&*source, dep, kind, callback).await?;
+                Self::query_with_context(&*source, dep, kind, callback).await?;
                 if n > 1 {
                     return Err(anyhow::anyhow!("found an override with a non-locked list"));
                 }

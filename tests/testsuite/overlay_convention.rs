@@ -185,6 +185,7 @@ required by package `consumer v0.0.0 ([ROOT]/foo)`
 
 "#]])
         .run();
+    // In manual mode, an update keeps the locked downstream release.
     p.change_file(
         ".cargo/config.toml",
         r#"
@@ -197,11 +198,6 @@ required by package `consumer v0.0.0 ([ROOT]/foo)`
     );
     p.cargo("update --offline -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
-        .with_status(101)
-        .with_stderr_data(str![[r#"
-[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
-...
-"#]])
         .run();
     p.cargo("tree --frozen -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
@@ -315,6 +311,7 @@ fn manual_overlay_update() {
     // `bar` also depends on `foo`, so updating `bar` unlocks `foo` too.
     p.change_file("Cargo.toml", &(p.read_file("Cargo.toml") + "bar = '1'\n"));
     Package::new("bar", "1.0.0").dep("foo", "1.2.3").publish();
+    // Each kind of update keeps the locked downstream release.
     for cmd in [
         "update -Zoverlay=convention",
         "update foo -Zoverlay=convention",
@@ -330,7 +327,7 @@ fn manual_overlay_update() {
             str![[r#"
 ...
 name = "foo"
-version = "1.2.3"
+version = "1.2.4-0.debian.1"
 ...
 "#]],
         );
