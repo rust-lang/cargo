@@ -185,6 +185,32 @@ required by package `consumer v0.0.0 ([ROOT]/foo)`
 
 "#]])
         .run();
+    p.change_file(
+        ".cargo/config.toml",
+        r#"
+        [source.crates-io]
+        replace-with = "debian"
+
+        [source.debian]
+        directory = "vendor"
+        "#,
+    );
+    p.cargo("update --offline -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
+...
+"#]])
+        .run();
+    p.cargo("tree --frozen -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.4-0.debian.1
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
@@ -275,6 +301,64 @@ consumer v0.0.0 ([ROOT]/foo)
         .with_stdout_data(str![[r#"
 consumer v0.0.0 ([ROOT]/foo)
 └── foo v1.2.4-0.debian
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn manual_overlay_update() {
+    for version in ["1.2.3", "1.2.4-0.debian.1", "1.2.4-0.debian.2"] {
+        Package::new("foo", version).publish();
+    }
+    let p = consumer("[registries.dummy-registry]\noverlay = 'manual'");
+    // `bar` also depends on `foo`, so updating `bar` unlocks `foo` too.
+    p.change_file("Cargo.toml", &(p.read_file("Cargo.toml") + "bar = '1'\n"));
+    Package::new("bar", "1.0.0").dep("foo", "1.2.3").publish();
+    for cmd in [
+        "update -Zoverlay=convention",
+        "update foo -Zoverlay=convention",
+        "update bar -Zoverlay=convention",
+        "update bar --precise 1.0.0 -Zoverlay=convention",
+    ] {
+        p.cargo("update foo --precise 1.2.4-0.debian.1 -Zoverlay=convention")
+            .masquerade_as_nightly_cargo(&["overlay"])
+            .run();
+        p.cargo(cmd).masquerade_as_nightly_cargo(&["overlay"]).run();
+        p.assert_file(
+            "Cargo.lock",
+            str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+...
+"#]],
+        );
+        p.cargo("update foo --precise 1.2.3 -Zoverlay=convention")
+            .masquerade_as_nightly_cargo(&["overlay"])
+            .run();
+        p.assert_file(
+            "Cargo.lock",
+            str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+...
+"#]],
+        );
+    }
+
+    p.cargo("update foo --precise 1.2.4-0.debian.1 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    // An ordinary update still moves to a newer upstream release.
+    Package::new("foo", "1.2.4").publish();
+    p.cargo("update -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[UPDATING] foo v1.2.4-0.debian.1 -> v1.2.4
 
 "#]])
         .run();
