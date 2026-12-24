@@ -1416,7 +1416,7 @@ impl CliUnstable {
             "cargo-lints" => stabilized_warn(k, "1.100", STABILIZED_CARGO_LINTS),
             "min-publish-age" => stabilized_warn(k, "1.100", STABILIZED_MIN_PUBLISH_AGE),
             "trim-paths" => stabilized_warn(k, "1.101", STABILIZED_TRIM_PATHS),
-            "mem-stats" => stabilized_warn(k, "1.103", STABILIZED_MEM_STATS),
+            "mem-stats" => stabilized_warn(k, "1.102", STABILIZED_MEM_STATS),
 
             // Unstable features
             // Sorted alphabetically:
