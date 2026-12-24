@@ -18,6 +18,7 @@ pub enum ParseErrorKind {
     IncompleteExpr(&'static str),
     UnterminatedExpression(String),
     InvalidTarget(String),
+    NestingLimitExceeded(usize),
 }
 
 impl fmt::Display for ParseError {
@@ -51,6 +52,9 @@ impl fmt::Display for ParseErrorKind {
                 write!(f, "unexpected content `{}` found after cfg expression", s)
             }
             InvalidTarget(s) => write!(f, "invalid target specifier: {}", s),
+            NestingLimitExceeded(limit) => {
+                write!(f, "exceeded maximum nesting depth of {}", limit)
+            }
         }
     }
 }

@@ -376,3 +376,51 @@ fn check_cfg_attributes() {
         &["debug_assertions", "proc_macro"],
     );
 }
+
+#[test]
+fn cfg_nesting_limit() {
+    fn nested(op: &str, depth: usize, leaf: &str) -> String {
+        let mut s = String::new();
+        for _ in 0..depth {
+            s.push_str(op);
+            s.push('(');
+        }
+        s.push_str(leaf);
+        for _ in 0..depth {
+            s.push(')');
+        }
+        s
+    }
+
+    for (op, leaf) in [
+        ("not", "unix"),
+        ("all", "unix"),
+        ("any", "unix"),
+        ("all", ""),
+        ("any", ""),
+    ] {
+        // Exactly at the limit should succeed.
+        let ok_expr = nested(op, 128, leaf);
+        assert!(
+            CfgExpr::from_str(&ok_expr).is_ok(),
+            "expected depth 128 for `{op}({leaf})` to parse"
+        );
+
+        // One past the limit should fail cleanly with a nesting limit error.
+        let err_expr = nested(op, 129, leaf);
+        let err = CfgExpr::from_str(&err_expr).unwrap_err().to_string();
+        assert!(
+            err.ends_with("exceeded maximum nesting depth of 128"),
+            "unexpected error for `{op}({leaf})` at depth 129: {err}"
+        );
+    }
+
+    // Sibling predicates at shallow depth should not accumulate depth.
+    let siblings = format!("all({})", vec!["not(unix)"; 200].join(", "));
+    assert!(CfgExpr::from_str(&siblings).is_ok());
+
+    // Deeply nested input that would previously overflow the stack should fail cleanly.
+    let deep = nested("not", 10_000, "unix");
+    let err = CfgExpr::from_str(&deep).unwrap_err().to_string();
+    assert!(err.ends_with("exceeded maximum nesting depth of 128"));
+}

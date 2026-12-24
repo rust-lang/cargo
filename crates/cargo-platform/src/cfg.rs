@@ -55,6 +55,13 @@ enum Token<'a> {
 /// <https://doc.rust-lang.org/reference/keywords.html>
 pub(crate) const KEYWORDS: &[&str; 2] = &["true", "false"];
 
+/// Maximum allowed nesting depth for `all(...)`, `any(...)`, and `not(...)`
+/// predicates in a `cfg` expression.
+///
+/// This prevents stack overflows on deeply nested inputs while comfortably
+/// accommodating real-world `cfg` expressions.
+const MAX_NESTING_DEPTH: usize = 128;
+
 #[derive(Clone)]
 struct Tokenizer<'a> {
     s: iter::Peekable<str::CharIndices<'a>>,
@@ -181,7 +188,7 @@ impl FromStr for CfgExpr {
 
     fn from_str(s: &str) -> Result<CfgExpr, Self::Err> {
         let mut p = Parser::new(s);
-        let e = p.expr()?;
+        let e = p.expr(0)?;
         if let Some(rest) = p.rest() {
             return Err(ParseError::new(
                 p.t.orig,
@@ -249,15 +256,22 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn expr(&mut self) -> Result<CfgExpr, ParseError> {
+    fn expr(&mut self, depth: usize) -> Result<CfgExpr, ParseError> {
         match self.peek() {
             Some(Ok(Token::Ident(false, op @ "all")))
             | Some(Ok(Token::Ident(false, op @ "any"))) => {
+                let next_depth = depth + 1;
+                if next_depth > MAX_NESTING_DEPTH {
+                    return Err(ParseError::new(
+                        self.t.orig,
+                        NestingLimitExceeded(MAX_NESTING_DEPTH),
+                    ));
+                }
                 self.t.next();
                 let mut e = Vec::new();
                 self.eat(&Token::LeftParen)?;
                 while !self.r#try(&Token::RightParen) {
-                    e.push(self.expr()?);
+                    e.push(self.expr(next_depth)?);
                     if !self.r#try(&Token::Comma) {
                         self.eat(&Token::RightParen)?;
                         break;
@@ -270,9 +284,16 @@ impl<'a> Parser<'a> {
                 }
             }
             Some(Ok(Token::Ident(false, "not"))) => {
+                let next_depth = depth + 1;
+                if next_depth > MAX_NESTING_DEPTH {
+                    return Err(ParseError::new(
+                        self.t.orig,
+                        NestingLimitExceeded(MAX_NESTING_DEPTH),
+                    ));
+                }
                 self.t.next();
                 self.eat(&Token::LeftParen)?;
-                let e = self.expr()?;
+                let e = self.expr(next_depth)?;
                 self.eat(&Token::RightParen)?;
                 Ok(CfgExpr::Not(Box::new(e)))
             }
