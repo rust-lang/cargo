@@ -235,7 +235,7 @@ trigger_files = ["src/workspace/profiles.rs"]
 trigger_files = ["src/compiler/fingerprint/"]
 
 [autolabel."A-registries"]
-trigger_files = ["src/sources/registry/", "src/workspace/registry.rs"]
+trigger_files = ["src/sources/registry/", "src/workspace/registry/"]
 
 [autolabel."A-registry-authentication"]
 trigger_files = ["src/util/auth/"]
