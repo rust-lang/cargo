@@ -303,6 +303,7 @@ fn print_lockfile_generation(
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
                 let note = required_rust_version.or(too_new).or(latest);
+                let note = change.with_overlay_label(registry, note)?;
 
                 if let Some(note) = note {
                     ws.gctx().shell().status_with_color(
@@ -364,9 +365,9 @@ fn print_lockfile_sync(
                 let required_rust_version = report_required_rust_version(resolve, change);
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
-                let note = required_rust_version
-                    .or(too_new)
-                    .or(latest)
+                let note = required_rust_version.or(too_new).or(latest);
+                let note = change
+                    .with_overlay_label(registry, note)?
                     .unwrap_or_default();
 
                 ws.gctx().shell().status_with_color(
@@ -423,9 +424,9 @@ fn print_lockfile_updates(
                 let required_rust_version = report_required_rust_version(resolve, change);
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
-                let note = required_rust_version
-                    .or(too_new)
-                    .or(latest)
+                let note = required_rust_version.or(too_new).or(latest);
+                let note = change
+                    .with_overlay_label(registry, note)?
                     .unwrap_or_default();
 
                 ws.gctx().shell().status_with_color(
@@ -961,6 +962,21 @@ impl PackageChange {
         }
 
         changes
+    }
+
+    fn with_overlay_label(
+        &self,
+        registry: &PackageRegistry<'_>,
+        note: Option<String>,
+    ) -> CargoResult<Option<String>> {
+        if registry.is_selected_overlay_version(self.package_id)? {
+            Ok(Some(format!(
+                " (downstream release){}",
+                note.unwrap_or_default()
+            )))
+        } else {
+            Ok(note)
+        }
     }
 
     /// For querying [`PackageRegistry`] for alternative versions to report to the user

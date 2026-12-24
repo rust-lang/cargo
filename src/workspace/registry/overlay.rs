@@ -8,7 +8,7 @@ use crate::sources::IndexSummary;
 use crate::sources::source::{QueryKind, Source};
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
-use crate::util::{OptVersionReq, VersionReqMatchMode, is_overlay_update};
+use crate::util::{OptVersionReq, VersionReqMatchMode, is_overlay_update, is_overlay_version};
 use crate::workspace::{Dependency, PackageId, SourceId};
 
 use super::PackageRegistry;
@@ -61,6 +61,31 @@ impl<'gctx> PackageRegistry<'gctx> {
     /// in `ids` eligible without locking them.
     pub(crate) fn retain_locked_overlay_versions(&mut self, ids: impl Iterator<Item = PackageId>) {
         self.overlay_updates = OverlayUpdates::Retain(PreviousVersions::new(ids));
+    }
+
+    /// Identify releases selected automatically or by `--overlay-only`.
+    pub(crate) fn is_selected_overlay_version(&self, id: PackageId) -> CargoResult<bool> {
+        if !self
+            .gctx
+            .cli_unstable()
+            .overlay
+            .is_some_and(|overlay| overlay.convention)
+            || !is_overlay_version(id.version())
+            || !id.source_id().is_registry()
+        {
+            return Ok(false);
+        }
+        if matches!(self.overlay_updates, OverlayUpdates::OverlayOnly(_)) {
+            return Ok(true);
+        }
+        let sources = self.sources.borrow();
+        let Some(source) = sources.get(id.source_id()) else {
+            return Ok(false);
+        };
+        let mode = self
+            .source_config
+            .overlay_mode(source.replaced_source_id())?;
+        Ok(mode == OverlayMode::Auto)
     }
 
     /// Collect downstream releases from the alternatives already
