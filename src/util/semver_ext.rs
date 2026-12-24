@@ -1,6 +1,6 @@
 use std::fmt::{self, Display};
 
-use semver::{Comparator, Op, Version, VersionReq};
+use semver::{Comparator, Op, Prerelease, Version, VersionReq};
 
 use super::semver_eval_ext;
 
@@ -44,6 +44,26 @@ impl VersionReqExt for VersionReq {
     fn matches_prerelease(&self, version: &Version) -> bool {
         semver_eval_ext::matches_prerelease(self, version)
     }
+}
+
+const OVERLAY_PREFIX: &str = "0.";
+
+/// The first identifier after `0.` must consist of ASCII letters.
+fn has_overlay_label(tag: &str) -> bool {
+    let label = tag.split_once('.').map_or(tag, |(label, _)| label);
+    !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphabetic())
+}
+
+/// Whether `version` follows the downstream release convention, ignoring source settings.
+pub(crate) fn is_overlay_version(version: &Version) -> bool {
+    matches_overlay_pattern(version.patch, &version.pre)
+}
+
+fn matches_overlay_pattern(patch: u64, pre: &Prerelease) -> bool {
+    patch > 0
+        && pre
+            .strip_prefix(OVERLAY_PREFIX)
+            .is_some_and(has_overlay_label)
 }
 
 /// Controls how a version requirement is matched.
@@ -208,6 +228,28 @@ mod matches_prerelease {
     use super::OptVersionReq;
     use super::Version;
     use super::VersionReqMatchMode;
+
+    #[test]
+    fn overlay_label() {
+        for version in ["1.2.4-0.dev", "1.2.4-0.Acme.1.rc-2+build"] {
+            assert!(
+                super::is_overlay_version(&Version::parse(version).unwrap()),
+                "{version}"
+            );
+        }
+        for version in [
+            "1.2.4-0",
+            "1.2.4-0.16.0",
+            "1.2.4-0.dev3",
+            "1.2.4-0.dev-build.1",
+            "1.3.0-0.dev.1",
+        ] {
+            assert!(
+                !super::is_overlay_version(&Version::parse(version).unwrap()),
+                "{version}"
+            );
+        }
+    }
 
     #[test]
     fn prerelease() {

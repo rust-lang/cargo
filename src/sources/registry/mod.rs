@@ -201,6 +201,7 @@ use serde::Serialize;
 use tar::{Archive, EntryType};
 use tracing::debug;
 
+use crate::context::OverlayMode;
 use crate::sources::PathSource;
 use crate::sources::source::MaybePackage;
 use crate::sources::source::QueryKind;
@@ -503,6 +504,12 @@ impl<'gctx> RegistrySource<'gctx> {
     /// This requires that the index has been at least checked out.
     pub async fn config(&self) -> CargoResult<Option<RegistryConfig>> {
         self.ops.config().await
+    }
+
+    /// Set whether index queries select downstream releases automatically.
+    pub(crate) fn with_overlay_mode(mut self, overlay_mode: OverlayMode) -> Self {
+        self.index.overlay_mode = overlay_mode;
+        self
     }
 
     /// Unpacks a downloaded package into a location where it's ready to be

@@ -13,7 +13,7 @@ use serde::ser;
 use tracing::trace;
 use url::Url;
 
-use crate::context;
+use crate::context::{self, OverlayMode};
 use crate::sources::registry::CRATES_IO_HTTP_INDEX;
 use crate::sources::source::Source;
 use crate::sources::{
@@ -407,6 +407,15 @@ impl SourceId {
 
     /// Creates an implementation of `Source` corresponding to this ID.
     pub fn load<'a>(self, gctx: &'a GlobalContext) -> CargoResult<Box<dyn Source + 'a>> {
+        self.load_with_overlay_mode(gctx, OverlayMode::default())
+    }
+
+    /// Like [`Self::load`], with the overlay settings for this source.
+    pub(crate) fn load_with_overlay_mode<'a>(
+        self,
+        gctx: &'a GlobalContext,
+        overlay: OverlayMode,
+    ) -> CargoResult<Box<dyn Source + 'a>> {
         trace!("loading SourceId; {}", self);
         match self.inner.kind {
             SourceKind::Git(..) => Ok(Box::new(GitSource::new(self, gctx)?)),
@@ -422,16 +431,18 @@ impl SourceId {
                 Ok(Box::new(PathSource::new(&path, self, gctx)))
             }
             SourceKind::Builtin => Ok(Box::new(BuiltinSource::new(self)?)),
-            SourceKind::Registry | SourceKind::SparseRegistry => {
-                Ok(Box::new(RegistrySource::remote(self, gctx)?))
-            }
+            SourceKind::Registry | SourceKind::SparseRegistry => Ok(Box::new(
+                RegistrySource::remote(self, gctx)?.with_overlay_mode(overlay),
+            )),
             SourceKind::LocalRegistry => {
                 let path = self
                     .inner
                     .url
                     .to_file_path()
                     .expect("path sources cannot be remote");
-                Ok(Box::new(RegistrySource::local(self, &path, gctx)))
+                Ok(Box::new(
+                    RegistrySource::local(self, &path, gctx).with_overlay_mode(overlay),
+                ))
             }
             SourceKind::Directory => {
                 let path = self

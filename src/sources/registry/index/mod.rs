@@ -36,9 +36,10 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
+use crate::context::OverlayMode;
 use crate::sources::registry::{LoadResponse, RegistryData};
+use crate::sources::source::overlay_version_req_mode;
 use crate::util::IntoUrl;
-use crate::util::VersionReqMatchMode;
 use crate::util::interning::InternedString;
 use crate::util::{CargoResult, Filesystem, GlobalContext, OptVersionReq, internal};
 use crate::workspace::dependency::{Artifact, DepKind};
@@ -69,6 +70,8 @@ const INDEX_V_MAX: u32 = 2;
 /// [`GitRegistry`]: super::git_remote::GitRegistry
 /// [`HttpRegistry`]: super::http_remote::HttpRegistry
 pub struct RegistryIndex<'gctx> {
+    /// Whether Cargo selects downstream releases from this index automatically.
+    pub(super) overlay_mode: OverlayMode,
     source_id: SourceId,
     /// Root directory of the index for the registry.
     path: Filesystem,
@@ -265,6 +268,7 @@ impl<'gctx> RegistryIndex<'gctx> {
         gctx: &'gctx GlobalContext,
     ) -> RegistryIndex<'gctx> {
         RegistryIndex {
+            overlay_mode: OverlayMode::default(),
             source_id,
             path: path.clone(),
             summaries_cache: RefCell::new(HashMap::default()),
@@ -333,7 +337,8 @@ impl<'gctx> RegistryIndex<'gctx> {
             fn next(&mut self) -> Option<Self::Item> {
                 while let Some((v, summary)) = self.summaries.versions.get(self.i) {
                     self.i += 1;
-                    if self.req.matches(v, VersionReqMatchMode::Default) {
+                    let mode = overlay_version_req_mode(v, self.index.overlay_mode);
+                    if self.req.matches(v, mode) {
                         match summary.borrow_mut().parse(
                             &self.summaries.raw_data,
                             self.index.source_id,

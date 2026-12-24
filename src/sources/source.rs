@@ -4,9 +4,11 @@ use std::fmt;
 use std::rc::Rc;
 
 use cargo_util::collections::HashMap;
+use semver::Version;
 
+use crate::context::OverlayMode;
 use crate::sources::IndexSummary;
-use crate::util::CargoResult;
+use crate::util::{CargoResult, VersionReqMatchMode, is_overlay_version};
 use crate::workspace::SourceId;
 use crate::workspace::{Dependency, Package, PackageId};
 
@@ -152,6 +154,18 @@ pub enum QueryKind {
     /// Match a dependency in all ways and will normalize the package name.
     /// Each source defines what normalizing means.
     Normalized,
+}
+
+/// Choose how to match a candidate under the source's overlay setting.
+pub(super) fn overlay_version_req_mode(
+    version: &Version,
+    overlay: OverlayMode,
+) -> VersionReqMatchMode {
+    if overlay == OverlayMode::Auto && is_overlay_version(version) {
+        VersionReqMatchMode::Prerelease
+    } else {
+        VersionReqMatchMode::Default
+    }
 }
 
 /// A download status that represents if a [`Package`] has already been
