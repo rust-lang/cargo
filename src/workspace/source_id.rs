@@ -450,7 +450,9 @@ impl SourceId {
                     .url
                     .to_file_path()
                     .expect("path sources cannot be remote");
-                Ok(Box::new(DirectorySource::new(&path, self, gctx)))
+                Ok(Box::new(
+                    DirectorySource::new(&path, self, gctx).with_overlay_mode(overlay),
+                ))
             }
         }
     }

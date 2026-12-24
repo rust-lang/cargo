@@ -7,14 +7,15 @@ use cargo_util::collections::HashMap;
 use cargo_util::{Sha256, paths};
 use serde::Deserialize;
 
+use crate::context::OverlayMode;
 use crate::sources::IndexSummary;
 use crate::sources::PathSource;
 use crate::sources::source::MaybePackage;
 use crate::sources::source::QueryKind;
 use crate::sources::source::Source;
+use crate::sources::source::overlay_version_req_mode;
 use crate::util::GlobalContext;
 use crate::util::OnceExt;
-use crate::util::VersionReqMatchMode;
 use crate::util::errors::CargoResult;
 use crate::workspace::{Dependency, Package, PackageId, SourceId};
 
@@ -59,6 +60,8 @@ use crate::workspace::{Dependency, Package, PackageId, SourceId};
 pub struct DirectorySource<'gctx> {
     /// The unique identifier of this source.
     source_id: SourceId,
+    /// Whether Cargo selects downstream releases from this directory automatically.
+    overlay_mode: OverlayMode,
     /// The root path of this source.
     root: PathBuf,
     /// Packages that this sources has discovered.
@@ -83,10 +86,16 @@ impl<'gctx> DirectorySource<'gctx> {
     pub fn new(path: &Path, id: SourceId, gctx: &'gctx GlobalContext) -> DirectorySource<'gctx> {
         DirectorySource {
             source_id: id,
+            overlay_mode: OverlayMode::default(),
             root: path.to_path_buf(),
             packages: OnceCell::new(),
             gctx,
         }
+    }
+
+    pub(crate) fn with_overlay_mode(mut self, overlay_mode: OverlayMode) -> Self {
+        self.overlay_mode = overlay_mode;
+        self
     }
 
     fn packages(&self) -> CargoResult<&HashMap<PackageId, (Package, Checksum)>> {
@@ -185,11 +194,11 @@ impl<'gctx> Source for DirectorySource<'gctx> {
         let packages = self.packages()?;
         let packages = packages.values().map(|p| &p.0);
         let matches = packages.filter(|pkg| match kind {
-            QueryKind::Exact | QueryKind::RejectedVersions => {
-                dep.matches(pkg.summary(), VersionReqMatchMode::Default)
-            }
             QueryKind::AlternativeNames => true,
-            QueryKind::Normalized => dep.matches(pkg.summary(), VersionReqMatchMode::Default),
+            QueryKind::Exact | QueryKind::RejectedVersions | QueryKind::Normalized => {
+                let mode = overlay_version_req_mode(pkg.version(), self.overlay_mode);
+                dep.matches(pkg.summary(), mode)
+            }
         });
         for summary in matches.map(|pkg| pkg.summary().clone()) {
             f(IndexSummary::Candidate(summary));

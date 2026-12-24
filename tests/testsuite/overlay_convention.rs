@@ -151,13 +151,25 @@ fn directory_with_only_a_prerelease() {
 
     p.cargo("tree --offline -Zoverlay=convention")
         .masquerade_as_nightly_cargo(&["overlay"])
-        .with_status(101)
-        .with_stderr_data(str![[r#"
-[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
-...
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+└── foo v1.2.4-0.debian.1
+
 "#]])
         .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.4-0.debian.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
 
+    // Without `-Zoverlay=convention`, the locked version is just a pre-release of
+    // `1.2.4`, which the requirement doesn't match.
     p.cargo("tree --offline")
         .with_status(101)
         .with_stderr_data(str![[r#"
