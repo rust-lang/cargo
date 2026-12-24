@@ -267,7 +267,7 @@ fn stable_feature_warns() {
   See https://doc.rust-lang.org/[..]cargo/ for more information about using this feature.
 [WARNING] `a` (manifest) generated 1 warning
 [CHECKING] a v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

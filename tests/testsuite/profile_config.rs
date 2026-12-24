@@ -103,7 +103,7 @@ fn profile_config_validate_warnings() {
 [WARNING] unused config key `profile.dev.build-override.bad-key-bo` in `[ROOT]/foo/.cargo/config.toml`
 [WARNING] unused config key `profile.dev.package.bar.bad-key-bar` in `[ROOT]/foo/.cargo/config.toml`
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered()).run();
 }
@@ -314,7 +314,7 @@ fn profile_config_override_precedence() {
 [RUNNING] `rustc --crate-name bar [..] -C opt-level=2[..]-C codegen-units=2 [..]`
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]-C codegen-units=2 [..]`
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -364,7 +364,7 @@ fn profile_config_mixed_types() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
 [RUNNING] `rustc [..]-C opt-level=3 [..]`
-[FINISHED] `dev` profile [optimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [optimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -492,7 +492,7 @@ fn named_env_profile() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
 [RUNNING] `rustc [..]-C codegen-units=1 [..]`
-[FINISHED] `other` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `other` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -540,7 +540,7 @@ fn check_ignores_install_profile() {
         .env("CARGO_INSTALL_PROFILE", "release")
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -589,7 +589,7 @@ fn test_ignores_install_profile() {
         .env("CARGO_INSTALL_PROFILE", "release")
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/main.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 
 "#]])

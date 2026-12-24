@@ -576,7 +576,7 @@ fn pin_prerelease_and_check_without_zflag() {
 [DOWNLOADED] my-dependency v0.1.1 (registry `dummy-registry`)
 [CHECKING] my-dependency v0.1.1
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1299,7 +1299,7 @@ fn prerelease_patch_without_zflag() {
 [DOWNLOADED] my-dependency v0.1.1 (registry `dummy-registry`)
 [CHECKING] my-dependency v0.1.1
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

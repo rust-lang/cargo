@@ -496,7 +496,7 @@ dependencies = [
 [DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
 [CHECKING] age-dep v1.1.0
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -657,7 +657,7 @@ fn locked_version_with_unused_patch_changed() {
 [DOWNLOADED] age-dep v1.1.0 (registry `dummy-registry`)
 [CHECKING] age-dep v1.1.0
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -710,7 +710,7 @@ fn patch_wins_over_locked_too_new_version() {
 [ADDING] age-dep v1.0.5 ([ROOT]/foo/age-dep)
 [CHECKING] age-dep v1.0.5 ([ROOT]/foo/age-dep)
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
