@@ -898,6 +898,8 @@ unstable_cli_options!(
     mtime_on_use: bool = ("Configure Cargo to update the mtime of used files"),
     next_lockfile_bump: bool,
     no_index_update: bool = ("Do not update the registry index even if the cache is outdated"),
+    #[serde(deserialize_with = "deserialize_overlay_features")]
+    overlay: Option<OverlayFeatures> = ("Enable selecting downstream releases from overlays"),
     panic_abort_tests: bool = ("Enable support to run tests with -Cpanic=abort"),
     panic_immediate_abort: bool = ("Enable setting `panic = \"immediate-abort\"` in profiles"),
     prerelease: bool = ("Allow selecting pre-release versions with `update --precise`"),
@@ -1152,6 +1154,65 @@ fn parse_git(it: impl Iterator<Item = impl AsRef<str>>) -> CargoResult<Option<Gi
             "vcs-detection" => *vcs_detection = true,
             _ => {
                 bail!(GitFeatures::expecting())
+            }
+        }
+    }
+    Ok(Some(out))
+}
+
+#[derive(Debug, Copy, Clone, Default, Ord, PartialOrd, Eq, PartialEq)]
+pub struct OverlayFeatures {
+    /// Select downstream releases by the `-0.<letters>` naming convention.
+    pub convention: bool,
+}
+
+impl OverlayFeatures {
+    fn expecting() -> String {
+        let fields = ["`convention`"];
+        format!(
+            "unstable 'overlay' only takes {} as valid inputs",
+            fields.join(", ")
+        )
+    }
+}
+
+fn deserialize_overlay_features<'de, D>(
+    deserializer: D,
+) -> Result<Option<OverlayFeatures>, D::Error>
+where
+    D: serde::de::Deserializer<'de>,
+{
+    struct OverlayFeaturesVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for OverlayFeaturesVisitor {
+        type Value = Option<OverlayFeatures>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(&OverlayFeatures::expecting())
+        }
+
+        fn visit_str<E>(self, s: &str) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            parse_overlay(s.split(',')).map_err(serde::de::Error::custom)
+        }
+    }
+
+    deserializer.deserialize_any(OverlayFeaturesVisitor)
+}
+
+fn parse_overlay(
+    it: impl Iterator<Item = impl AsRef<str>>,
+) -> CargoResult<Option<OverlayFeatures>> {
+    let mut out = OverlayFeatures::default();
+    let OverlayFeatures { convention } = &mut out;
+
+    for e in it {
+        match e.as_ref() {
+            "convention" => *convention = true,
+            _ => {
+                bail!(OverlayFeatures::expecting())
             }
         }
     }
@@ -1466,6 +1527,10 @@ impl CliUnstable {
             // can also be set in .cargo/config or with and ENV
             "mtime-on-use" => self.mtime_on_use = parse_empty(k, v)?,
             "no-index-update" => self.no_index_update = parse_empty(k, v)?,
+            "overlay" => {
+                let v = v.ok_or_else(|| anyhow::anyhow!(OverlayFeatures::expecting()))?;
+                self.overlay = parse_overlay(v.split(','))?
+            }
             "panic-abort-tests" => self.panic_abort_tests = parse_empty(k, v)?,
             "prerelease" => self.prerelease = parse_empty(k, v)?,
             "public-dependency" => self.public_dependency = parse_empty(k, v)?,

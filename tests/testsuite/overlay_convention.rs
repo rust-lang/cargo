@@ -27,7 +27,7 @@ fn consumer(config: &str) -> Project {
 fn precise_prerelease_and_rollback() {
     Package::new("foo", "1.2.3").publish();
     Package::new("foo", "1.2.4-beta.1").publish();
-    let p = consumer("");
+    let p = consumer("[registries.dummy-registry]\noverlay = 'manual'");
 
     p.cargo("tree -Zprerelease")
         .masquerade_as_nightly_cargo(&["prerelease"])
@@ -37,14 +37,15 @@ consumer v0.0.0 ([ROOT]/foo)
 
 "#]])
         .run();
-    p.cargo("update foo --precise 1.2.4-beta.1 -Zprerelease")
-        .masquerade_as_nightly_cargo(&["prerelease"])
+    p.cargo("update foo --precise 1.2.4-beta.1 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] foo v1.2.3 -> v1.2.4-beta.1
 
 "#]])
         .run();
+    // A lockfile written with `-Zoverlay=convention` builds with `-Zprerelease`.
     p.cargo("tree --locked -Zprerelease")
         .masquerade_as_nightly_cargo(&["prerelease"])
         .with_stdout_data(str![[r#"
@@ -53,11 +54,32 @@ consumer v0.0.0 ([ROOT]/foo)
 
 "#]])
         .run();
-    p.cargo("update foo --precise 1.2.3 -Zprerelease")
-        .masquerade_as_nightly_cargo(&["prerelease"])
+    p.cargo("update foo --precise 1.2.3 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [DOWNGRADING] foo v1.2.4-beta.1 -> v1.2.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_requires_a_known_value() {
+    let p = consumer("");
+    p.cargo("tree -Zoverlay")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] unstable 'overlay' only takes [..] as valid inputs
+
+"#]])
+        .run();
+    p.cargo("tree -Zoverlay=other")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] unstable 'overlay' only takes [..] as valid inputs
 
 "#]])
         .run();
@@ -72,6 +94,8 @@ fn update_does_not_retain_unrelated_prereleases() {
     // A plain `cargo update` drops each pinned pre-release, because none is a locked
     // downstream release.
     for (flag, version) in [
+        // An ordinary pre-release.
+        ("overlay=convention", "1.2.4-beta.1"),
         ("prerelease", "1.2.4-beta.1"),
         // `-Zprerelease` alone treats this as an ordinary pre-release.
         ("prerelease", "1.2.4-0.debian.1"),

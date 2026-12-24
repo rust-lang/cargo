@@ -1455,6 +1455,17 @@
             "null"
           ]
         },
+        "overlay": {
+          "description": "Whether Cargo uses overlays. If yes, whether it selects downstream releases automatically.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverlayMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "protocol": {
           "type": [
             "string",
@@ -1462,6 +1473,21 @@
           ]
         }
       }
+    },
+    "OverlayMode": {
+      "description": "How Cargo selects downstream releases from an overlay.",
+      "oneOf": [
+        {
+          "description": "Include downstream releases during normal dependency resolution.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Require an explicit request to adopt a downstream release.",
+          "type": "string",
+          "const": "manual"
+        }
+      ]
     },
     "GlobalRegistryConfig": {
       "description": "The `[registry]` table, which has more keys than the `[registries.NAME]` tables.\n\nNote: nesting `RegistryConfig` inside this struct and using `serde(flatten)` *should* work\nbut fails with \"invalid type: sequence, expected a value\" when attempting to deserialize.",
@@ -1624,6 +1650,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ConfigRootRelativePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "overlay": {
+          "description": "Whether Cargo uses overlays. If yes, whether it selects downstream releases automatically.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverlayMode"
             },
             {
               "type": "null"

@@ -14,7 +14,7 @@ use cargo::context::{
     self, Definition, GlobalContext, JobsConfig, Scope, SslVersionConfig, StringList,
 };
 use cargo::workspace::PackageIdSpec;
-use cargo::workspace::features::{GitFeatures, GitoxideFeatures};
+use cargo::workspace::features::{GitFeatures, GitoxideFeatures, OverlayFeatures};
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::str;
 use cargo_test_support::{paths, project, project_in_home, symlink_supported, t};
@@ -2159,6 +2159,63 @@ gitoxide = \"fetch\"
             .unwrap()
             .unwrap();
         unstable_flags.gitoxide == expect
+    }
+}
+
+#[cargo_test]
+fn overlay_features() {
+    let gctx = GlobalContextBuilder::new()
+        .env("CARGO_UNSTABLE_OVERLAY", "convention")
+        .build();
+    assert!(do_check(gctx, Some(OverlayFeatures { convention: true })));
+
+    let gctx = GlobalContextBuilder::new()
+        .env("CARGO_UNSTABLE_OVERLAY", "convention,abc")
+        .build();
+    assert_error(
+        gctx.get::<Option<cargo::workspace::CliUnstable>>(["unstable"])
+            .unwrap_err(),
+        str![[r#"
+error in environment variable `CARGO_UNSTABLE_OVERLAY`: could not load config key `unstable.overlay`
+
+Caused by:
+  unstable 'overlay' only takes [..] as valid inputs
+"#]],
+    );
+
+    write_config_toml(
+        "\
+[unstable]
+overlay = 'convention'
+",
+    );
+    let gctx = GlobalContextBuilder::new().build();
+    assert!(do_check(gctx, Some(OverlayFeatures { convention: true })));
+
+    write_config_toml(
+        "\
+[unstable.overlay]
+convention = true
+",
+    );
+    let gctx = GlobalContextBuilder::new().build();
+    assert_error(
+        gctx.get::<Option<cargo::workspace::CliUnstable>>(["unstable"])
+            .unwrap_err(),
+        str![[r#"
+error in [ROOT]/.cargo/config.toml: could not load config key `unstable.overlay`
+
+Caused by:
+  invalid type: map, expected unstable 'overlay' only takes [..] as valid inputs
+"#]],
+    );
+
+    fn do_check(gctx: GlobalContext, expect: Option<OverlayFeatures>) -> bool {
+        let unstable_flags = gctx
+            .get::<Option<cargo::workspace::CliUnstable>>(["unstable"])
+            .unwrap()
+            .unwrap();
+        unstable_flags.overlay == expect
     }
 }
 

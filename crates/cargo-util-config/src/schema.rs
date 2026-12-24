@@ -315,6 +315,8 @@ pub struct SourceConfigDef {
     pub registry: OptValue<String>,
     /// A local registry source.
     pub local_registry: Option<ConfigRootRelativePath>,
+    /// Whether Cargo uses overlays. If yes, whether it selects downstream releases automatically.
+    pub overlay: Option<OverlayMode>,
     /// A git source. Value is a URL.
     pub git: OptValue<String>,
     /// The git branch.
@@ -1078,6 +1080,18 @@ pub struct RegistryCredential {
     pub token: OptValue<Secret<String>>,
 }
 
+/// How Cargo selects downstream releases from an overlay.
+#[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum OverlayMode {
+    /// Include downstream releases during normal dependency resolution.
+    Auto,
+    /// Require an explicit request to adopt a downstream release.
+    #[default]
+    Manual,
+}
+
 /// `[registries.NAME]` tables.
 ///
 /// The values here should be kept in sync with `GlobalRegistryConfig`
@@ -1092,6 +1106,8 @@ pub struct RegistryConfig {
     pub credential_provider: Option<PathAndArgs>,
     /// Minimum publish age threshold for RFC 3923
     pub min_publish_age: Option<String>,
+    /// Whether Cargo uses overlays. If yes, whether it selects downstream releases automatically.
+    pub overlay: Option<OverlayMode>,
     #[serde(rename = "protocol")]
     _protocol: Option<String>,
 }
@@ -1126,6 +1142,7 @@ impl GlobalRegistryConfig {
             credential_provider: self.credential_provider,
             // `min-publish-age` is per-registry config only.
             min_publish_age: None,
+            overlay: None,
             _protocol: None,
         }
     }
