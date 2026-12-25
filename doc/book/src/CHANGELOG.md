@@ -1,5 +1,92 @@
 # Changelog
 
+## Cargo 1.103 (2027-03-18)
+[b4f2284b...HEAD](https://github.com/rust-lang/cargo/compare/b4f2284b...HEAD)
+
+### Added
+
+- 🎉 Add the `--debug` flag as a shorthand for `--profile debug`.
+  As the `dev` profile moves toward faster builds,
+  use `--debug` to keep full debuggability.
+  [#17830](https://github.com/rust-lang/cargo/pull/17830)
+
+### Changed
+
+- ❗️ When an `alias` config is defined as an array in multiple configurations,
+  the alias array is no longer concatenated.
+  The previous behavior was never intended.
+  A similar bug was fixed in
+  [#15066](https://github.com/rust-lang/cargo/pull/15066) in Rust 1.86.
+  [#17844](https://github.com/rust-lang/cargo/pull/17844)
+- ❗️ cargo-install: the `install.root` config is now always a
+  [config-relative path](https://doc.rust-lang.org/nightly/cargo/reference/config.html#config-relative-paths).
+  This has been a future-incompatibility warning since 1.93.
+  [#17784](https://github.com/rust-lang/cargo/pull/17784)
+- ❗️ cargo-update: no longer downgrades a locked version
+  that is yanked or too new for min-publish-age.
+  Previously it unexpectedly downgraded to an older version or even failed to resolve.
+  To still downgrade, pass `--precise` explicitly.
+  [#17837](https://github.com/rust-lang/cargo/pull/17837)
+  [#17846](https://github.com/rust-lang/cargo/pull/17846)
+  [#17850](https://github.com/rust-lang/cargo/pull/17850)
+
+### Fixed
+
+- Redacted sensitive information when enabling `http.debug` config.
+  [#17926](https://github.com/rust-lang/cargo/pull/17926)
+- Fixed false positives and negatives in the `cargo::unused_dependencies` lint.
+  [#17896](https://github.com/rust-lang/cargo/pull/17896)
+  [#17897](https://github.com/rust-lang/cargo/pull/17897)
+- Fixed status progress bar flickering.
+  [#17717](https://github.com/rust-lang/cargo/pull/17717)
+- Fixed infinite recursion when an external subcommand is Cargo itself.
+  [#17645](https://github.com/rust-lang/cargo/pull/17645)
+- cargo-install: the `CARGO_INSTALL_ROOT` environment variable is now read like
+  other config environment variables,
+  respecting Cargo config precedence and being case-sensitive on Windows.
+  [#17952](https://github.com/rust-lang/cargo/pull/17952)
+
+### Nightly only
+
+- `builtin-dependencies`: Add Builtin Source and synthetic builtin packages
+  [#17888](https://github.com/rust-lang/cargo/pull/17888)
+- `-Zbuild-analysis`: tolerate unknown log events and dirty reasons
+  [#17941](https://github.com/rust-lang/cargo/pull/17941)
+- `-Zgit`: add `-Zgit=resolve-ref` to resolve git refs with `git` CLI
+  [#17881](https://github.com/rust-lang/cargo/pull/17881)
+- `-Zshared-object-storage`: Avoid toutoc bug when duplicating objects
+  [#17906](https://github.com/rust-lang/cargo/pull/17906)
+- `-Zversion-availability`: improve diagnostics for unavailable versions
+  [#17914](https://github.com/rust-lang/cargo/pull/17914)
+  [#17915](https://github.com/rust-lang/cargo/pull/17915)
+  [#17916](https://github.com/rust-lang/cargo/pull/17916)
+- `cargo config`: `cargo config --help` now shows the arguments of `get`
+  [#17909](https://github.com/rust-lang/cargo/pull/17909)
+
+### Documentation
+
+- Move content from the Cargo wiki into the Cargo books.
+  [#17953](https://github.com/rust-lang/cargo/pull/17953)
+- Remove obsolete `cargo install --locked` example
+  [#17894](https://github.com/rust-lang/cargo/pull/17894)
+- contrib: how to add a new publishable crate in rust-lang/cargo
+  [#17974](https://github.com/rust-lang/cargo/pull/17974)
+
+### Internal
+
+- Stop passing a dead host `-L` with `--target`
+  [#17954](https://github.com/rust-lang/cargo/pull/17954)
+- cargo-util-config: more schemas and types
+  [#17951](https://github.com/rust-lang/cargo/pull/17951)
+  [#17955](https://github.com/rust-lang/cargo/pull/17955)
+  [#17959](https://github.com/rust-lang/cargo/pull/17959)
+  [#17960](https://github.com/rust-lang/cargo/pull/17960)
+  [#17961](https://github.com/rust-lang/cargo/pull/17961)
+- test: inhibit rustup toolchain auto-install via rustup proxies
+  [#17929](https://github.com/rust-lang/cargo/pull/17929)
+- test: Use gmake on BSD OSes 
+  [#17964](https://github.com/rust-lang/cargo/pull/17964)
+
 ## Cargo 1.102 (2027-02-04)
 [111443f3...rust-1.102.0](https://github.com/rust-lang/cargo/compare/111443f3...rust-1.102.0)
 
