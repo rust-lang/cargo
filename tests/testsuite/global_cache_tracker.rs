@@ -161,7 +161,7 @@ fn now() -> SystemTime {
 
 /// Helper for simulating running cargo in the past. Use with the
 /// `__CARGO_TEST_LAST_USE_NOW` environment variable.
-fn days_ago_unix(n: u64) -> String {
+pub fn days_ago_unix(n: u64) -> String {
     days_ago(n)
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap()
@@ -2440,7 +2440,7 @@ fn old_build_units_project() -> (Project, Vec<PathBuf>) {
 
 /// Deletes the record of a unit. An interrupted build and a Cargo version
 /// without tracking also leave units that have no record.
-fn forget_build_unit(build_dir: &Path, unit: &Path) {
+pub fn forget_build_unit(build_dir: &Path, unit: &Path) {
     let build_dir = build_dir.canonicalize().unwrap();
     let gctx = GlobalContextBuilder::new().build();
     let db_path = GlobalCacheTracker::db_path(&gctx).into_path_unlocked();

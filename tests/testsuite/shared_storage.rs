@@ -6,6 +6,7 @@ use cargo_test_support::paths::ReadOnly;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Execs, Project, paths, prelude::*, project, str, t};
 
+use super::global_cache_tracker::{days_ago_unix, forget_build_unit};
 use crate::prelude::*;
 
 #[cargo_test]
@@ -201,6 +202,69 @@ fn rebuild_without_shared_storage() {
     build_shared(&p).env("BAR", "2").run();
     let rlib = bar_rlib(&p);
     assert_linked(&rlib, object_for(&rlib));
+}
+
+#[cargo_test]
+fn gc_deletes_objects_of_deleted_units() {
+    let p = project_with_optional_baz();
+    build_days_ago(&p, 4, "--features baz");
+    build_days_ago(&p, 2, "");
+    // GC must not need a last-use record to keep the objects of a unit.
+    let build_dir = p.build_dir();
+    for path in p.glob("target/debug/build/bar/*") {
+        forget_build_unit(&build_dir, path.unwrap().strip_prefix(&build_dir).unwrap());
+    }
+    let bar = unit_objects(&p, "bar");
+    let baz = unit_objects(&p, "baz");
+
+    let dry_run = clean_gc(&p, "--max-build-dir-size=0 --dry-run");
+    assert!(bar.iter().chain(&baz).all(|object| object.is_file()));
+    assert_eq!(clean_gc(&p, "--max-build-dir-size=0"), dry_run);
+    assert!(bar.iter().all(|object| object.is_file()));
+    assert!(baz.iter().all(|object| object.is_file()));
+}
+
+#[cargo_test]
+fn gc_deletes_objects_of_replaced_files() {
+    Package::new("bar", "0.1.0")
+        .file("src/lib.rs", r#"pub const BAR: &str = env!("BAR");"#)
+        .publish();
+    let p = project_with_bar();
+    // Both builds use the same unit directory.
+    let [old, new] = ["1", "2"].map(|bar| {
+        build_shared(&p).env("BAR", bar).run();
+        object_for(&bar_rlib(&p))
+    });
+    assert_ne!(old, new);
+
+    clean_gc(&p, "--max-build-dir-size=0");
+    assert!(old.is_file());
+    assert!(new.is_file());
+}
+
+#[cargo_test]
+fn gc_keeps_objects_until_no_workspace_uses_them() {
+    let old = project_with_optional_baz();
+    let new = project_with_bar();
+    build_days_ago(&old, 4, "--features baz");
+    build_days_ago(&new, 2, "");
+    let bar = unit_objects(&new, "bar");
+    let baz = unit_objects(&old, "baz");
+    let old_bar = unit_objects(&old, "bar");
+    assert!(old_bar.iter().any(|object| bar.contains(object)));
+
+    let dry_run = clean_gc(&new, "--max-build-age=3days --dry-run");
+    assert_eq!(clean_gc(&new, "--max-build-age=3days"), dry_run);
+    assert!(!old.build_dir().exists());
+    assert!(bar.iter().all(|object| object.is_file()));
+    assert!(baz.iter().all(|object| object.is_file()));
+
+    // Download cache GC does not delete objects, even if no unit uses them.
+    new.cargo("clean").run();
+    clean_gc(&new, "--max-download-age=1day");
+    assert!(bar.iter().all(|object| object.is_file()));
+    clean_gc(&new, "--max-build-age=3days");
+    assert!(bar.iter().all(|object| object.is_file()));
 }
 
 #[cargo_test]
@@ -427,6 +491,40 @@ fn project_with_bar() -> Project {
         .build()
 }
 
+fn project_with_optional_baz() -> Project {
+    // Empty crates can share objects. `baz` needs objects that no other unit uses.
+    for name in ["bar", "baz"] {
+        Package::new(name, "0.1.0")
+            .file("src/lib.rs", &format!("pub fn {name}() {{}}"))
+            .publish();
+    }
+
+    project()
+        .at("old")
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "old"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = "0.1.0"
+                baz = { version = "0.1.0", optional = true }
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"
+                extern crate bar;
+                #[cfg(feature = "baz")]
+                extern crate baz;
+            "#,
+        )
+        .build()
+}
+
 /// Builds with shared storage. Uses hardlinks so that tests can detect sharing.
 fn build_shared(p: &Project) -> Execs {
     let mut cargo = p.cargo("build -v -Zshared-object-storage");
@@ -434,6 +532,25 @@ fn build_shared(p: &Project) -> Execs {
         .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
         .masquerade_as_nightly_cargo(&["shared-object-storage"]);
     cargo
+}
+
+fn build_days_ago(p: &Project, days: u64, args: &str) {
+    build_shared(p)
+        .arg_line(args)
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(days))
+        .run();
+}
+
+/// Runs the GC and returns its summary, such as `2 files, 1.0KiB total`.
+fn clean_gc(p: &Project, args: &str) -> String {
+    let output = p
+        .cargo("clean gc -Zgc")
+        .arg_line(args)
+        .masquerade_as_nightly_cargo(&["gc"])
+        .run();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let summary = stderr.lines().next().unwrap().trim_start();
+    summary.split_once(' ').unwrap().1.to_owned()
 }
 
 fn bar_rlib(p: &Project) -> PathBuf {
@@ -466,6 +583,16 @@ fn object(hash: &str) -> PathBuf {
 /// Returns the path of the object with the same contents as `path`.
 fn object_for(path: &Path) -> PathBuf {
     object(blake3::hash(&t!(fs::read(path))).to_hex().as_str())
+}
+
+/// Returns the objects of all files that the units of `package` contain.
+fn unit_objects(p: &Project, package: &str) -> Vec<PathBuf> {
+    let objects: Vec<_> = p
+        .glob(format!("target/debug/build/{package}/*/out/[!.]*"))
+        .map(|path| object_for(&path.unwrap()))
+        .collect();
+    assert!(!objects.is_empty());
+    objects
 }
 
 #[track_caller]
