@@ -185,10 +185,11 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             .cloned()
             .map(|unit| (unit, OnceCell::new()))
             .collect();
-        let shared_storage = build_runner
-            .bcx
-            .gctx
-            .shared_storage_dir()
+        let gctx = build_runner.bcx.gctx;
+        let shared_storage = gctx
+            .cli_unstable()
+            .shared_object_storage
+            .then(|| gctx.shared_storage_dir())
             .and_then(|shared| {
                 SharedStorage::new(shared, build_runner.bcx.ws.build_dir().as_path_unlocked())
                     .inspect_err(|err| {
