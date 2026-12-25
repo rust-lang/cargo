@@ -168,6 +168,7 @@ fn fresh_unit_restores_deleted_storage() {
     Package::new("bar", "0.1.0").publish();
     let p = project_with_bar();
     build_shared(&p).run();
+    let count = objects().count();
 
     shared_storage().rm_rf();
     build_shared(&p)
@@ -180,6 +181,8 @@ fn fresh_unit_restores_deleted_storage() {
         .run();
     let rlib = bar_rlib(&p);
     assert_linked(&rlib, object_for(&rlib));
+    // The object list itself is not an object.
+    assert_eq!(objects().count(), count);
 }
 
 #[cargo_test]
@@ -194,11 +197,10 @@ fn rebuild_without_shared_storage() {
         .masquerade_as_nightly_cargo(&["shared-object-storage"])
         .run();
 
-    // The second build leaves an outdated record of the unit, so this build
-    // does not share the new outputs.
+    // The second build must not leave an outdated object list.
     build_shared(&p).env("BAR", "2").run();
     let rlib = bar_rlib(&p);
-    assert!(!object_for(&rlib).exists());
+    assert_linked(&rlib, object_for(&rlib));
 }
 
 #[cargo_test]
@@ -417,6 +419,15 @@ fn bar_rlib(p: &Project) -> PathBuf {
 
 fn shared_storage() -> PathBuf {
     paths::home().join(".cargo/storage/v1")
+}
+
+/// Returns all files in the object storage.
+fn objects() -> impl Iterator<Item = PathBuf> {
+    shared_storage()
+        .join("objects")
+        .ls_r()
+        .into_iter()
+        .filter(|path| path.is_file())
 }
 
 fn object(hash: &str) -> PathBuf {
