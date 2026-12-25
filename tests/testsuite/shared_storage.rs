@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use cargo_test_support::paths::ReadOnly;
 use cargo_test_support::registry::Package;
-use cargo_test_support::{paths, prelude::*, project, str, t};
+use cargo_test_support::{Execs, Project, paths, prelude::*, project, str, t};
 
 use crate::prelude::*;
 
@@ -161,6 +161,44 @@ fn stores_dependency_artifact_by_content_hash() {
         .join(&hash[..2])
         .join(&hash[2..]);
     assert_eq!(t!(fs::read(object)), contents);
+}
+
+#[cargo_test]
+fn fresh_unit_restores_deleted_storage() {
+    Package::new("bar", "0.1.0").publish();
+    let p = project_with_bar();
+    build_shared(&p).run();
+
+    shared_storage().rm_rf();
+    build_shared(&p)
+        .with_stderr_data(str![[r#"
+[FRESH] bar v0.1.0
+[FRESH] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+    let rlib = bar_rlib(&p);
+    assert_linked(&rlib, object_for(&rlib));
+}
+
+#[cargo_test]
+fn rebuild_without_shared_storage() {
+    Package::new("bar", "0.1.0")
+        .file("src/lib.rs", r#"pub const BAR: &str = env!("BAR");"#)
+        .publish();
+    let p = project_with_bar();
+    build_shared(&p).env("BAR", "1").run();
+    p.cargo("build")
+        .env("BAR", "2")
+        .masquerade_as_nightly_cargo(&["shared-object-storage"])
+        .run();
+
+    // The second build leaves an outdated record of the unit, so this build
+    // does not share the new outputs.
+    build_shared(&p).env("BAR", "2").run();
+    let rlib = bar_rlib(&p);
+    assert!(!object_for(&rlib).exists());
 }
 
 #[cargo_test]
@@ -343,6 +381,40 @@ fn should_not_deduplicate_build_script_outputs() {
     }
 }
 
+fn project_with_bar() -> Project {
+    project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = "0.1.0"
+            "#,
+        )
+        .file("src/lib.rs", "extern crate bar;")
+        .build()
+}
+
+/// Builds with shared storage. Uses hardlinks so that tests can detect sharing.
+fn build_shared(p: &Project) -> Execs {
+    let mut cargo = p.cargo("build -v -Zshared-object-storage");
+    cargo
+        .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
+        .masquerade_as_nightly_cargo(&["shared-object-storage"]);
+    cargo
+}
+
+fn bar_rlib(p: &Project) -> PathBuf {
+    p.glob("target/debug/build/bar/*/out/libbar-*.rlib")
+        .next()
+        .unwrap()
+        .unwrap()
+}
+
 fn shared_storage() -> PathBuf {
     paths::home().join(".cargo/storage/v1")
 }
@@ -352,6 +424,11 @@ fn object(hash: &str) -> PathBuf {
         .join("objects")
         .join(&hash[..2])
         .join(&hash[2..])
+}
+
+/// Returns the path of the object with the same contents as `path`.
+fn object_for(path: &Path) -> PathBuf {
+    object(blake3::hash(&t!(fs::read(path))).to_hex().as_str())
 }
 
 #[track_caller]
