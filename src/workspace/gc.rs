@@ -112,8 +112,6 @@ pub struct GcOpts {
     pub max_git_size: Option<u64>,
     /// The `--max-download-size` CLI option.
     pub max_download_size: Option<u64>,
-
-    pub max_shared_storage_age: Option<Duration>,
     /// The `--max-build-age` CLI option.
     pub max_build_age: Option<Duration>,
     /// The `--max-build-dir-size` CLI option.
@@ -145,11 +143,6 @@ impl GcOpts {
     /// Returns whether any target or build directory cleaning options are set.
     pub fn is_build_cache_opt_set(&self) -> bool {
         self.max_build_age.is_some() || self.max_build_dir_size.is_some()
-    }
-
-    /// Returns whether any shared storage cleaning options are set.
-    pub fn is_shared_storage_opt_set(&self) -> bool {
-        self.max_shared_storage_age.is_some()
     }
 
     /// Updates the `GcOpts` to incorporate the specified max download age.
