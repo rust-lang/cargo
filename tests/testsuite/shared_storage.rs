@@ -406,9 +406,7 @@ fn rebuild_rustdoc_json() {
             .masquerade_as_nightly_cargo(&["rustdoc-output-format", "shared-object-storage"])
             .run();
     }
-    // Rustdoc does not wipe the out dir. The second run writes to the JSON file
-    // in place, which also changes the hardlinked object.
-    assert!(objects().any(|object| object != object_for(&object)));
+    assert!(objects().all(|object| object == object_for(&object)));
 }
 
 fn project_with_bar() -> Project {

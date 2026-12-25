@@ -689,6 +689,8 @@ fn should_dedup_out_dir(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> bool
         // If the filesystem does not support reflinks, that would poison the object storage
         // by write to it through a hardlink.
         && !unit.mode.is_run_custom_build()
+        // Rustdoc also overwrites the JSON file from a previous run.
+        && !unit.mode.is_doc()
 }
 
 /// Link the compiled target (often of form `foo-{metadata_hash}`) to the
