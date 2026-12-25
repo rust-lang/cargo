@@ -13,6 +13,9 @@ use std::io;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Display, Path, PathBuf};
 
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+
 use anyhow::Context as _;
 use cargo_util::paths;
 
@@ -337,6 +340,14 @@ impl Filesystem {
 
     fn open(&self, path: &Path, opts: &OpenOptions, create: bool) -> CargoResult<(PathBuf, File)> {
         let path = self.root.join(path);
+        #[cfg(unix)]
+        let opts = if create {
+            let mut opts = opts.clone();
+            opts.mode(0o600);
+            opts
+        } else {
+            opts.clone()
+        };
         let f = opts
             .open(&path)
             .or_else(|e| {
