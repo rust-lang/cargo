@@ -383,6 +383,34 @@ fn should_not_deduplicate_build_script_outputs() {
     }
 }
 
+#[cargo_test(nightly, reason = "rustdoc JSON output is unstable")]
+fn rebuild_rustdoc_json() {
+    Package::new("bar", "0.1.0")
+        .file(
+            "build.rs",
+            r#"
+                fn main() {
+                    println!("cargo::rerun-if-env-changed=BAR");
+                    println!("cargo::rustc-env=BAR_DOC={}", std::env::var("BAR").unwrap());
+                }
+            "#,
+        )
+        .file("src/lib.rs", r#"#[doc = env!("BAR_DOC")] pub fn bar() {}"#)
+        .publish();
+    let p = project_with_bar();
+
+    for bar in ["1", "2"] {
+        p.cargo("doc --output-format=json -Zunstable-options -Zshared-object-storage")
+            .env("BAR", bar)
+            .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
+            .masquerade_as_nightly_cargo(&["rustdoc-output-format", "shared-object-storage"])
+            .run();
+    }
+    // Rustdoc does not wipe the out dir. The second run writes to the JSON file
+    // in place, which also changes the hardlinked object.
+    assert!(objects().any(|object| object != object_for(&object)));
+}
+
 fn project_with_bar() -> Project {
     project()
         .file(
