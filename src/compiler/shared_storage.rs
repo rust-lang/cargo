@@ -163,7 +163,7 @@ impl SharedStorage {
 ///
 /// Returns nothing if the list is missing or invalid. The outputs are still
 /// usable, and the next build can share them again.
-fn read_unit_objects(out_dir: &Path) -> Vec<Hash> {
+pub fn read_unit_objects(out_dir: &Path) -> Vec<Hash> {
     paths::read(&out_dir.join(UNIT_OBJECTS))
         .and_then(|list| list.lines().map(|line| Ok(Hash::from_hex(line)?)).collect())
         .unwrap_or_default()

@@ -221,7 +221,7 @@ fn gc_deletes_objects_of_deleted_units() {
     assert!(bar.iter().chain(&baz).all(|object| object.is_file()));
     assert_eq!(clean_gc(&p, "--max-build-dir-size=0"), dry_run);
     assert!(bar.iter().all(|object| object.is_file()));
-    assert!(baz.iter().all(|object| object.is_file()));
+    assert!(!baz.iter().any(|object| object.exists()));
 }
 
 #[cargo_test]
@@ -238,7 +238,7 @@ fn gc_deletes_objects_of_replaced_files() {
     assert_ne!(old, new);
 
     clean_gc(&p, "--max-build-dir-size=0");
-    assert!(old.is_file());
+    assert!(!old.exists());
     assert!(new.is_file());
 }
 
@@ -257,14 +257,14 @@ fn gc_keeps_objects_until_no_workspace_uses_them() {
     assert_eq!(clean_gc(&new, "--max-build-age=3days"), dry_run);
     assert!(!old.build_dir().exists());
     assert!(bar.iter().all(|object| object.is_file()));
-    assert!(baz.iter().all(|object| object.is_file()));
+    assert!(!baz.iter().any(|object| object.exists()));
 
     // Download cache GC does not delete objects, even if no unit uses them.
     new.cargo("clean").run();
     clean_gc(&new, "--max-download-age=1day");
     assert!(bar.iter().all(|object| object.is_file()));
     clean_gc(&new, "--max-build-age=3days");
-    assert!(bar.iter().all(|object| object.is_file()));
+    assert_eq!(objects().count(), 0);
 }
 
 #[cargo_test]
