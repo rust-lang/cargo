@@ -9,6 +9,8 @@
 
 pub use self::source::GitSource;
 pub use self::utils::{GitCheckout, GitDatabase, GitRemote, fetch, resolve_ref};
+
+pub(crate) use self::cli::{in_git_repo_with_cli, should_detect_repo_with_cli};
 mod cli;
 mod known_hosts;
 mod libgit2;

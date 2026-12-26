@@ -289,6 +289,52 @@ pub(crate) fn should_resolve_ref_with_cli(gctx: &GlobalContext) -> bool {
     opt_in && git_version().is_some()
 }
 
+/// Whether to detect git repos with the `git` CLI.
+pub(crate) fn should_detect_repo_with_cli(gctx: &GlobalContext) -> bool {
+    let opt_in = gctx.cli_unstable().git.is_some_and(|git| git.vcs_detection);
+    opt_in && git_version().is_some()
+}
+
+/// Like `in_git_repo_with_libgit2` in `util::vcs`, but with the `git` CLI.`
+///
+/// Keeps the user's git config, since it decides what's ignored.
+pub(crate) fn in_git_repo_with_cli(path: &Path) -> bool {
+    let git = |args: &[&str]| {
+        let mut cmd = ProcessBuilder::new("git");
+        // Skip git's ownership check, as Cargo does for libgit2.
+        // git ignores this before 2.38 so other users repos go undetected.
+        cmd.arg("-c")
+            .arg("safe.directory=*")
+            .arg("-c")
+            .arg("core.fsmonitor=false")
+            .arg("-C")
+            .arg(path)
+            .args(args);
+
+        // Clear vars git hooks set, so git searches from `path`.
+        cmd.env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_COMMON_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_CEILING_DIRECTORIES");
+        cmd.output()
+    };
+
+    // Empty when `path` is the repo root.
+    let Ok(prefix) = git(&["rev-parse", "--show-prefix"]) else {
+        return false;
+    };
+    if !prefix.status.success() {
+        return false;
+    }
+    if prefix.stdout.trim_ascii().is_empty() {
+        return true;
+    }
+
+    // Exit 0 means ignored; treat failure as not ignored.
+    !git(&["check-ignore", "-q", "--", "."]).is_ok_and(|out| out.status.success())
+}
+
 /// Like [`resolve_ref_with_libgit2`] but with the `git` CLI.
 ///
 /// [`resolve_ref_with_libgit2`]: super::libgit2::resolve_ref_with_libgit2

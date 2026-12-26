@@ -225,7 +225,7 @@ fn check_version_control(gctx: &GlobalContext, opts: &FixOptions) -> CargoResult
     if opts.allow_no_vcs {
         return Ok(());
     }
-    if !existing_vcs_repo(gctx.cwd(), gctx.cwd()) {
+    if !existing_vcs_repo(gctx.cwd(), gctx.cwd(), gctx) {
         bail!(
             "no VCS found for this package and `cargo fix` can potentially \
              perform destructive changes; if you'd like to suppress this \

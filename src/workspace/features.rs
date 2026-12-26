@@ -1052,6 +1052,8 @@ pub struct GitFeatures {
     pub checkout: bool,
     /// resolve git references with the `git` CLI
     pub resolve_ref: bool,
+    /// detect existing git repositories with the `git` CLI
+    pub vcs_detection: bool,
 }
 
 impl GitFeatures {
@@ -1061,6 +1063,7 @@ impl GitFeatures {
             shallow_deps: true,
             checkout: true,
             resolve_ref: true,
+            vcs_detection: true,
         }
     }
 
@@ -1070,6 +1073,7 @@ impl GitFeatures {
             "`shallow-deps`",
             "`checkout`",
             "`resolve-ref`",
+            "`vcs-detection`",
         ];
         format!(
             "unstable 'git' only takes {} as valid inputs",
@@ -1136,6 +1140,7 @@ fn parse_git(it: impl Iterator<Item = impl AsRef<str>>) -> CargoResult<Option<Gi
         shallow_deps,
         checkout,
         resolve_ref,
+        vcs_detection,
     } = &mut out;
 
     for e in it {
@@ -1144,6 +1149,7 @@ fn parse_git(it: impl Iterator<Item = impl AsRef<str>>) -> CargoResult<Option<Gi
             "shallow-deps" => *shallow_deps = true,
             "checkout" => *checkout = true,
             "resolve-ref" => *resolve_ref = true,
+            "vcs-detection" => *vcs_detection = true,
             _ => {
                 bail!(GitFeatures::expecting())
             }
