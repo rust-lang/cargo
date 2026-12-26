@@ -5,6 +5,31 @@ use cargo_test_support::str;
 
 use crate::prelude::*;
 
+#[cfg(windows)]
+#[cargo_test]
+fn preserves_symlink_in_cwd() {
+    if !cargo_test_support::symlink_supported() {
+        return;
+    }
+    let p = project()
+        .no_manifest()
+        .file(
+            "real/Cargo.toml",
+            &cargo_test_support::basic_manifest("foo", "0.1.0"),
+        )
+        .file("real/src/lib.rs", "")
+        .symlink_dir("real", "alias")
+        .build();
+
+    p.cargo("locate-project --message-format plain")
+        .cwd("alias")
+        .with_stdout_data(str![[r#"
+[ROOT]/foo/alias/Cargo.toml
+
+"#]])
+        .run();
+}
+
 #[cargo_test]
 fn simple() {
     let p = project().build();
