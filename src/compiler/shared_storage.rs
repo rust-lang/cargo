@@ -1,19 +1,22 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::bail;
 use blake3::Hash;
 use cargo_util::paths::{self, create_dir_all};
-use serde::{Deserialize, Serialize};
-use tracing::{instrument, trace};
+use tracing::{debug, instrument, trace};
 
 use crate::CargoResult;
 use crate::compiler::layout::SharedStorageLayout;
 
 pub const VERSION: &str = "v1";
+
+/// The file in a unit's `out` directory with the hashes of its objects, one per line.
+///
+/// Cargo wipes `out` before it compiles the unit again. This removes the old
+/// list even if that build does not use shared storage.
+const UNIT_OBJECTS: &str = ".cargo-shared-objects";
 
 pub struct SharedStorage {
     layout: SharedStorageLayout,
@@ -43,69 +46,42 @@ impl SharedStorage {
         })
     }
 
-    pub fn insert_or_dedup_out_dir(&self, out_dir: &Path) -> CargoResult<String> {
-        let mut objects = BTreeMap::new();
+    /// Shares the files in `out_dir`, and records their objects there.
+    ///
+    /// Only logs an error, because the outputs are usable without sharing.
+    #[instrument(skip_all)]
+    pub fn deduplicate(&self, out_dir: &Path) {
+        if let Err(err) = self.insert_or_dedup_out_dir(out_dir) {
+            debug!(?out_dir, ?err, "failed to insert files into object storage");
+        }
+    }
+
+    /// Shares the files in `out_dir` again if one of their objects is missing.
+    ///
+    /// The user or GC can delete objects while the outputs are still fresh.
+    pub fn restore_missing(&self, out_dir: &Path) {
+        let hashes = read_unit_objects(out_dir);
+        let is_missing = |hash: &Hash| !self.layout.object(&hash.to_hex()).exists();
+        // The list is empty if an earlier build did not share the unit.
+        if hashes.is_empty() || hashes.iter().any(is_missing) {
+            self.deduplicate(out_dir);
+        }
+    }
+
+    fn insert_or_dedup_out_dir(&self, out_dir: &Path) -> CargoResult<()> {
+        let mut list = String::new();
         for entry in walkdir::WalkDir::new(out_dir) {
             let Ok(entry) = entry else {
                 continue;
             };
-            if entry.file_type().is_file() {
-                let hash = self
-                    .insert_or_dedup_file(entry.path())?
-                    .to_hex()
-                    .to_string();
-                trace!(path = ?entry.path(), hash, "inserted file into object storage");
-                let path = entry.path().strip_prefix(out_dir)?.to_path_buf();
-                objects.insert(path, hash);
+            if entry.file_type().is_file() && entry.file_name() != UNIT_OBJECTS {
+                let hash = self.insert_or_dedup_file(entry.path())?.to_hex();
+                trace!(path = ?entry.path(), %hash, "inserted file into object storage");
+                list.push_str(&hash);
+                list.push('\n');
             }
         }
-
-        let buf = serde_json::to_vec(&UnitOutputEntry { objects })?;
-        let unit_output_hash = blake3::hash(&buf).to_hex().to_string();
-        let path = self.layout.object(&unit_output_hash);
-
-        if !path.exists() {
-            create_dir_all(&path.parent().unwrap())?;
-            paths::write_atomic(path, buf)?;
-        }
-
-        Ok(unit_output_hash)
-    }
-
-    pub fn save_build_outputs(&self, hashes: &BTreeSet<String>) -> CargoResult<()> {
-        let manifest = BuildManifest {
-            unit_outputs: hashes.clone(),
-        };
-
-        let output = serde_json::to_vec(&manifest)?;
-
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(&output);
-        let hash = hasher.finalize().to_hex().to_string();
-
-        let path = self.layout.object(&hash);
-
-        if !path.exists() {
-            create_dir_all(path.parent().unwrap())?;
-            paths::write_atomic(path, output)?;
-        }
-
-        let usage = self.layout.build_index_entry(&hash);
-        create_dir_all(usage.parent().unwrap())?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-            .to_string();
-
-        paths::write_atomic(usage, now.as_bytes())?;
-
-        Ok(())
-    }
-
-    pub fn unit_output_exists(&self, hash: &str) -> bool {
-        debug_assert_eq!(hash.len(), 64);
-        return self.layout.object(hash).exists();
+        paths::write_atomic(out_dir.join(UNIT_OBJECTS), list)
     }
 
     /// Inserts or deduplicates a file already in object storage.
@@ -183,6 +159,16 @@ impl SharedStorage {
     }
 }
 
+/// Returns the objects of the unit with the given out dir.
+///
+/// Returns nothing if the list is missing or invalid. The outputs are still
+/// usable, and the next build can share them again.
+pub fn read_unit_objects(out_dir: &Path) -> Vec<Hash> {
+    paths::read(&out_dir.join(UNIT_OBJECTS))
+        .and_then(|list| list.lines().map(|line| Ok(Hash::from_hex(line)?)).collect())
+        .unwrap_or_default()
+}
+
 #[instrument]
 fn hash(path: &Path) -> CargoResult<Hash> {
     let mut hasher = blake3::Hasher::new();
@@ -254,14 +240,4 @@ fn is_same_filesystem(dir1: &Path, dir2: &Path) -> std::io::Result<bool> {
             Ok(volume_serial_number(dir1)? == volume_serial_number(dir2)?)
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UnitOutputEntry {
-    pub objects: BTreeMap<PathBuf, String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BuildManifest {
-    pub unit_outputs: BTreeSet<String>,
 }

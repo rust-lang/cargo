@@ -128,12 +128,8 @@ use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::paths;
 use cargo_util_terminal::Verbosity;
 use rusqlite::{Connection, ErrorCode, params};
-use serde::de::DeserializeOwned;
 use tracing::{debug, trace};
-use walkdir::{DirEntry, WalkDir};
 
-use crate::compiler::layout::SharedStorageLayout;
-use crate::compiler::shared_storage::{BuildManifest, UnitOutputEntry};
 use crate::ops::CleanContext;
 use crate::util::cache_lock::CacheLockMode;
 use crate::util::interning::InternedString;
@@ -142,6 +138,9 @@ use crate::util::{Filesystem, Progress, ProgressStyle};
 use crate::workspace::Workspace;
 use crate::workspace::gc::GcOpts;
 use crate::{CargoResult, GlobalContext};
+
+mod build_unit_gc;
+mod shared_storage_gc;
 
 /// The filename of the database.
 const GLOBAL_CACHE_FILENAME: &str = ".global-cache";
@@ -269,6 +268,15 @@ impl rusqlite::types::ToSql for WorkspaceBuildKind {
     }
 }
 
+/// A build unit directory tracked by the global cache.
+pub struct BuildUnit {
+    /// The absolute path of the build directory.
+    pub build_dir: PathBuf,
+    /// The path of the unit directory relative to `build_dir`, for example
+    /// `debug/build/foo/0123456789abcdef`.
+    pub path: PathBuf,
+}
+
 /// Filesystem paths in the global cache.
 ///
 /// Accessing these assumes a lock has already been acquired.
@@ -283,7 +291,6 @@ struct BasePaths {
     crate_dir: PathBuf,
     /// Root path to the `src` directories.
     src: PathBuf,
-    shared_storage: Option<PathBuf>,
 }
 
 /// Migrations which initialize the database, and can be used to evolve it over time.
@@ -375,8 +382,9 @@ fn migrations() -> Vec<Migration> {
         //
         // At this time, only the target and build directories of workspaces.
         //
-        // `last_successful_build` is not written yet. Garbage collection of
-        // single build units needs it.
+        // `last_successful_build` starts as NULL because the row is written
+        // before the build runs. It stays NULL for a directory that is only
+        // a target directory, because build units are in the build directory.
         basic_migration(
             "CREATE TABLE build_cache_dir (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -402,6 +410,18 @@ fn migrations() -> Vec<Migration> {
         // `workspace_id` need their own index.
         basic_migration(
             "CREATE INDEX workspace_build_workspace_id ON workspace_build (workspace_id)",
+        ),
+        // Build unit directories in a build cache directory
+        //
+        // `path` is relative to the build cache directory.
+        basic_migration(
+            "CREATE TABLE build_unit (
+                dir_id INTEGER NOT NULL,
+                path BLOB NOT NULL,
+                timestamp INTEGER NOT NULL,
+                PRIMARY KEY (dir_id, path),
+                FOREIGN KEY (dir_id) REFERENCES build_cache_dir (id) ON DELETE CASCADE
+            )",
         ),
     ]
 }
@@ -642,6 +662,25 @@ impl GlobalCacheTracker {
             .collect()
     }
 
+    /// Returns all build unit timestamps.
+    pub fn build_unit_all(&self) -> CargoResult<Vec<(BuildUnit, Timestamp)>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT build_cache_dir.path, build_unit.path, build_unit.timestamp
+             FROM build_cache_dir, build_unit
+             WHERE build_unit.dir_id = build_cache_dir.id",
+        )?;
+        let mut rows = stmt.query([])?;
+        let mut units = Vec::new();
+        while let Some(row) = rows.next()? {
+            let unit = BuildUnit {
+                build_dir: paths::bytes2path(row.get_ref(0)?.as_blob()?)?,
+                path: paths::bytes2path(row.get_ref(1)?.as_blob()?)?,
+            };
+            units.push((unit, row.get(2)?));
+        }
+        Ok(units)
+    }
+
     /// Returns whether or not an auto GC should be performed, compared to the
     /// last time it was recorded in the database.
     pub fn should_run_auto_gc(&mut self, frequency: Duration) -> CargoResult<bool> {
@@ -689,7 +728,6 @@ impl GlobalCacheTracker {
             git_co: gctx.git_checkouts_path().into_path_unlocked(),
             crate_dir: gctx.registry_cache_path().into_path_unlocked(),
             src: gctx.registry_source_path().into_path_unlocked(),
-            shared_storage: gctx.shared_storage_dir(),
         };
         let now = now();
         trace!(target: "gc", "cleaning {gc_opts:?}");
@@ -777,11 +815,6 @@ impl GlobalCacheTracker {
         if let Some(max_size) = gc_opts.max_download_size {
             Self::get_registry_items_to_clean_size_both(&tx, max_size, &base, &mut delete_paths)?;
         }
-        if let Some(max_age) = gc_opts.max_shared_storage_age
-            && let Some(shared_storage) = &base.shared_storage
-        {
-            Self::get_shared_storage_items_to_clean(max_age, shared_storage, &mut delete_paths)?;
-        }
 
         clean_ctx.remove_paths(&delete_paths)?;
 
@@ -793,23 +826,45 @@ impl GlobalCacheTracker {
         Ok(())
     }
 
-    /// Deletes workspace target and build directories that have not been
-    /// used since the given age.
-    pub fn clean_workspace_builds(
+    /// Deletes build caches based on the age and size limits in the given options.
+    #[tracing::instrument(skip_all)]
+    pub fn clean_build_cache(
         &mut self,
         clean_ctx: &mut CleanContext<'_>,
-        max_age: Duration,
+        gc_opts: &GcOpts,
     ) -> CargoResult<()> {
-        self.clean_workspace_builds_inner(clean_ctx, max_age)
-            .context("failed to clean workspace target and build directories")
+        // Apply the age limit first. Otherwise, an expired directory nested in an
+        // active build directory counts toward the size limit of the active one,
+        // and we could delete units that would fit without it.
+        let removed_dirs = match gc_opts.max_build_age {
+            Some(max_age) => self
+                .clean_workspace_builds(clean_ctx, max_age)
+                .context("failed to clean workspace target and build directories")?,
+            None => Vec::new(),
+        };
+        let tx = self.conn.transaction()?;
+        // A dry run leaves the expired directories on disk, so pass them on to
+        // exclude them from the size and the summary.
+        build_unit_gc::clean(&tx, clean_ctx, gc_opts.max_build_dir_size, &removed_dirs)
+            .context("failed to clean build units")?;
+        if clean_ctx.dry_run {
+            tx.rollback()?;
+        } else {
+            tx.commit()?;
+        }
+        Ok(())
     }
 
+    /// Deletes workspace target and build directories that have not been
+    /// used since the given age.
+    ///
+    /// Returns the absolute paths selected for removal, even with `--dry-run`.
     #[tracing::instrument(skip_all)]
-    fn clean_workspace_builds_inner(
+    fn clean_workspace_builds(
         &mut self,
         clean_ctx: &mut CleanContext<'_>,
         max_age: Duration,
-    ) -> CargoResult<()> {
+    ) -> CargoResult<Vec<PathBuf>> {
         let max_age = now().saturating_sub(max_age.as_secs());
         let tx = self.conn.transaction()?;
         let delete_paths = Self::get_workspace_builds_to_clean(&tx, clean_ctx.gctx, max_age)?;
@@ -821,7 +876,7 @@ impl GlobalCacheTracker {
         } else {
             tx.commit()?;
         }
-        Ok(())
+        Ok(delete_paths)
     }
 
     /// Returns workspace target and build directories to delete that have not
@@ -1638,76 +1693,6 @@ impl GlobalCacheTracker {
         }
         Ok(())
     }
-
-    /// Get the paths to delete from shared storage.
-    ///
-    /// This is a mark and sweep over `objects`. Build manifests used within `max_age` are the roots.
-    /// Objects reachable from a root are kept and all other objects are deleted.
-    fn get_shared_storage_items_to_clean(
-        max_age: Duration,
-        shared_storage: &Path,
-        delete_paths: &mut Vec<PathBuf>,
-    ) -> CargoResult<()> {
-        let storage = SharedStorageLayout::new(shared_storage);
-
-        let cutoff = Duration::from_secs(now())
-            .as_millis()
-            .saturating_sub(max_age.as_millis());
-        let live = Self::mark_shared_storage_objects(&storage, cutoff, delete_paths)?;
-
-        let mut buf = String::with_capacity(64);
-        walk_partitioned_dir(&storage.objects, |entry| {
-            if !partitioned_hash(&entry, &mut buf).is_some_and(|hash| live.contains(hash)) {
-                delete_paths.push(entry.into_path());
-            }
-            Ok(())
-        })
-    }
-
-    /// Returns the hashes of all objects reachable from build manifests used since `cutoff`.
-    ///
-    /// Build index entries last used before `cutoff` are added to `delete_paths`.
-    fn mark_shared_storage_objects(
-        storage: &SharedStorageLayout,
-        cutoff: u128,
-        delete_paths: &mut Vec<PathBuf>,
-    ) -> CargoResult<HashSet<String>> {
-        let mut live = HashSet::default();
-        let mut units = HashSet::default();
-        let mut buf = String::with_capacity(64);
-        walk_partitioned_dir(&storage.build_index, |entry| {
-            let timestamp = paths::read(entry.path())?
-                .parse::<u128>()
-                .with_context(|| {
-                    format!(
-                        "invalid build manifest usage timestamp in `{}`",
-                        entry.path().display()
-                    )
-                })?;
-            if timestamp < cutoff {
-                delete_paths.push(entry.into_path());
-                return Ok(());
-            }
-            let Some(hash) = partitioned_hash(&entry, &mut buf) else {
-                return Ok(());
-            };
-            if let Some(manifest) = read_shared_storage_object::<BuildManifest>(storage, hash)? {
-                live.insert(hash.to_owned());
-                units.extend(manifest.unit_outputs);
-            }
-            Ok(())
-        })?;
-
-        for unit_hash in units {
-            if let Some(unit) = read_shared_storage_object::<UnitOutputEntry>(storage, &unit_hash)?
-            {
-                live.extend(unit.objects.into_values());
-            }
-            live.insert(unit_hash);
-        }
-
-        Ok(live)
-    }
 }
 
 /// Helper to generate the upsert for the parent tables.
@@ -1769,6 +1754,16 @@ macro_rules! insert_or_update_parent {
     };
 }
 
+/// Directory usage recorded when a build finishes.
+#[derive(Debug)]
+struct BuildUsage {
+    target_dir: PathBuf,
+    build_dir: PathBuf,
+    /// Unit directories relative to `build_dir`.
+    paths: HashSet<PathBuf>,
+    successful: bool,
+}
+
 /// This is a cache of modifications that will be saved to disk all at once
 /// via the [`DeferredGlobalLastUse::save`] method.
 ///
@@ -1798,6 +1793,8 @@ pub struct DeferredGlobalLastUse {
     git_checkout_timestamps: HashMap<GitCheckout, Timestamp>,
     /// New workspace target and build directory entries to insert.
     workspace_build_timestamps: HashMap<WorkspaceBuild, Timestamp>,
+    /// Build units to insert or update after a build finishes.
+    build_usage: Option<BuildUsage>,
     /// This is used so that a warning about failing to update the database is
     /// only displayed once.
     save_err_has_warned: bool,
@@ -1817,6 +1814,7 @@ impl DeferredGlobalLastUse {
             git_db_timestamps: HashMap::default(),
             git_checkout_timestamps: HashMap::default(),
             workspace_build_timestamps: HashMap::default(),
+            build_usage: None,
             save_err_has_warned: false,
             now: now(),
         }
@@ -1829,6 +1827,7 @@ impl DeferredGlobalLastUse {
             && self.git_db_timestamps.is_empty()
             && self.git_checkout_timestamps.is_empty()
             && self.workspace_build_timestamps.is_empty()
+            && self.build_usage.is_none()
     }
 
     fn clear(&mut self) {
@@ -1838,6 +1837,7 @@ impl DeferredGlobalLastUse {
         self.git_db_timestamps.clear();
         self.git_checkout_timestamps.clear();
         self.workspace_build_timestamps.clear();
+        self.build_usage = None;
     }
 
     /// Indicates the given [`RegistryIndex`] has been used right now.
@@ -1971,6 +1971,7 @@ impl DeferredGlobalLastUse {
         self.insert_registry_src_from_cache(&tx)?;
         self.insert_git_checkout_from_cache(&tx)?;
         self.insert_workspace_build_from_cache(&tx)?;
+        self.insert_build_usage_from_cache(&tx)?;
         tx.commit()?;
         trace!(target: "gc", "last-use save complete");
         Ok(())
@@ -1999,6 +2000,38 @@ impl DeferredGlobalLastUse {
                     );
                     self.save_err_has_warned = true;
                 }
+            }
+        }
+    }
+
+    /// Saves the directories and units that a finished build used.
+    ///
+    /// `paths` must contain all units of the build, because GC can delete the
+    /// units that the last successful build did not use.
+    pub fn save_build_usage(
+        &mut self,
+        gctx: &GlobalContext,
+        target_dir: PathBuf,
+        build_dir: PathBuf,
+        paths: HashSet<PathBuf>,
+        successful: bool,
+    ) {
+        if paths.is_empty() {
+            return;
+        }
+        match gctx.acquire_package_cache_lock(CacheLockMode::DownloadExclusive) {
+            Ok(_lock) => {
+                self.build_usage = Some(BuildUsage {
+                    target_dir,
+                    build_dir,
+                    paths,
+                    successful,
+                });
+                self.save_no_error(gctx);
+            }
+            Err(e) => {
+                debug!(target: "gc", "failed to lock package cache, last-use data dropped: {e:?}");
+                self.clear();
             }
         }
     }
@@ -2133,6 +2166,81 @@ impl DeferredGlobalLastUse {
         Ok(())
     }
 
+    fn insert_build_usage_from_cache(&mut self, conn: &Connection) -> CargoResult<()> {
+        let Some(build) = self.build_usage.take() else {
+            return Ok(());
+        };
+        // Concurrent builds can finish in a different order than they started.
+        // Take the time under the lock instead of using the cached start time.
+        let now = now();
+
+        // A long build can outlast --max-build-age, even if it fails.
+        let Some(dir_id) = Self::refresh_build_cache_dirs(conn, &build, now)? else {
+            return Ok(());
+        };
+
+        let cutoff = now - UPDATE_RESOLUTION;
+        let mut insert = conn.prepare_cached(
+            "INSERT INTO build_unit (dir_id, path, timestamp)
+             VALUES (?1, ?2, ?3)
+             ON CONFLICT DO UPDATE SET timestamp=excluded.timestamp
+                WHERE timestamp < ?4",
+        )?;
+        for path in build.paths {
+            insert.execute(params![dir_id, paths::path2bytes(&path)?, now, cutoff])?;
+        }
+
+        if build.successful {
+            // Use the same timestamp and transaction as the units. Keeping an
+            // older boundary within the resolution only protects extra units.
+            conn.prepare_cached(
+                "UPDATE build_cache_dir SET last_successful_build = ?1
+                 WHERE id = ?2 AND (last_successful_build IS NULL OR last_successful_build < ?3)",
+            )?
+            .execute(params![now, dir_id, cutoff])?;
+        }
+        Ok(())
+    }
+
+    /// Refreshes the tracked directories and returns the ID of the resolved
+    /// build directory, or `None` if the units cannot be tracked.
+    fn refresh_build_cache_dirs(
+        conn: &Connection,
+        build: &BuildUsage,
+        now: Timestamp,
+    ) -> CargoResult<Option<ParentId>> {
+        let build_dir = paths::path2bytes(&build.build_dir).ok();
+        let target_dir = paths::path2bytes(&build.target_dir).ok();
+        // Refresh a separate target directory even if we can't track the build
+        // directory. When the paths match, the update below covers both.
+        if target_dir != build_dir
+            && let Some(path) = target_dir
+        {
+            Self::update_build_cache_dir(conn, path, now)?;
+        }
+
+        let Some(build_path) = build_dir else {
+            return Ok(None);
+        };
+        let Some(dir_id) = Self::update_build_cache_dir(conn, build_path, now)? else {
+            // Temporary directories, e.g. for cargo install, aren't tracked.
+            return Ok(None);
+        };
+
+        // Build history belongs to the directory that holds the units,
+        // not to a symlink that may later point elsewhere.
+        let Ok(root) = crate::util::try_canonicalize(&build.build_dir) else {
+            return Ok(None);
+        };
+        let Ok(root_path) = paths::path2bytes(&root) else {
+            return Ok(None);
+        };
+        if root_path == build_path {
+            return Ok(Some(dir_id));
+        }
+        Self::build_cache_dir_id(conn, root_path, now).map(Some)
+    }
+
     /// Returns the ID of the build cache directory. Inserts the directory if
     /// it is not in the database, or updates its timestamp if that is old.
     ///
@@ -2144,17 +2252,31 @@ impl DeferredGlobalLastUse {
         path: &[u8],
         new_timestamp: Timestamp,
     ) -> CargoResult<ParentId> {
+        if let Some(id) = Self::update_build_cache_dir(conn, path, new_timestamp)? {
+            return Ok(id);
+        }
+        let mut insert_stmt = conn.prepare_cached(
+            "INSERT INTO build_cache_dir (path, timestamp)
+             VALUES (?1, ?2)
+             RETURNING id",
+        )?;
+        let id = insert_stmt.query_row(params![path, new_timestamp], |row| row.get(0))?;
+        Ok(id)
+    }
+
+    /// Updates the timestamp of the build cache directory if that is old.
+    ///
+    /// Returns its ID, or `None` if the directory is not in the database.
+    fn update_build_cache_dir(
+        conn: &Connection,
+        path: &[u8],
+        new_timestamp: Timestamp,
+    ) -> CargoResult<Option<ParentId>> {
         let mut select_stmt =
             conn.prepare_cached("SELECT id, timestamp FROM build_cache_dir WHERE path = ?1")?;
         let mut rows = select_stmt.query([path])?;
         let Some(row) = rows.next()? else {
-            let mut insert_stmt = conn.prepare_cached(
-                "INSERT INTO build_cache_dir (path, timestamp)
-                 VALUES (?1, ?2)
-                 RETURNING id",
-            )?;
-            let id = insert_stmt.query_row(params![path, new_timestamp], |row| row.get(0))?;
-            return Ok(id);
+            return Ok(None);
         };
         let id: ParentId = row.get_unwrap(0);
         let timestamp: Timestamp = row.get_unwrap(1);
@@ -2163,7 +2285,7 @@ impl DeferredGlobalLastUse {
                 conn.prepare_cached("UPDATE build_cache_dir SET timestamp = ?1 WHERE id = ?2")?;
             update_stmt.execute(params![new_timestamp, id])?;
         }
-        Ok(id)
+        Ok(Some(id))
     }
 
     /// Returns the ID of the workspace. Inserts the workspace if it is not in
@@ -2297,55 +2419,4 @@ fn du(path: &Path, table_name: &str) -> CargoResult<u64> {
     } else {
         cargo_util::du(&path, &[])
     }
-}
-
-/// Visits files in a directory partitioned by `hash[..2]/hash[2..]`.
-/// This is primarily meant for directories in [`SharedStorageLayout`].
-fn walk_partitioned_dir(
-    path: impl AsRef<Path>,
-    mut visit: impl FnMut(DirEntry) -> CargoResult<()>,
-) -> CargoResult<()> {
-    let path = path.as_ref();
-    if !path.try_exists()? {
-        return Ok(());
-    }
-
-    for entry in WalkDir::new(path).min_depth(2).max_depth(2) {
-        let entry = entry?;
-        if entry.file_type().is_file() {
-            visit(entry)?;
-        }
-    }
-    Ok(())
-}
-
-/// Writes the hash of a file in a directory partitioned by `hash[..2]/hash[2..]` into `buf`.
-fn partitioned_hash<'a>(entry: &DirEntry, buf: &'a mut String) -> Option<&'a str> {
-    let prefix = entry.path().parent()?.file_name()?.to_str()?;
-    let suffix = entry.file_name().to_str()?;
-    buf.clear();
-    buf.push_str(prefix);
-    buf.push_str(suffix);
-    Some(buf)
-}
-
-/// Reads a JSON object from shared storage, returning `None` if it does not exist.
-fn read_shared_storage_object<T: DeserializeOwned>(
-    storage: &SharedStorageLayout,
-    hash: &str,
-) -> CargoResult<Option<T>> {
-    if hash.len() != 64 {
-        bail!("invalid shared storage object hash `{hash}`");
-    }
-    let path = storage.object(hash);
-    let contents = match std::fs::read(&path) {
-        Ok(contents) => contents,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => {
-            return Err(err).with_context(|| format!("failed to read `{}`", path.display()));
-        }
-    };
-    let object = serde_json::from_slice(&contents)
-        .with_context(|| format!("failed to parse shared storage object `{}`", path.display()))?;
-    Ok(Some(object))
 }

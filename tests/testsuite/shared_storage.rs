@@ -2,12 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths::ReadOnly;
 use cargo_test_support::registry::Package;
-use cargo_test_support::{paths, prelude::*, project, str, t};
-use snapbox::Redactions;
+use cargo_test_support::{Execs, Project, paths, prelude::*, project, str, t};
 
+use super::global_cache_tracker::{days_ago_unix, forget_build_unit};
 use crate::prelude::*;
 
 #[cargo_test]
@@ -126,92 +125,6 @@ fn should_deduplicate_basic_rustc_artifacts() {
 }
 
 #[cargo_test]
-fn should_save_build_manifest() {
-    Package::new("bar", "0.1.0").publish();
-
-    let p = project()
-        .file(
-            "Cargo.toml",
-            r#"
-                [package]
-                name = "foo"
-                version = "0.1.0"
-                edition = "2015"
-
-                [dependencies]
-                bar = "0.1.0"
-            "#,
-        )
-        .file("src/lib.rs", "")
-        .build();
-
-    p.cargo("build")
-        .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
-        .arg("-Zshared-object-storage")
-        .masquerade_as_nightly_cargo(&["shared-object-storage"])
-        .enable_mac_dsym()
-        .run();
-
-    shared_storage().assert_dir_layout(
-        str![[r#"
-[ROOT]/home/.cargo/storage/v1/build-index/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-
-"#]],
-        &[],
-    );
-
-    // Find the build manifest through the index and verify it matches its hash
-    let manifest_hash = partitioned_hash(&partitioned_file("build-index"));
-    let contents = t!(fs::read_to_string(object(&manifest_hash)));
-    assert_e2e().redact_with(with_hash()).eq(
-        &contents,
-        str![[r#"
-{
-  "unit_outputs": [
-    "[HASH]"
-  ]
-}
-"#]]
-        .is_json(),
-    );
-    assert_eq!(
-        manifest_hash,
-        blake3::hash(contents.as_bytes()).to_hex().as_str()
-    );
-
-    // Find the unit output from the build manifest and verify it matches its hash
-    let manifest: serde_json::Value = serde_json::from_str(&contents).unwrap();
-    let unit_output = manifest["unit_outputs"][0].as_str().unwrap();
-    assert_eq!(manifest, serde_json::json!({"unit_outputs": [unit_output]}));
-    let unit_contents = t!(fs::read(object(unit_output)));
-    assert_e2e().redact_with(with_hash()).eq(
-        String::from_utf8_lossy(&unit_contents).to_string(),
-        str![[r#"
-{
-  "objects": {
-    "bar-[HASH].d": "[HASH]",
-    "libbar-[HASH].rlib": "[HASH]",
-    "libbar-[HASH].rmeta": "[HASH]"
-  }
-}
-"#]]
-        .is_json(),
-    );
-    assert_eq!(unit_output, blake3::hash(&unit_contents).to_hex().as_str());
-
-    // Verify every object referenced by the unit output exists
-    let unit: serde_json::Value = serde_json::from_slice(&unit_contents).unwrap();
-    for hash in unit["objects"].as_object().unwrap().values() {
-        assert!(object(hash.as_str().unwrap()).is_file());
-    }
-}
-
-#[cargo_test]
 fn stores_dependency_artifact_by_content_hash() {
     Package::new("bar", "0.1.0").publish();
 
@@ -252,95 +165,106 @@ fn stores_dependency_artifact_by_content_hash() {
 }
 
 #[cargo_test]
-fn gc_preserves_artifacts_shared_with_live_manifest() {
+fn fresh_unit_restores_deleted_storage() {
     Package::new("bar", "0.1.0").publish();
-    Package::new("baz", "0.1.0").publish();
+    let p = project_with_bar();
+    build_shared(&p).run();
+    let count = objects().count();
 
-    let p = project()
-        .file(
-            "Cargo.toml",
-            r#"
-                [package]
-                name = "foo"
-                version = "0.1.0"
-                edition = "2015"
+    shared_storage().rm_rf();
+    build_shared(&p)
+        .with_stderr_data(str![[r#"
+[FRESH] bar v0.1.0
+[FRESH] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
-                [dependencies]
-                bar = "0.1.0"
-                baz = { version = "0.1.0", optional = true }
-            "#,
-        )
-        .file("src/lib.rs", "")
-        .build();
+"#]])
+        .run();
+    let rlib = bar_rlib(&p);
+    assert_linked(&rlib, object_for(&rlib));
+    // The object list itself is not an object.
+    assert_eq!(objects().count(), count);
+}
 
-    let storage_files = || {
-        shared_storage()
-            .ls_r()
-            .into_iter()
-            .filter(|path| path.is_file())
-            .collect::<Vec<_>>()
-    };
-
+#[cargo_test]
+fn rebuild_without_shared_storage() {
+    Package::new("bar", "0.1.0")
+        .file("src/lib.rs", r#"pub const BAR: &str = env!("BAR");"#)
+        .publish();
+    let p = project_with_bar();
+    build_shared(&p).env("BAR", "1").run();
     p.cargo("build")
-        .arg("-Zshared-object-storage")
+        .env("BAR", "2")
         .masquerade_as_nightly_cargo(&["shared-object-storage"])
-        .enable_mac_dsym()
         .run();
 
-    let live_files = storage_files();
-    let live_usage = partitioned_file("build-index");
+    // The second build must not leave an outdated object list.
+    build_shared(&p).env("BAR", "2").run();
+    let rlib = bar_rlib(&p);
+    assert_linked(&rlib, object_for(&rlib));
+}
 
-    // Both manifests reference bar, but only this manifest references baz.
-    p.cargo("build --features baz")
-        .arg("-Zshared-object-storage")
-        .masquerade_as_nightly_cargo(&["shared-object-storage"])
-        .enable_mac_dsym()
-        .run();
-
-    shared_storage().assert_dir_layout(
-        str![[r#"
-[ROOT]/home/.cargo/storage/v1/build-index/[HASH]
-[ROOT]/home/.cargo/storage/v1/build-index/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-
-"#]],
-        &[],
-    );
-
-    // Set the time of the usage to be in the past for the manifest that references baz
-    for usage in shared_storage().join("build-index").ls_r() {
-        if usage.is_file() && usage != live_usage {
-            t!(fs::write(usage, "0"));
-        }
+#[cargo_test]
+fn gc_deletes_objects_of_deleted_units() {
+    let p = project_with_optional_baz();
+    build_days_ago(&p, 4, "--features baz");
+    build_days_ago(&p, 2, "");
+    // GC must not need a last-use record to keep the objects of a unit.
+    let build_dir = p.build_dir();
+    for path in p.glob("target/debug/build/bar/*") {
+        forget_build_unit(&build_dir, path.unwrap().strip_prefix(&build_dir).unwrap());
     }
+    let bar = unit_objects(&p, "bar");
+    let baz = unit_objects(&p, "baz");
 
-    p.cargo("clean gc --max-shared-storage-age=1day")
-        .args(&["-Zgc", "-Zshared-object-storage"])
-        .masquerade_as_nightly_cargo(&["gc", "shared-object-storage"])
-        .run();
+    let dry_run = clean_gc(&p, "--max-build-dir-size=0 --dry-run");
+    assert!(bar.iter().chain(&baz).all(|object| object.is_file()));
+    assert_eq!(clean_gc(&p, "--max-build-dir-size=0"), dry_run);
+    assert!(bar.iter().all(|object| object.is_file()));
+    assert!(!baz.iter().any(|object| object.exists()));
+}
 
-    shared_storage().assert_dir_layout(
-        str![[r#"
-[ROOT]/home/.cargo/storage/v1/build-index/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
-[ROOT]/home/.cargo/storage/v1/objects/[HASH]
+#[cargo_test]
+fn gc_deletes_objects_of_replaced_files() {
+    Package::new("bar", "0.1.0")
+        .file("src/lib.rs", r#"pub const BAR: &str = env!("BAR");"#)
+        .publish();
+    let p = project_with_bar();
+    // Both builds use the same unit directory.
+    let [old, new] = ["1", "2"].map(|bar| {
+        build_shared(&p).env("BAR", bar).run();
+        object_for(&bar_rlib(&p))
+    });
+    assert_ne!(old, new);
 
-"#]],
-        &[],
-    );
-    assert_eq!(storage_files(), live_files);
+    clean_gc(&p, "--max-build-dir-size=0");
+    assert!(!old.exists());
+    assert!(new.is_file());
+}
+
+#[cargo_test]
+fn gc_keeps_objects_until_no_workspace_uses_them() {
+    let old = project_with_optional_baz();
+    let new = project_with_bar();
+    build_days_ago(&old, 4, "--features baz");
+    build_days_ago(&new, 2, "");
+    let bar = unit_objects(&new, "bar");
+    let baz = unit_objects(&old, "baz");
+    let old_bar = unit_objects(&old, "bar");
+    assert!(old_bar.iter().any(|object| bar.contains(object)));
+
+    let dry_run = clean_gc(&new, "--max-build-age=3days --dry-run");
+    assert_eq!(clean_gc(&new, "--max-build-age=3days"), dry_run);
+    assert!(!old.build_dir().exists());
+    assert!(bar.iter().all(|object| object.is_file()));
+    assert!(!baz.iter().any(|object| object.exists()));
+
+    // Download cache GC does not delete objects, even if no unit uses them.
+    new.cargo("clean").run();
+    clean_gc(&new, "--max-download-age=1day");
+    assert!(bar.iter().all(|object| object.is_file()));
+    clean_gc(&new, "--max-build-age=3days");
+    assert_eq!(objects().count(), 0);
 }
 
 #[cargo_test]
@@ -523,8 +447,130 @@ fn should_not_deduplicate_build_script_outputs() {
     }
 }
 
+#[cargo_test(nightly, reason = "rustdoc JSON output is unstable")]
+fn rebuild_rustdoc_json() {
+    Package::new("bar", "0.1.0")
+        .file(
+            "build.rs",
+            r#"
+                fn main() {
+                    println!("cargo::rerun-if-env-changed=BAR");
+                    println!("cargo::rustc-env=BAR_DOC={}", std::env::var("BAR").unwrap());
+                }
+            "#,
+        )
+        .file("src/lib.rs", r#"#[doc = env!("BAR_DOC")] pub fn bar() {}"#)
+        .publish();
+    let p = project_with_bar();
+
+    for bar in ["1", "2"] {
+        p.cargo("doc --output-format=json -Zunstable-options -Zshared-object-storage")
+            .env("BAR", bar)
+            .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
+            .masquerade_as_nightly_cargo(&["rustdoc-output-format", "shared-object-storage"])
+            .run();
+    }
+    assert!(objects().all(|object| object == object_for(&object)));
+}
+
+fn project_with_bar() -> Project {
+    project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = "0.1.0"
+            "#,
+        )
+        .file("src/lib.rs", "extern crate bar;")
+        .build()
+}
+
+fn project_with_optional_baz() -> Project {
+    // Empty crates can share objects. `baz` needs objects that no other unit uses.
+    for name in ["bar", "baz"] {
+        Package::new(name, "0.1.0")
+            .file("src/lib.rs", &format!("pub fn {name}() {{}}"))
+            .publish();
+    }
+
+    project()
+        .at("old")
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "old"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = "0.1.0"
+                baz = { version = "0.1.0", optional = true }
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"
+                extern crate bar;
+                #[cfg(feature = "baz")]
+                extern crate baz;
+            "#,
+        )
+        .build()
+}
+
+/// Builds with shared storage. Uses hardlinks so that tests can detect sharing.
+fn build_shared(p: &Project) -> Execs {
+    let mut cargo = p.cargo("build -v -Zshared-object-storage");
+    cargo
+        .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
+        .masquerade_as_nightly_cargo(&["shared-object-storage"]);
+    cargo
+}
+
+fn build_days_ago(p: &Project, days: u64, args: &str) {
+    build_shared(p)
+        .arg_line(args)
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(days))
+        .run();
+}
+
+/// Runs the GC and returns its summary, such as `2 files, 1.0KiB total`.
+fn clean_gc(p: &Project, args: &str) -> String {
+    let output = p
+        .cargo("clean gc -Zgc")
+        .arg_line(args)
+        .masquerade_as_nightly_cargo(&["gc"])
+        .run();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let summary = stderr.lines().next().unwrap().trim_start();
+    summary.split_once(' ').unwrap().1.to_owned()
+}
+
+fn bar_rlib(p: &Project) -> PathBuf {
+    p.glob("target/debug/build/bar/*/out/libbar-*.rlib")
+        .next()
+        .unwrap()
+        .unwrap()
+}
+
 fn shared_storage() -> PathBuf {
     paths::home().join(".cargo/storage/v1")
+}
+
+/// Returns all files in the object storage.
+fn objects() -> impl Iterator<Item = PathBuf> {
+    shared_storage()
+        .join("objects")
+        .ls_r()
+        .into_iter()
+        .filter(|path| path.is_file())
 }
 
 fn object(hash: &str) -> PathBuf {
@@ -534,27 +580,19 @@ fn object(hash: &str) -> PathBuf {
         .join(&hash[2..])
 }
 
-/// Returns the first file in a shared storage dir partitioned by `hash[..2]/hash[2..]`.
-fn partitioned_file(dir: &str) -> PathBuf {
-    let pattern = shared_storage().join(dir).join("*").join("*");
-    glob::glob(&pattern.to_string_lossy())
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
+/// Returns the path of the object with the same contents as `path`.
+fn object_for(path: &Path) -> PathBuf {
+    object(blake3::hash(&t!(fs::read(path))).to_hex().as_str())
 }
 
-/// Rebuilds the hash from a path partitioned by `hash[..2]/hash[2..]`.
-fn partitioned_hash(path: &Path) -> String {
-    let prefix = path
-        .parent()
-        .unwrap()
-        .file_name()
-        .unwrap()
-        .to_str()
-        .unwrap();
-    let suffix = path.file_name().unwrap().to_str().unwrap();
-    format!("{prefix}{suffix}")
+/// Returns the objects of all files that the units of `package` contain.
+fn unit_objects(p: &Project, package: &str) -> Vec<PathBuf> {
+    let objects: Vec<_> = p
+        .glob(format!("target/debug/build/{package}/*/out/[!.]*"))
+        .map(|path| object_for(&path.unwrap()))
+        .collect();
+    assert!(!objects.is_empty());
+    objects
 }
 
 #[track_caller]
@@ -567,14 +605,4 @@ fn assert_linked(a: impl AsRef<Path>, b: impl AsRef<Path>) {
         a.display(),
         b.display()
     );
-}
-
-fn with_hash() -> Redactions {
-    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let regex = RE.get_or_init(|| regex::Regex::new(r"(?<redacted>[0-9a-f]{64})").unwrap());
-
-    let mut redactions = assert_e2e().redactions().clone();
-    redactions.insert("[HASH]", regex).unwrap();
-
-    redactions
 }

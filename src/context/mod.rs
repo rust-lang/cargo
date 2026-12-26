@@ -809,17 +809,11 @@ impl GlobalContext {
             .unstable_advanced_env(self.cli_unstable().advanced_env))
     }
 
-    pub fn shared_storage_dir(&self) -> Option<PathBuf> {
-        if !self.cli_unstable().shared_object_storage {
-            return None;
-        }
-
-        return Some(
-            self.cargo_home
-                .as_path_unlocked()
-                .join("storage")
-                .join(shared_storage::VERSION),
-        );
+    pub fn shared_storage_dir(&self) -> PathBuf {
+        self.cargo_home
+            .as_path_unlocked()
+            .join("storage")
+            .join(shared_storage::VERSION)
     }
 
     pub(crate) fn get_cv_with_env(&self, key: &ConfigKey) -> CargoResult<Option<CV>> {
