@@ -1384,6 +1384,52 @@ mod tests {
             assert_eq!(resolve(&f, r.clone()), expected, "{r:?}");
         }
     }
+
+    /// `contains` via libgit2.
+    fn contains(f: &ResolveFixture, oid: gix::ObjectId) -> bool {
+        contains_with_libgit2(&f.repo, oid)
+    }
+
+    /// `short_id` via libgit2.
+    fn short_id(f: &ResolveFixture, oid: gix::ObjectId) -> String {
+        short_id_with_libgit2(&f.repo, oid).unwrap()
+    }
+
+    #[test]
+    fn contains_cases() {
+        let f = resolve_fixture();
+        let tag = gix::ObjectId::try_from(f.annotated_tag.as_bytes()).unwrap();
+        let missing = rev_to_oid(FULL_SHA1).unwrap();
+        let cases = [
+            (f.first, true),
+            (f.second, true),
+            (tag, true),
+            (missing, false),
+        ];
+        for (oid, expected) in cases {
+            assert_eq!(contains(&f, oid), expected, "{oid}");
+        }
+    }
+
+    #[test]
+    fn short_id_cases() {
+        let f = resolve_fixture();
+        for oid in [f.first, f.second] {
+            assert_eq!(short_id(&f, oid), oid.to_string()[..7], "{oid}");
+        }
+    }
+
+    #[test]
+    fn short_id_ambiguous_prefix() {
+        let f = resolve_fixture();
+        // Both blob ids start with `6a9bdd0`.
+        let a = f.repo.blob(b"cargo-5063").unwrap();
+        let b = f.repo.blob(b"cargo-8732").unwrap();
+        for id in [a, b] {
+            let oid = gix::ObjectId::try_from(id.as_bytes()).unwrap();
+            assert_eq!(short_id(&f, oid), oid.to_string()[..8], "{oid}");
+        }
+    }
 }
 
 /// Parses a full hex object ID
