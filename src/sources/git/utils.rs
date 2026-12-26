@@ -20,8 +20,10 @@ use crate::sources::git::cli::should_checkout_with_cli;
 use crate::sources::git::cli::should_resolve_ref_with_cli;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::libgit2::checkout_with_libgit2;
+use crate::sources::git::libgit2::contains_with_libgit2;
 use crate::sources::git::libgit2::fetch_with_libgit2;
 use crate::sources::git::libgit2::resolve_ref_with_libgit2;
+use crate::sources::git::libgit2::short_id_with_libgit2;
 use crate::sources::git::oxide::fetch_with_gitoxide;
 use crate::sources::git::source::GitSource;
 use crate::sources::source::Source as _;
@@ -210,27 +212,12 @@ impl GitDatabase {
     /// Like [`git2::Object::short_id`]
     /// but ignores the user's `core.abbrev` git config.
     pub fn to_short_id(&self, rev: gix::ObjectId) -> CargoResult<String> {
-        let rev = gix_to_git2_oid(rev)?;
-        const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
-        let odb = self.repo.odb()?;
-        let mut len = MIN_ABBREV_LEN;
-        let mut hex = rev.to_string();
-        // quasi- re-implementation of
-        // https://github.com/libgit2/libgit2/blob/26055f5af74ab/src/libgit2/object.c#L523-L573
-        while len < hex.len() {
-            match odb.exists_prefix(rev, len) {
-                Ok(_) => break,
-                Err(err) if err.code() == git2::ErrorCode::Ambiguous => len += 1,
-                Err(err) => return Err(err.into()),
-            }
-        }
-        hex.truncate(len);
-        Ok(hex)
+        short_id_with_libgit2(&self.repo, rev)
     }
 
     /// Checks if the database contains the object of this `oid`..
     pub fn contains(&self, oid: gix::ObjectId) -> bool {
-        self.repo.revparse_single(&oid.to_string()).is_ok()
+        contains_with_libgit2(&self.repo, oid)
     }
 
     /// [`resolve_ref`]s this reference with this database.
@@ -1415,6 +1402,6 @@ pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
 /// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
 ///
 /// Temporary while migrating off libgit2; see #17824.
-fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+pub(crate) fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
     Ok(git2::Oid::from_bytes(id.as_slice())?)
 }
