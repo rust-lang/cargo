@@ -17,10 +17,17 @@ impl Definition {
         }
     }
 
-    pub fn path(path: PathBuf) -> Self {
+    pub fn user(path: PathBuf) -> Self {
         Self {
             origin: Origin::Path(path),
-            scope: Scope::Path,
+            scope: Scope::User,
+        }
+    }
+
+    pub fn local(path: PathBuf) -> Self {
+        Self {
+            origin: Origin::Path(path),
+            scope: Scope::Local,
         }
     }
 
@@ -146,8 +153,10 @@ pub enum Scope {
     /// A built-in value.
     #[default]
     BuiltIn,
-    /// Loaded due to config file discovery.
-    Path,
+    /// Loaded from `$CARGO_HOME` config files.
+    User,
+    /// Loaded from discovered config files.
+    Local,
     /// A value defined in an environment variable.
     Environment,
     /// Loaded due to a request from the global cli arg `--config`
