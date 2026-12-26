@@ -17,7 +17,7 @@ fi
 
 # Building openssl on Windows is a pain.
 if [[ $(rustc -Vv | grep host:) != *windows* ]]; then
-    FEATURES='vendored-openssl,curl-sys/static-curl,curl-sys/force-system-lib-on-osx'
+    FEATURES='all-static'
     export LIBZ_SYS_STATIC=1
 fi
 
