@@ -88,7 +88,9 @@ use self::ConfigValue as CV;
 use crate::compiler::shared_storage;
 use crate::config::ConfigLoader;
 use crate::config::ConfigReader;
+use crate::config::CredentialsFile;
 use crate::config::Env;
+use crate::config::Origin;
 use crate::ops::RegistryCredentialConfig;
 use crate::sources::CRATES_IO_INDEX;
 use crate::sources::CRATES_IO_REGISTRY;
@@ -143,6 +145,23 @@ pub struct CredentialCacheValue {
     pub operation_independent: bool,
 }
 
+/// A registry token
+#[derive(Clone, Debug)]
+pub struct RegistryToken {
+    pub val: Secret<String>,
+    /// Where this token was defined
+    pub origin: Origin,
+}
+
+impl RegistryToken {
+    fn from_config(token: Value<Secret<String>>) -> Self {
+        Self {
+            val: token.val,
+            origin: token.definition.origin().clone(),
+        }
+    }
+}
+
 /// Configuration information for cargo. This is not specific to a build, it is information
 /// relating to cargo itself.
 #[derive(Debug)]
@@ -153,8 +172,8 @@ pub struct GlobalContext {
     shell: Mutex<Shell>,
     /// A collection of configuration options
     config: OnceLock<ConfigStore>,
-    /// A collection of configuration options from the credentials file
-    credentials_config: OnceLock<ConfigStore>,
+    /// Registry credentials from the credentials file.
+    credentials: OnceLock<Option<CredentialsFile>>,
     /// CLI config values, passed in via `configure`.
     cli_config: Option<Vec<String>>,
     /// The current working directory of cargo
@@ -311,7 +330,7 @@ impl GlobalContext {
             cargo_home: Filesystem::new(cargo_home),
             shell: Mutex::new(shell),
             config: Default::default(),
-            credentials_config: Default::default(),
+            credentials: Default::default(),
             cli_config: None,
             cwd,
             search_stop_path: None,
@@ -562,7 +581,7 @@ impl GlobalContext {
     /// `None` if no configuration is found.
     ///
     /// **Note:** this does not load tokens from `credentials.toml`, see instead
-    /// [`Self::registry_credentials`].
+    /// [`Self::registry_token`].
     pub fn registry_config(&self, sid: &SourceId) -> CargoResult<Option<RegistryConfig>> {
         let mut cache = self.registry_config.lock().unwrap();
         if let Some(cfg) = cache.get(sid) {
@@ -573,50 +592,54 @@ impl GlobalContext {
         Ok(cfg)
     }
 
-    /// Gets the credentials configured for a remote registry.
+    /// Gets the token configured for a remote registry.
     ///
     /// This loads credentials if needed and resolves the registry name in the
     /// same way as [`GlobalContext::registry_config`].
-    pub fn registry_credentials(&self, sid: &SourceId) -> CargoResult<Option<RegistryCredential>> {
-        let credentials = self.credentials_config()?;
-        let mut key = if sid.is_crates_io() {
-            ConfigKey::from_parts(["registry"])
+    pub fn registry_token(&self, sid: &SourceId) -> CargoResult<Option<RegistryToken>> {
+        let credentials_file = self.credentials()?;
+        let alt_name = if sid.is_crates_io() {
+            None
         } else if let Some(name) = registry_name(self, sid)? {
-            ConfigKey::from_parts(["registries", &name])
+            Some(name)
         } else {
             return Ok(None);
         };
-        let has_credentials = credentials.get_cv(&key)?.is_some();
-        key.push("token");
-        let credentials_token = match credentials.get_cv(&key)? {
-            Some(CV::String(val, definition)) => Some(Value {
-                val: Secret::from(val),
-                definition,
-            }),
-            Some(cv) => return Err(ConfigError::expected(&key, "a string", &cv).into()),
+        let credentials_token = match credentials_file {
+            Some(file) => {
+                let credential = match alt_name.as_deref() {
+                    Some(name) => file.alt_registry(name)?,
+                    None => file.crates_io()?,
+                };
+                credential
+                    .and_then(|credential| credential.token)
+                    .map(|val| RegistryToken {
+                        val,
+                        origin: Origin::Path(file.path().to_owned()),
+                    })
+            }
             None => None,
         };
 
-        let config = self.registry_config(sid)?;
-        let has_config = config.is_some();
-        let config_token = config.and_then(|config| {
+        let config_token = self.registry_config(sid)?.and_then(|config| {
             #[expect(deprecated)]
             config.token
         });
 
         let token = match (config_token, credentials_token) {
-            (Some(config_token), Some(credentials_token))
-                if config_token
-                    .definition
-                    .is_higher_priority(&credentials_token.definition) =>
+            (Some(config_token), Some(_))
+                if matches!(
+                    config_token.definition.scope(),
+                    Scope::Environment | Scope::Cli
+                ) =>
             {
-                Some(config_token)
+                Some(RegistryToken::from_config(config_token))
             }
             (_, Some(credentials_token)) => Some(credentials_token),
-            (config_token, None) => config_token,
+            (config_token, None) => config_token.map(RegistryToken::from_config),
         };
 
-        Ok((has_config || has_credentials).then_some(RegistryCredential { token }))
+        Ok(token)
     }
 
     /// Gets all config values from disk.
@@ -1089,10 +1112,11 @@ impl GlobalContext {
         Ok(url)
     }
 
-    /// Gets configuration values from the credentials file, loading them on first use.
-    fn credentials_config(&self) -> CargoResult<&ConfigStore> {
-        self.credentials_config
+    /// Gets registry credentials from the credentials file, loading them on first use.
+    fn credentials(&self) -> CargoResult<Option<&CredentialsFile>> {
+        self.credentials
             .try_borrow_with(|| self.config_loader().load_credentials())
+            .map(Option::as_ref)
     }
 
     /// Looks for a path for `tool` in an environment variable or the given config, and returns
@@ -1633,34 +1657,25 @@ pub fn save_credentials(
 
     if let Some(token) = token {
         // login
-
-        let path_def = Definition::path(file.path().to_path_buf());
-        let (key, mut value) = match token {
-            RegistryCredentialConfig::Token(token) => {
-                // login with token
-
-                let key = "token".to_string();
-                let value = ConfigValue::String(token.expose(), path_def.clone());
-                let map = HashMap::from_iter([(key, value)]);
-                let table = CV::Table(map, path_def.clone());
-
-                if let Some(registry) = registry {
-                    let map = HashMap::from_iter([(registry.to_string(), table)]);
-                    ("registries".into(), CV::Table(map, path_def.clone()))
-                } else {
-                    ("registry".into(), table)
-                }
-            }
-            _ => unreachable!(),
+        let RegistryCredentialConfig::Token(token) = token else {
+            unreachable!()
         };
+        let token = toml::Value::String(token.expose());
 
-        if registry.is_some() {
-            if let Some(table) = toml.remove("registries") {
-                let v = CV::from_toml(path_def, table)?;
-                value.merge(v)?;
-            }
+        if let Some(registry) = registry {
+            toml.entry("registries")
+                .or_insert_with(|| toml::Table::new().into())
+                .as_table_mut()
+                .ok_or_else(|| format_err!("expected `[registries]` to be a table"))?
+                .entry(registry)
+                .or_insert_with(|| toml::Table::new().into())
+                .as_table_mut()
+                .ok_or_else(|| format_err!("expected `[registries.{registry}]` to be a table"))?
+                .insert("token".into(), token);
+        } else {
+            let table = toml::Table::from_iter([("token".to_owned(), token)]);
+            toml.insert("registry".into(), table.into());
         }
-        toml.insert(key, value.into_toml());
     } else {
         // logout
         if let Some(registry) = registry {

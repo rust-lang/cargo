@@ -37,6 +37,7 @@
 
 mod config_store;
 mod config_value;
+mod credentials;
 mod de;
 mod definition;
 mod env;
@@ -49,6 +50,7 @@ mod value;
 
 pub use config_store::ConfigStore;
 pub use config_value::ConfigValue;
+pub use credentials::CredentialsFile;
 pub use definition::{Definition, Origin, Scope};
 pub use env::Env;
 pub use error::ConfigError;
