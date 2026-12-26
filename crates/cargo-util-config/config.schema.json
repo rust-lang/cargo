@@ -1579,7 +1579,8 @@
       "enum": [
         "package",
         "selected",
-        "workspace"
+        "workspace",
+        "workspace-hack"
       ]
     },
     "SourceConfigDef": {
