@@ -255,6 +255,56 @@ fn package_verbose() {
 }
 
 #[cargo_test]
+fn package_verbose_sha256() {
+    let p = git::new_sha256("foo", |p| {
+        p.file("Cargo.toml", &basic_manifest("foo", "0.0.1"))
+            .file("src/main.rs", "fn main() {}")
+    });
+
+    p.cargo("package -v --no-verify")
+        .with_stderr_data(str![[r#"
+[WARNING] manifest has no description, license, license-file, documentation, homepage or repository
+ |
+ = [NOTE] see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
+[PACKAGING] foo v0.0.1 ([ROOT]/foo)
+[ARCHIVING] .cargo_vcs_info.json
+[ARCHIVING] Cargo.lock
+[ARCHIVING] Cargo.toml
+[ARCHIVING] Cargo.toml.orig
+[ARCHIVING] src/main.rs
+[PACKAGED] 5 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+
+"#]])
+        .run();
+
+    let f = File::open(&p.root().join("target/package/foo-0.0.1.crate")).unwrap();
+    let vcs_contents = format!(
+        r#"{{
+  "git": {{
+    "sha256": "{}"
+  }},
+  "path_in_vcs": ""
+}}"#,
+        gix::open_opts(p.root(), gix::open::Options::isolated())
+            .unwrap()
+            .head_id()
+            .unwrap()
+    );
+    validate_crate_contents(
+        f,
+        "foo-0.0.1.crate",
+        &[
+            "Cargo.lock",
+            "Cargo.toml",
+            "Cargo.toml.orig",
+            "src/main.rs",
+            ".cargo_vcs_info.json",
+        ],
+        [(".cargo_vcs_info.json", &vcs_contents)],
+    );
+}
+
+#[cargo_test]
 fn package_verification() {
     let p = project().file("src/main.rs", "fn main() {}").build();
     p.cargo("build").run();
@@ -1188,6 +1238,41 @@ src/build/mod.rs
 src/lib.rs
 
 "#]])
+        .run();
+}
+
+#[cargo_test]
+fn dirty_ignored_sha256() {
+    let p = git::new_sha256("foo", |p| {
+        p.file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+                description = "foo"
+                license = "foo"
+                documentation = "foo"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(".gitignore", "secret.txt")
+    });
+    p.change_file("src/lib.rs", "// uncommitted");
+    p.change_file("secret.txt", "ignored");
+
+    p.cargo("package --list")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] 1 files in the working directory contain changes that were not yet committed into git:
+
+src/lib.rs
+
+to proceed despite this and include the uncommitted changes, pass the `--allow-dirty` flag
+
+"#]])
+        .with_stdout_data(str![""])
         .run();
 }
 

@@ -3,6 +3,7 @@
 use std::env;
 use std::fs::{self, File};
 
+use cargo_test_support::git;
 use cargo_test_support::paths;
 use cargo_test_support::str;
 
@@ -302,6 +303,26 @@ fn subpackage_no_git() {
         !paths::root()
             .join("foo/components/subcomponent/.gitignore")
             .is_file()
+    );
+}
+
+#[cargo_test]
+fn subpackage_no_git_sha256() {
+    git::init_sha256(&paths::root().join("foo"));
+
+    let subpackage = paths::root().join("foo").join("components");
+    fs::create_dir(&subpackage).unwrap();
+    cargo_process("new foo/components/subcomponent").run();
+
+    assert!(
+        !paths::root()
+            .join("foo/components/subcomponent/.git")
+            .exists()
+    );
+    assert!(
+        !paths::root()
+            .join("foo/components/subcomponent/.gitignore")
+            .exists()
     );
 }
 
