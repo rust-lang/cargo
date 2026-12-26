@@ -321,11 +321,17 @@ fn per_crate_target_test(
 
 #[cargo_test]
 fn per_crate_default_target_is_default() {
+    if cross_compile_disabled() {
+        return;
+    }
     per_crate_target_test(Some(cross_compile::alternate()), None, None);
 }
 
 #[cargo_test]
 fn per_crate_default_target_gets_overridden() {
+    if cross_compile_disabled() {
+        return;
+    }
     per_crate_target_test(
         Some(cross_compile::unused()),
         None,
@@ -335,11 +341,17 @@ fn per_crate_default_target_gets_overridden() {
 
 #[cargo_test]
 fn per_crate_forced_target_is_default() {
+    if cross_compile_disabled() {
+        return;
+    }
     per_crate_target_test(None, Some(cross_compile::alternate()), None);
 }
 
 #[cargo_test]
 fn per_crate_forced_target_does_not_get_overridden() {
+    if cross_compile_disabled() {
+        return;
+    }
     per_crate_target_test(
         None,
         Some(cross_compile::alternate()),
