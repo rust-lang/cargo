@@ -41,14 +41,14 @@ fn warn_on_missing_feature() {
         .with_stderr_data(str![[r#"
 [WARNING] ignoring `build.fingerprint = "content"` without `-Zchecksum-freshness`
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
     p.cargo("check")
         .env("CARGO_BUILD_FINGERPRINT", "mtime")
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
