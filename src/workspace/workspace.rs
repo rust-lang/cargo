@@ -11,7 +11,7 @@ use cargo_util::paths::normalize_path;
 use cargo_util_schemas::manifest::RustVersion;
 use cargo_util_schemas::manifest::{TomlDependency, TomlManifest, TomlProfiles};
 use cargo_util_terminal::report::Level;
-use glob::glob;
+use glob::{MatchOptions, glob_with};
 use itertools::Itertools;
 use pathdiff::diff_paths;
 use tracing::debug;
@@ -2056,6 +2056,13 @@ impl WorkspaceRootConfig {
                 // Check and filter out non-directory paths to prevent pushing such accidental unwanted path
                 // as a member.
                 for expanded_path in expanded_paths {
+                    let is_dot_dir = expanded_path
+                        .to_str()
+                        .and_then(|s| s.rsplit(std::path::is_separator).next())
+                        .is_some_and(|name| matches!(name, "." | ".."));
+                    if used_glob_pattern && is_dot_dir {
+                        continue;
+                    }
                     if expanded_path.is_dir() {
                         expanded_list.push((expanded_path, glob));
                     }
@@ -2070,7 +2077,12 @@ impl WorkspaceRootConfig {
         let Some(path) = path.to_str() else {
             return Ok(Vec::new());
         };
-        let res = glob(path).with_context(|| format!("could not parse pattern `{}`", &path))?;
+        let options = MatchOptions {
+            require_literal_leading_dot: true,
+            ..MatchOptions::new()
+        };
+        let res = glob_with(path, options)
+            .with_context(|| format!("could not parse pattern `{}`", &path))?;
         let res = res
             .map(|p| p.with_context(|| format!("unable to match path to pattern `{}`", &path)))
             .collect::<Result<Vec<_>, _>>()?;

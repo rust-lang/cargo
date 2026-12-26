@@ -44,3 +44,82 @@ fn bad_file_member_exclusion() {
     assert_eq!(ws.members().count(), 1);
     assert_eq!(ws.members().next().unwrap().name(), "bar");
 }
+
+/// Tests exclusion of hidden directories from workspace member discovery using glob `*`.
+#[cargo_test]
+fn hidden_dir_member_exclusion() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                members = [ "crates/*" ]
+            "#,
+        )
+        .file("crates/.cache/placeholder", "")
+        .file(
+            "crates/.hidden/Cargo.toml",
+            r#"
+                [package]
+                name = "hidden"
+                version = "0.1.0"
+                authors = []
+            "#,
+        )
+        .file("crates/.hidden/src/main.rs", "fn main() {}")
+        .file(
+            "crates/bar/Cargo.toml",
+            r#"
+                [package]
+                name = "bar"
+                version = "0.1.0"
+                authors = []
+            "#,
+        )
+        .file("crates/bar/src/main.rs", "fn main() {}")
+        .build();
+
+    registry::init();
+    let gctx = GlobalContext::new(
+        Shell::from_write(Box::new(Vec::new())),
+        paths::cargo_home(),
+        paths::cargo_home(),
+    );
+    let ws = Workspace::new(&p.root().join("Cargo.toml"), &gctx).unwrap();
+    assert_eq!(ws.members().count(), 1);
+    assert_eq!(ws.members().next().unwrap().name(), "bar");
+}
+
+/// Tests that hidden directories are still included when specified explicitly.
+#[cargo_test]
+fn hidden_dir_explicit_member() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [workspace]
+                members = [ "crates/.foo" ]
+            "#,
+        )
+        .file(
+            "crates/.foo/Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                authors = []
+            "#,
+        )
+        .file("crates/.foo/src/main.rs", "fn main() {}")
+        .build();
+
+    registry::init();
+    let gctx = GlobalContext::new(
+        Shell::from_write(Box::new(Vec::new())),
+        paths::cargo_home(),
+        paths::cargo_home(),
+    );
+    let ws = Workspace::new(&p.root().join("Cargo.toml"), &gctx).unwrap();
+    assert_eq!(ws.members().count(), 1);
+    assert_eq!(ws.members().next().unwrap().name(), "foo");
+}
