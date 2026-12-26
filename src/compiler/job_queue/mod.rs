@@ -149,6 +149,7 @@ use crate::util::diagnostic_server::{self, DiagnosticPrinter};
 use crate::util::errors::AlreadyPrintedError;
 use crate::util::interning::InternedString;
 use crate::util::machine_message::{self, Message as _};
+use crate::util::memory::{MemoryGate, UnitKeyGuard};
 use crate::util::{self, internal};
 use crate::util::{DependencyQueue, GlobalContext, Progress, ProgressStyle, Queue};
 use crate::workspace::{PackageId, TargetKind};
@@ -215,6 +216,13 @@ struct DrainState<'gctx> {
     per_package_future_incompat_reports: Vec<FutureIncompatReportPackage>,
 
     object_storage_outputs: BTreeSet<String>,
+
+    /// Memory-aware scheduling state, when the prototype is enabled.
+    memory: Option<Arc<MemoryGate>>,
+    /// Memory reservations held by running jobs, keyed by job id.
+    memory_tokens: HashMap<JobId, u64>,
+    /// Jobserver token requests whose token has not arrived yet.
+    token_requests: usize,
 }
 
 /// Count of warnings, used to print a summary after the job succeeds
@@ -499,6 +507,8 @@ impl<'gctx> JobQueue<'gctx> {
 
         let progress =
             Progress::with_style("Building", ProgressStyle::Ratio, build_runner.bcx.gctx);
+        let target_dir = build_runner.bcx.ws.target_dir();
+        let memory = MemoryGate::new(target_dir.as_path_unlocked())?;
         let state = DrainState {
             total_units: self.queue.len(),
             queue: self.queue,
@@ -532,7 +542,14 @@ impl<'gctx> JobQueue<'gctx> {
             finished: 0,
             per_package_future_incompat_reports: Vec::new(),
             object_storage_outputs: build_runner.object_storage_outputs.clone(),
+            memory,
+            memory_tokens: HashMap::default(),
+            token_requests: 0,
         };
+
+        if let Some(gate) = &state.memory {
+            MemoryGate::install_hooks(gate);
+        }
 
         // Create a helper thread for acquiring jobserver tokens
         let messages = state.messages.clone();
@@ -565,6 +582,14 @@ impl<'gctx> JobQueue<'gctx> {
     }
 }
 
+impl Drop for DrainState<'_> {
+    fn drop(&mut self) {
+        if self.memory.is_some() {
+            MemoryGate::uninstall_hooks();
+        }
+    }
+}
+
 impl<'gctx> DrainState<'gctx> {
     fn spawn_work_if_possible<'s>(
         &mut self,
@@ -572,6 +597,11 @@ impl<'gctx> DrainState<'gctx> {
         jobserver_helper: &HelperThread,
         scope: &'s Scope<'s, '_>,
     ) -> CargoResult<()> {
+        // Re-read the live cgroup signals once per drain-loop iteration, so a
+        // hold clears within the 500 ms heartbeat.
+        if let Some(gate) = &self.memory {
+            gate.refresh_live();
+        }
         // Dequeue as much work as we can, learning about everything
         // possible that can run. Note that this is also the point where we
         // start requesting job tokens. Each job after the first needs to
@@ -588,6 +618,7 @@ impl<'gctx> DrainState<'gctx> {
             self.pending_queue.insert(idx, (unit, job, priority));
             if self.active.len() + self.pending_queue.len() > 1 {
                 jobserver_helper.request_token();
+                self.token_requests = self.token_requests.saturating_add(1);
             }
         }
 
@@ -598,22 +629,99 @@ impl<'gctx> DrainState<'gctx> {
         // remove items from its end to schedule the highest priority items
         // sooner.
         while self.has_extra_tokens() && !self.pending_queue.is_empty() {
+            // The admission decision and its reservation are one atomic step
+            // under the gate lock. Gated jobs stay pending and are re-checked
+            // on the 100 ms heartbeat.
+            let force_start = self.active.is_empty();
+            let reservation = if let Some(gate) = &self.memory {
+                let (unit, job, _) = self.pending_queue.last().unwrap();
+                if job.freshness().is_dirty() {
+                    match gate.try_reserve(unit) {
+                        Some(token) => Some(token),
+                        // The first unit always starts, even if the scheduler
+                        // state and `active` ever disagree.
+                        None if force_start => Some(gate.force_reserve(unit)),
+                        None => break,
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
             let (unit, job, _) = self.pending_queue.pop().unwrap();
             *self.counts.get_mut(&unit.pkg.package_id()).unwrap() -= 1;
             // Print out some nice progress information.
             // NOTE: An error here will drop the job without starting it.
             // That should be OK, since we want to exit as soon as
             // possible during an error.
-            self.note_working_on(
+            if let Err(err) = self.note_working_on(
                 build_runner.bcx.gctx,
                 build_runner.bcx.ws.root(),
                 &unit,
                 job.freshness(),
-            )?;
-            self.run(&unit, job, build_runner, scope);
+            ) {
+                if let Some(token) = reservation
+                    && let Some(gate) = &self.memory
+                {
+                    gate.cancel(token);
+                }
+                return Err(err);
+            }
+            let id = self.run(&unit, job, build_runner, scope);
+            if let Some(token) = reservation {
+                self.memory_tokens.insert(id, token);
+            }
+        }
+
+        // The 100 ms wait heartbeat returns a held unit's jobserver token (it
+        // must not keep one). Once the gate admits again, request the tokens
+        // back for the still-pending units, so the build returns to the `-j`
+        // bound instead of staying at one job until new work is dequeued.
+        if self.gate_admits_pending() {
+            self.request_pending_tokens(build_runner.bcx.jobs(), jobserver_helper);
         }
 
         Ok(())
+    }
+
+    /// Returns whether the gate would admit the pending head right now.
+    ///
+    /// The probe reserves and immediately returns the reservation; it is only
+    /// used to decide whether re-requesting jobserver tokens is useful.
+    fn gate_admits_pending(&self) -> bool {
+        if self.memory.is_none() || self.has_extra_tokens() || self.pending_queue.is_empty() {
+            return false;
+        }
+        let Some(gate) = &self.memory else {
+            return false;
+        };
+        let (unit, job, _) = self.pending_queue.last().unwrap();
+        if !job.freshness().is_dirty() {
+            return false;
+        }
+        match gate.try_reserve(unit) {
+            Some(token) => {
+                gate.cancel(token);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Requests the jobserver tokens needed by the active and pending work.
+    fn request_pending_tokens(&mut self, jobs: u32, jobserver_helper: &HelperThread) {
+        let missing = crate::util::memory::jobserver_token_deficit(
+            self.active.len(),
+            self.pending_queue.len(),
+            jobs,
+            self.tokens.len(),
+            self.token_requests,
+        );
+        for _ in 0..missing {
+            jobserver_helper.request_token();
+            self.token_requests = self.token_requests.saturating_add(1);
+        }
     }
 
     fn has_extra_tokens(&self) -> bool {
@@ -689,6 +797,9 @@ impl<'gctx> DrainState<'gctx> {
                         trace!("end: {:?}", id);
                         self.finished += 1;
                         let unit = self.active.remove(&id).unwrap();
+                        // The unit is done: release its memory reservation and
+                        // record the measured peak.
+                        self.release_memory(id);
                         // An error could add an entry for a `Unit`
                         // with 0 warnings but having fixable
                         // warnings be disallowed
@@ -765,6 +876,7 @@ impl<'gctx> DrainState<'gctx> {
                     .record_unused_externs_for_unit(unit, unused_externs);
             }
             Message::Token(acquired_token) => {
+                self.token_requests = self.token_requests.saturating_sub(1);
                 let token = acquired_token.context("failed to acquire jobserver token")?;
                 self.tokens.push(token);
             }
@@ -795,12 +907,26 @@ impl<'gctx> DrainState<'gctx> {
             loop {
                 self.tick_progress();
                 self.tokens.truncate(self.active.len() - 1);
-                match self.messages.pop(Duration::from_millis(500)) {
+                // The live signals must be sampled at least every 100 ms while
+                // the gate is enabled; stock Cargo keeps the 500 ms heartbeat.
+                let heartbeat = if self.memory.is_some() {
+                    Duration::from_millis(100)
+                } else {
+                    Duration::from_millis(500)
+                };
+                match self.messages.pop(heartbeat) {
                     Some(message) => {
                         events.push(message);
                         break;
                     }
-                    None => continue,
+                    None => {
+                        // With the memory gate enabled, return on the heartbeat
+                        // so the drain loop can re-check pending gated jobs.
+                        if self.memory.is_some() {
+                            return events;
+                        }
+                        continue;
+                    }
                 }
             }
         }
@@ -846,6 +972,12 @@ impl<'gctx> DrainState<'gctx> {
             // If after all that we're not actually running anything then we're
             // done!
             if self.active.is_empty() {
+                // `spawn_work_if_possible` force-starts one unit when nothing
+                // runs, so the memory gate must never leave pending work here.
+                debug_assert!(
+                    self.pending_queue.is_empty(),
+                    "memory gate left pending work without a running job"
+                );
                 break;
             }
 
@@ -1024,7 +1156,7 @@ impl<'gctx> DrainState<'gctx> {
         job: Job,
         build_runner: &BuildRunner<'_, '_>,
         scope: &'s Scope<'s, '_>,
-    ) {
+    ) -> JobId {
         let id = JobId(self.next_id);
         self.next_id = self.next_id.checked_add(1).unwrap();
 
@@ -1037,8 +1169,15 @@ impl<'gctx> DrainState<'gctx> {
         let rmeta_required = build_runner.rmeta_required(unit);
         let lock_manager = build_runner.lock_manager.clone();
         let warning_handling = build_runner.bcx.gctx.warning_handling().unwrap_or_default();
+        // Fresh jobs run no child process: they take no reservation and are
+        // not measured.
+        let memory_key =
+            (!is_fresh && self.memory.is_some()).then(|| crate::util::memory::unit_key(unit));
 
         let doit = move |diag_dedupe| {
+            // The peak sampler reports against this thread's unit key while
+            // the unit's child processes run.
+            let _memory_key_guard = memory_key.as_deref().map(UnitKeyGuard::set);
             let state = JobState::new(
                 id,
                 messages,
@@ -1058,6 +1197,16 @@ impl<'gctx> DrainState<'gctx> {
             }
             false => {
                 scope.spawn(move || doit(None));
+            }
+        }
+        id
+    }
+
+    /// Releases the memory reservation of a finished job.
+    fn release_memory(&mut self, id: JobId) {
+        if let Some(token) = self.memory_tokens.remove(&id) {
+            if let Some(gate) = &self.memory {
+                gate.finish(token);
             }
         }
     }
