@@ -57,6 +57,10 @@ Will generate a `.cargo_vcs_info.json` in the following format
 }
 ```
 
+`sha1` is the commit ID of Git `HEAD`.
+The field name depends on the repository's object format,
+for example, it would be `sha256` for SHA-256.
+
 `dirty` indicates that the Git worktree was dirty when the package
 was built.
 

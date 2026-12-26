@@ -434,11 +434,27 @@ pub(crate) fn with_fetch_options(
     gctx: &GlobalContext,
     cb: &mut dyn FnMut(git2::FetchOptions<'_>) -> CargoResult<()>,
 ) -> CargoResult<()> {
+    with_remote_callbacks(git_config, url, gctx, true, |rcb| {
+        // Create a local anonymous remote in the repository to fetch the url
+        let mut opts = git2::FetchOptions::new();
+        opts.remote_callbacks(rcb);
+        cb(opts)
+    })
+}
+
+/// Like [`with_fetch_options`] but you can choose whether to retry or not.
+fn with_remote_callbacks<T>(
+    git_config: &git2::Config,
+    url: &str,
+    gctx: &GlobalContext,
+    retry: bool,
+    mut cb: impl FnMut(git2::RemoteCallbacks<'_>) -> CargoResult<T>,
+) -> CargoResult<T> {
     let mut progress = Progress::new("Fetch", gctx);
     let ssh_config = gctx.net_config()?.ssh.as_ref();
     let config_known_hosts = ssh_config.and_then(|ssh| ssh.known_hosts.as_ref());
     let diagnostic_home_config = gctx.diagnostic_home_config();
-    network::retry::with_retry(gctx, || {
+    let mut connect = || {
         // Hack: libgit2 disallows overriding the error from check_cb since v1.8.0,
         // so we store the error additionally and unwrap it later
         let mut check_cb_result = Ok(());
@@ -505,17 +521,32 @@ pub(crate) fn with_fetch_options(
                     .is_ok()
             });
 
-            // Create a local anonymous remote in the repository to fetch the
-            // url
-            let mut opts = git2::FetchOptions::new();
-            opts.remote_callbacks(rcb);
-            cb(opts)
+            cb(rcb)
         });
         if auth_result.is_err() {
             check_cb_result?;
         }
-        auth_result?;
-        Ok(())
+        auth_result
+    };
+
+    if retry {
+        network::retry::with_retry(gctx, connect)
+    } else {
+        connect()
+    }
+}
+
+/// Probes a remote for its object format without fetching objects.
+pub(super) fn probe_remote_object_format(
+    url: &str,
+    gctx: &GlobalContext,
+) -> CargoResult<git2::ObjectFormat> {
+    configure_git_transports(gctx);
+    let git_config = git2::Config::open_default()?;
+    with_remote_callbacks(&git_config, url, gctx, false, |callbacks| {
+        let mut remote = git2::Remote::create_detached(url)?;
+        let mut conn = remote.connect_auth(git2::Direction::Fetch, Some(callbacks), None)?;
+        Ok(conn.remote().object_format()?)
     })
 }
 
@@ -530,23 +561,7 @@ pub(crate) fn fetch_with_libgit2(
 ) -> CargoResult<()> {
     debug!(target: "git-fetch", backend = "libgit2");
 
-    static INIT: Once = Once::new();
-    INIT.call_once(|| {
-        // SAFETY:
-        //
-        // The unsafety of the registration function derives from two aspects:
-        //
-        // 1. This call must be synchronized with all other registration calls as
-        //    well as construction of new transports.
-        // 2. The argument is leaked.
-        //
-        // We're clear on point (1) because this is the only `register2` call we make in the
-        // cargo-binary and cargo-library is not officially supported and it is under a lock.
-        // Technically, `git2_curl` also has a lock but that isn't part of their API guarantees.
-        //
-        // We're mostly clear on point (2) because we'd only free it after everything is done anyway
-        unsafe { init_git_transports(gctx) };
-    });
+    configure_git_transports(gctx);
 
     let git_config = git2::Config::open_default()?;
     with_fetch_options(&git_config, remote_url, gctx, &mut |mut opts| {
@@ -594,6 +609,26 @@ pub(crate) fn fetch_with_libgit2(
         }
         Ok(())
     })
+}
+
+fn configure_git_transports(gctx: &GlobalContext) {
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        // SAFETY:
+        //
+        // The unsafety of the registration function derives from two aspects:
+        //
+        // 1. This call must be synchronized with all other registration calls as
+        //    well as construction of new transports.
+        // 2. The argument is leaked.
+        //
+        // We're clear on point (1) because this is the only `register2` call we make in the
+        // cargo-binary and cargo-library is not officially supported and it is under a lock.
+        // Technically, `git2_curl` also has a lock but that isn't part of their API guarantees.
+        //
+        // We're mostly clear on point (2) because we'd only free it after everything is done anyway
+        unsafe { init_git_transports(gctx) };
+    });
 }
 
 /// Configure libgit2 to use libcurl if necessary.

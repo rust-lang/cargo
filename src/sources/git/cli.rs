@@ -11,6 +11,7 @@ use tracing::debug;
 
 use crate::context::ProgressWhen;
 use crate::sources::git::utils::GitDatabase;
+use crate::sources::git::utils::gix_to_git2_oid;
 use crate::sources::git::utils::note_git_config;
 use crate::sources::git::utils::note_github_pull_request;
 use crate::sources::git::utils::note_ssh_config;
@@ -50,6 +51,11 @@ pub(crate) fn git_version() -> Option<GitVersion> {
     *CACHE.get_or_init(git_version)
 }
 
+const GIT_NOT_AVAILABLE: &str = "`git` is not available
+help: to still use `git` for fetching, please install it
+help: to use Cargo's native git support, re-try with `net.git-fetch-with-cli = false`
+https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli";
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[allow(unused)]
 pub(crate) struct GitVersion {
@@ -67,6 +73,17 @@ impl GitVersion {
         let (version, _) = version.split_once(" ").unwrap_or((version, ""));
         let (version, _) = version.split_once("\n").unwrap_or((version, ""));
         version.parse()
+    }
+}
+
+impl std::fmt::Display for GitVersion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let GitVersion {
+            major,
+            minor,
+            patch,
+        } = self;
+        write!(f, "{major}.{minor}.{patch}")
     }
 }
 
@@ -119,6 +136,109 @@ impl std::str::FromStr for GitVersion {
     }
 }
 
+pub(super) fn should_fetch_with_cli(gctx: &GlobalContext) -> CargoResult<bool> {
+    Ok(gctx
+        .net_config()?
+        .git_fetch_with_cli
+        .unwrap_or_else(|| git_version().is_some()))
+}
+
+/// Probes a remote for its object format without fetching objects.
+pub(super) fn probe_remote_object_format(
+    url: &str,
+    git_dir: &Path,
+) -> CargoResult<git2::ObjectFormat> {
+    // With protocol v2, `--branches` makes the server send only branches,
+    // not every ref (like GitHub's `refs/pull/*`).
+    //
+    // Minimum git versions:
+    //
+    // * Reading SHA-256 refs from a remote: 2.28.0
+    //   https://github.com/git/git/commit/12210859da0c16c644dab658d9e1ef671ec28788
+    //
+    // * `--branches`: 2.46.0, which deprecates `--heads`
+    //   https://github.com/git/git/blob/1630431f326e15fcde608827b5ff38422528eb59/Documentation/RelNotes/2.46.0.adoc?plain=1#L81-L82
+    //
+    // * `--show-object-format`: 2.98.0
+    //   https://github.com/git/git/commit/c4d06b44a876f1b59804db5c8e8ed71350f735bc
+    let min_version_branches = GitVersion {
+        major: 2,
+        minor: 46,
+        patch: 0,
+    };
+    let min_version_show_object_format = GitVersion {
+        major: 2,
+        minor: 98,
+        patch: 0,
+    };
+
+    let Some(git_version) = git_version() else {
+        anyhow::bail!(GIT_NOT_AVAILABLE);
+    };
+
+    let branches = if min_version_branches <= git_version {
+        "--branches"
+    } else {
+        "--heads"
+    };
+
+    let show_object_format = min_version_show_object_format <= git_version;
+
+    let mut cmd = ProcessBuilder::new("git");
+    cmd.arg("ls-remote");
+
+    if show_object_format {
+        cmd.arg("--show-object-format");
+    }
+
+    cmd.args(&[branches, "--", url])
+        .env("GIT_DIR", git_dir)
+        .env_remove("GIT_WORK_TREE")
+        .cwd(git_dir);
+
+    let output = cmd.exec_with_output()?;
+
+    if show_object_format {
+        // Printed as `object-format: <format>` before the refs.
+        // <https://git-scm.com/docs/git-ls-remote/2.98.0#Documentation/git-ls-remote.txt---show-object-format>
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let format = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("object-format: "))
+            .map(|format| format.trim());
+
+        return match format {
+            Some("sha1") => Ok(git2::ObjectFormat::Sha1),
+            Some("sha256") => Ok(git2::ObjectFormat::Sha256),
+            Some(format) => {
+                anyhow::bail!("unknown object format `{format}` advertised by repository `{url}`")
+            }
+            None => anyhow::bail!("no object format advertised by repository `{url}`"),
+        };
+    }
+
+    // From <https://git-scm.com/docs/git-ls-remote/2.98.0#_output>
+    //
+    // ```
+    // The output is in the format:
+    //
+    // <oid> TAB <ref> LF
+    // ```
+    let id = output
+        .stdout
+        .split(|&b| b == b'\t')
+        .next()
+        .unwrap_or_default();
+    let Some(oid) = std::str::from_utf8(id)
+        .ok()
+        .and_then(super::utils::rev_to_oid)
+    else {
+        anyhow::bail!("no valid ref advertised by repository `{url}`")
+    };
+
+    Ok(gix_to_git2_oid(oid)?.object_format())
+}
+
 /// Attempts to use `git` CLI installed on the system to fetch a repository,
 /// when the config value [`net.git-fetch-with-cli`][1] is set.
 ///
@@ -142,13 +262,21 @@ pub(crate) fn fetch_with_cli(
     debug!(target: "git-fetch", backend = "git-cli");
 
     let Some(git_version) = git_version() else {
-        anyhow::bail!(
-            "`git` is not available
-help: to still use `git` for fetching, please install it
-help: to use Cargo's native git support, re-try with `net.git-fetch-with-cli = false`
-https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli"
-        );
+        anyhow::bail!(GIT_NOT_AVAILABLE);
     };
+
+    // https://github.com/git/git/blob/1630431f326e15fcde608827b5ff38422528eb59/Documentation/RelNotes/2.29.0.adoc?plain=1#L158-L159
+    let min_version_sha256 = GitVersion {
+        major: 2,
+        minor: 29,
+        patch: 0,
+    };
+    if repo.object_format() == git2::ObjectFormat::Sha256 && git_version < min_version_sha256 {
+        anyhow::bail!(
+            "`git` {git_version} cannot fetch SHA-256 repositories
+help: upgrade `git` to 2.29 or newer"
+        );
+    }
 
     let mut cmd = ProcessBuilder::new("git");
     // Avoid potential for unused work that may also hang (#15775)
@@ -237,9 +365,17 @@ https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli"
         minor: 54,
         patch: 0,
     };
+    let mut object_format_checked = false;
     network::retry::with_retry(gctx, || {
         cmd.exec().map_err(|_error| {
-            let spurious = git_version < min_version_max_retries;
+            let mut spurious = git_version < min_version_max_retries;
+            // A remote in another object format fails every attempt.
+            // Probe remote object format here to avoid accessive retry.
+            if spurious && !object_format_checked {
+                object_format_checked = true;
+                let remote = probe_remote_object_format(url, repo.path());
+                spurious = !remote.is_ok_and(|format| format != repo.object_format());
+            }
             let pr_hint = note_github_pull_request(url).unwrap_or_default();
             let ssh_config_hint = note_ssh_config(gctx).unwrap_or_default().unwrap_or_default();
             let git_config_hint = note_git_config(gctx).unwrap_or_default().unwrap_or_default();
