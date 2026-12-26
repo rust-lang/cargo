@@ -119,6 +119,9 @@ fn empty_login_token() {
         .with_stdin("\t\n")
         .with_stderr_data(str![[r#"
 [UPDATING] crates.io index
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 please paste the token found on [ROOTURL]/api/me below
 [ERROR] credential provider `cargo:token` failed action `login`
 
@@ -133,6 +136,9 @@ Caused by:
         .replace_crates_io(registry.index_url())
         .with_stdin("")
         .with_stderr_data(str![[r#"
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 please paste the token found on [ROOTURL]/api/me below
 [ERROR] credential provider `cargo:token` failed action `login`
 
@@ -149,6 +155,9 @@ Caused by:
         .with_stdin("")
         .with_stderr_data(str![[r#"
 [WARNING] `cargo login <token>` is deprecated in favor of reading `<token>` from stdin
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 [ERROR] credential provider `cargo:token` failed action `login`
 
 Caused by:
@@ -167,33 +176,44 @@ fn invalid_login_token() {
         .build();
     setup_new_credentials();
 
-    let check = |stdin: &str, stderr: &str, status: i32| {
+    fn check(registry: &registry::TestRegistry, stdin: &str, stderr: impl IntoData, status: i32) {
         cargo_process("login")
             .replace_crates_io(registry.index_url())
             .with_stdin(stdin)
             .with_stderr_data(stderr)
             .with_status(status)
             .run();
-    };
+    }
 
     let invalid = |stdin: &str| {
         check(
+            &registry,
             stdin,
-            "[ERROR] credential provider `cargo:token` failed action `login`
+            str![[r#"
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
+[ERROR] credential provider `cargo:token` failed action `login`
 
 Caused by:
   token contains invalid characters.
   Only printable ISO-8859-1 characters are allowed as it is sent in a HTTPS header.
-",
+
+"#]],
             101,
         )
     };
     let valid = |stdin: &str| {
         check(
+            &registry,
             stdin,
-            "\
+            str![[r#"
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 [LOGIN] token for `crates-io` saved
-",
+
+"#]],
             0,
         )
     };
@@ -201,11 +221,16 @@ Caused by:
     // Update config.json so that the rest of the tests don't need to care
     // whether or not `Updating` is printed.
     check(
+        &registry,
         "test",
-        "\
+        str![[r#"
 [UPDATING] crates.io index
+[WARNING] `cargo:token` is being used implicitly for registry `crates-io` because no credential provider is configured.
+It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.
+See https://doc.rust-lang.org/1.102.0/cargo/reference/registry-authentication.html#recommended-configuration
 [LOGIN] token for `crates-io` saved
-",
+
+"#]],
         0,
     );
 
