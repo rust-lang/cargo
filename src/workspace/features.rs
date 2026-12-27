@@ -1050,7 +1050,7 @@ pub struct GitFeatures {
     pub shallow_deps: bool,
     /// check out git dependencies with the `git` CLI
     pub checkout: bool,
-    /// resolve git references with the `git` CLI
+    /// resolve git references and lookup objects with the `git` CLI
     pub resolve_ref: bool,
     /// detect existing git repositories with the `git` CLI
     pub vcs_detection: bool,

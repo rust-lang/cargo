@@ -13,9 +13,11 @@ use tracing::debug;
 use url::Url;
 
 use crate::sources::git::cli::checkout_with_cli;
+use crate::sources::git::cli::contains_with_cli;
 use crate::sources::git::cli::fetch_with_cli;
 use crate::sources::git::cli::git_version;
 use crate::sources::git::cli::resolve_ref_with_cli;
+use crate::sources::git::cli::short_id_with_cli;
 use crate::sources::git::cli::should_checkout_with_cli;
 use crate::sources::git::cli::should_resolve_ref_with_cli;
 use crate::sources::git::fetch::RemoteKind;
@@ -211,13 +213,21 @@ impl GitDatabase {
     ///
     /// Like [`git2::Object::short_id`]
     /// but ignores the user's `core.abbrev` git config.
-    pub fn to_short_id(&self, rev: gix::ObjectId) -> CargoResult<String> {
-        short_id_with_libgit2(&self.repo, rev)
+    pub fn to_short_id(&self, rev: gix::ObjectId, gctx: &GlobalContext) -> CargoResult<String> {
+        if should_resolve_ref_with_cli(gctx) {
+            short_id_with_cli(self.repo.path(), rev)
+        } else {
+            short_id_with_libgit2(&self.repo, rev)
+        }
     }
 
     /// Checks if the database contains the object of this `oid`..
-    pub fn contains(&self, oid: gix::ObjectId) -> bool {
-        contains_with_libgit2(&self.repo, oid)
+    pub fn contains(&self, oid: gix::ObjectId, gctx: &GlobalContext) -> bool {
+        if should_resolve_ref_with_cli(gctx) {
+            contains_with_cli(self.repo.path(), oid)
+        } else {
+            contains_with_libgit2(&self.repo, oid)
+        }
     }
 
     /// [`resolve_ref`]s this reference with this database.
@@ -1385,14 +1395,24 @@ mod tests {
         }
     }
 
-    /// `contains` via libgit2.
+    /// `contains` via libgit2, checked against the git CLI if installed.
     fn contains(f: &ResolveFixture, oid: gix::ObjectId) -> bool {
-        contains_with_libgit2(&f.repo, oid)
+        let libgit2 = contains_with_libgit2(&f.repo, oid);
+        if git_version().is_some() {
+            let cli = contains_with_cli(f.repo.path(), oid);
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {oid}");
+        }
+        libgit2
     }
 
-    /// `short_id` via libgit2.
+    /// `short_id` via libgit2, checked against the git CLI if installed.
     fn short_id(f: &ResolveFixture, oid: gix::ObjectId) -> String {
-        short_id_with_libgit2(&f.repo, oid).unwrap()
+        let libgit2 = short_id_with_libgit2(&f.repo, oid).unwrap();
+        if git_version().is_some() {
+            let cli = short_id_with_cli(f.repo.path(), oid).unwrap();
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {oid}");
+        }
+        libgit2
     }
 
     #[test]
