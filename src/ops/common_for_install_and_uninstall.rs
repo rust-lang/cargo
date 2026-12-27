@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::env;
 use std::fmt::Write as _;
+use std::fs;
 use std::io::SeekFrom;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
@@ -227,6 +228,7 @@ impl InstallTracker {
                     && dupe_pkg_id.source_id() == source_id
                     && precise_equal
                     && info.is_up_to_date(opts, target, &exes)
+                    && exes.iter().all(|exe| is_executable(&dst.join(exe)))
             };
             if matching_duplicates.iter().all(is_up_to_date) {
                 Ok((Freshness::Fresh, duplicates))
@@ -336,6 +338,20 @@ impl InstallTracker {
         self.save()?;
         Ok(())
     }
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    fs::metadata(path)
+        .map(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(windows)]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
 }
 
 impl CrateListingV1 {

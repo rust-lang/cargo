@@ -2850,6 +2850,32 @@ fn install_semver_metadata() {
         .run();
 }
 
+#[cfg(unix)]
+#[cargo_test]
+fn reinstall_tracked_binary_without_execute_permission() {
+    use std::os::unix::fs::PermissionsExt;
+
+    Package::new("foo", "1.0.0")
+        .file("src/main.rs", "fn main() {}")
+        .publish();
+
+    cargo_process("install foo").run();
+
+    let executable = paths::cargo_home().join("bin").join(exe("foo"));
+    let mut permissions = executable.metadata().unwrap().permissions();
+    permissions.set_mode(0o644);
+    fs::set_permissions(&executable, permissions).unwrap();
+
+    cargo_process("install foo")
+        .with_stderr_contains("[INSTALLING] foo v1.0.0")
+        .with_stderr_does_not_contain("[IGNORED] package `foo v1.0.0`")
+        .run();
+    assert_ne!(
+        executable.metadata().unwrap().permissions().mode() & 0o111,
+        0
+    );
+}
+
 #[cargo_test]
 fn no_auto_fix_note() {
     Package::new("auto_fix", "0.0.1")
