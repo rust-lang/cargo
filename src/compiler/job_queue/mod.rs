@@ -729,6 +729,9 @@ impl<'gctx> DrainState<'gctx> {
                 match result {
                     Ok(()) => self.finish(id, &unit, artifact, build_runner)?,
                     Err(_) if build_runner.bcx.unit_can_fail_for_docscraping(&unit) => {
+                        if matches!(artifact, Artifact::All) {
+                            self.timings.unit_failed(build_runner, id);
+                        }
                         build_runner
                             .failed_scrape_units
                             .lock()
@@ -737,6 +740,9 @@ impl<'gctx> DrainState<'gctx> {
                         self.queue.finish(&unit, &artifact);
                     }
                     Err(error) => {
+                        if matches!(artifact, Artifact::All) {
+                            self.timings.unit_failed(build_runner, id);
+                        }
                         let show_warnings = true;
                         self.emit_log_messages(&unit, build_runner, show_warnings)?;
                         self.back_compat_notice(build_runner, &unit)?;

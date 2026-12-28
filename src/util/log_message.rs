@@ -133,12 +133,16 @@ pub enum LogMessage {
         /// Section name from rustc's `-Zjson=timings` (e.g., "codegen", "link").
         section: String,
     },
-    /// Emitted when the peak memory usage of a compilation unit is captured.
-    UnitPeakMemory {
+    /// Emitted when resource usage metrics of a compilation unit are captured.
+    UnitMetrics {
         /// Unit index from the associated unit-registered event.
         index: UnitIndex,
         /// Peak resident set size of the unit's process, in bytes.
-        bytes: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        peak_memory: Option<u64>,
+        /// Disk usage of the unit's directories, in bytes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        disk: Option<DiskUsage>,
     },
     /// Emitted when a compilation unit finishes.
     UnitFinished {
@@ -163,6 +167,13 @@ pub enum LogMessage {
     /// An event type this version of Cargo does not recognize.
     #[serde(other)]
     Unknown,
+}
+
+/// Disk usage metrics for a compilation unit, in bytes.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct DiskUsage {
+    /// Total apparent size of the unit's build directory, in bytes.
+    pub build: u64,
 }
 
 /// Cargo target information.
@@ -227,5 +238,83 @@ impl LogMessage {
         serde_json::to_writer(&mut *writer, &entry)?;
         writer.write_all(b"\n")?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unit_metrics_round_trip() {
+        let msg = LogMessage::UnitMetrics {
+            index: UnitIndex(42),
+            peak_memory: Some(512_000_000),
+            disk: Some(DiskUsage { build: 397_330_900 }),
+        };
+        let json = serde_json::to_string(&msg).unwrap();
+        assert_eq!(
+            json,
+            r#"{"reason":"unit-metrics","index":42,"peak_memory":512000000,"disk":{"build":397330900}}"#
+        );
+        let decoded: LogMessage = serde_json::from_str(&json).unwrap();
+        assert!(matches!(
+            decoded,
+            LogMessage::UnitMetrics {
+                index: UnitIndex(42),
+                peak_memory: Some(512_000_000),
+                disk: Some(DiskUsage { build: 397_330_900 }),
+            }
+        ));
+    }
+
+    #[test]
+    fn unit_metrics_omits_absent_fields() {
+        let mem_only = LogMessage::UnitMetrics {
+            index: UnitIndex(1),
+            peak_memory: Some(1234),
+            disk: None,
+        };
+        let json = serde_json::to_string(&mem_only).unwrap();
+        assert_eq!(
+            json,
+            r#"{"reason":"unit-metrics","index":1,"peak_memory":1234}"#
+        );
+        assert!(matches!(
+            serde_json::from_str::<LogMessage>(&json).unwrap(),
+            LogMessage::UnitMetrics {
+                index: UnitIndex(1),
+                peak_memory: Some(1234),
+                disk: None,
+            }
+        ));
+
+        let disk_only = LogMessage::UnitMetrics {
+            index: UnitIndex(2),
+            peak_memory: None,
+            disk: Some(DiskUsage { build: 5678 }),
+        };
+        let json = serde_json::to_string(&disk_only).unwrap();
+        assert_eq!(
+            json,
+            r#"{"reason":"unit-metrics","index":2,"disk":{"build":5678}}"#
+        );
+        assert!(matches!(
+            serde_json::from_str::<LogMessage>(&json).unwrap(),
+            LogMessage::UnitMetrics {
+                index: UnitIndex(2),
+                peak_memory: None,
+                disk: Some(DiskUsage { build: 5678 }),
+            }
+        ));
+    }
+
+    #[test]
+    fn legacy_unit_peak_memory_is_unknown() {
+        let json = r#"{"reason":"unit-peak-memory","index":0,"bytes":1024}"#;
+        assert!(matches!(
+            serde_json::from_str::<LogMessage>(json).unwrap(),
+            LogMessage::Unknown
+        ));
     }
 }

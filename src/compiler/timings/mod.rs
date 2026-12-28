@@ -6,6 +6,7 @@
 pub mod report;
 
 use std::io::BufWriter;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use cargo_util::collections::HashMap;
@@ -19,9 +20,14 @@ use crate::compiler::BuildRunner;
 use crate::compiler::job_queue::JobId;
 use crate::ops::cargo_report::timings::prepare_context;
 use crate::util::cpu::State;
-use crate::util::log_message::LogMessage;
+use crate::util::log_message::{DiskUsage, LogMessage};
 use crate::util::style;
 use crate::util::{CargoResult, GlobalContext};
+
+struct ActiveUnit {
+    unit: Unit,
+    peak_memory: Option<u64>,
+}
 
 /// Tracking information for the entire build.
 ///
@@ -41,8 +47,8 @@ pub struct Timings<'gctx> {
     /// A map from unit to index.
     unit_to_index: HashMap<Unit, UnitIndex>,
     /// Units that are in the process of being built.
-    /// When they finished, they are moved to `unit_times`.
-    active: HashMap<JobId, Unit>,
+    /// When they finish, they are removed and their metrics are logged.
+    active: HashMap<JobId, ActiveUnit>,
     /// Last recorded state of the system's CPUs and when it happened
     last_cpu_state: Option<State>,
     last_cpu_recording: Instant,
@@ -149,7 +155,17 @@ impl<'gctx> Timings<'gctx> {
             elapsed: start,
         });
 
-        assert!(self.active.insert(id, unit).is_none());
+        assert!(
+            self.active
+                .insert(
+                    id,
+                    ActiveUnit {
+                        unit,
+                        peak_memory: None,
+                    },
+                )
+                .is_none()
+        );
     }
 
     /// Mark that the `.rmeta` file as generated.
@@ -165,14 +181,14 @@ impl<'gctx> Timings<'gctx> {
         // `id` may not always be active. "fresh" units unconditionally
         // generate `Message::Finish`, but this active map only tracks dirty
         // units.
-        let Some(unit) = self.active.get(&id) else {
+        let Some(active) = self.active.get(&id) else {
             return;
         };
         let elapsed = self.start.elapsed().as_secs_f64();
 
         let unblocked = unblocked.iter().map(|u| self.unit_to_index[u]).collect();
         logger.log(LogMessage::UnitRmetaFinished {
-            index: self.unit_to_index[unit],
+            index: self.unit_to_index[&active.unit],
             elapsed,
             unblocked,
         });
@@ -189,17 +205,31 @@ impl<'gctx> Timings<'gctx> {
             return;
         };
         // See note above in `unit_rmeta_finished`, this may not always be active.
-        let Some(unit) = self.active.remove(&id) else {
+        let Some(active) = self.active.remove(&id) else {
             return;
         };
+        let index = self.unit_to_index[&active.unit];
+        self.emit_unit_metrics(build_runner, &active, index);
         let elapsed = self.start.elapsed().as_secs_f64();
 
         let unblocked = unblocked.iter().map(|u| self.unit_to_index[u]).collect();
         logger.log(LogMessage::UnitFinished {
-            index: self.unit_to_index[&unit],
+            index,
             elapsed,
             unblocked,
         });
+    }
+
+    /// Emit metrics for a unit that failed before finishing normally.
+    pub fn unit_failed(&mut self, build_runner: &BuildRunner<'_, '_>, id: JobId) {
+        if build_runner.bcx.logger.is_none() {
+            return;
+        }
+        let Some(active) = self.active.remove(&id) else {
+            return;
+        };
+        let index = self.unit_to_index[&active.unit];
+        self.emit_unit_metrics(build_runner, &active, index);
     }
 
     /// Handle the start/end of a compilation section.
@@ -212,12 +242,12 @@ impl<'gctx> Timings<'gctx> {
         let Some(logger) = build_runner.bcx.logger else {
             return;
         };
-        let Some(unit) = self.active.get(&id) else {
+        let Some(active) = self.active.get(&id) else {
             return;
         };
         let elapsed = self.start.elapsed().as_secs_f64();
 
-        let index = self.unit_to_index[&unit];
+        let index = self.unit_to_index[&active.unit];
         let section = section_timing.name.clone();
         logger.log(match section_timing.event {
             SectionTimingEvent::Start => LogMessage::UnitSectionStarted {
@@ -235,16 +265,38 @@ impl<'gctx> Timings<'gctx> {
 
     /// Record the peak memory usage (in bytes) of a unit's process.
     pub fn unit_peak_memory(&mut self, build_runner: &BuildRunner<'_, '_>, id: JobId, bytes: u64) {
+        if build_runner.bcx.logger.is_none() {
+            return;
+        }
+        let Some(active) = self.active.get_mut(&id) else {
+            return;
+        };
+        active.peak_memory = Some(active.peak_memory.map_or(bytes, |prev| prev.max(bytes)));
+    }
+
+    fn emit_unit_metrics(
+        &self,
+        build_runner: &BuildRunner<'_, '_>,
+        active: &ActiveUnit,
+        index: UnitIndex,
+    ) {
         let Some(logger) = build_runner.bcx.logger else {
             return;
         };
-        let Some(unit) = self.active.get(&id) else {
-            return;
-        };
-        logger.log(LogMessage::UnitPeakMemory {
-            index: self.unit_to_index[unit],
-            bytes,
+        let files = build_runner.files();
+        // Doc and doc-test units have `pkg_dir() == None` and share a hash directory
+        // per package while writing outputs outside the build unit directory.
+        let disk = files.metadata(&active.unit).pkg_dir().and_then(|_| {
+            let dir = files.build_unit_dir(&active.unit);
+            dir_apparent_size(&dir).map(|build| DiskUsage { build })
         });
+        if active.peak_memory.is_some() || disk.is_some() {
+            logger.log(LogMessage::UnitMetrics {
+                index,
+                peak_memory: active.peak_memory,
+                disk,
+            });
+        }
     }
 
     /// Take a sample of CPU usage
@@ -324,4 +376,101 @@ pub enum SectionTimingEvent {
 pub struct SectionTiming {
     pub name: String,
     pub event: SectionTimingEvent,
+}
+
+/// Returns the apparent size in bytes of all regular files under `dir`,
+/// without following symlinks.
+///
+/// Returns `None` if `dir` does not exist or is not a real directory.
+/// Unreadable entries are logged and skipped so metric collection cannot fail a build.
+fn dir_apparent_size(dir: &Path) -> Option<u64> {
+    if !std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir()) {
+        return None;
+    }
+
+    #[cfg(unix)]
+    let mut seen_inodes = cargo_util::collections::HashSet::default();
+    let mut total = 0u64;
+
+    for entry in walkdir::WalkDir::new(dir).follow_links(false) {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                tracing::warn!("failed to walk `{}`: {e}", dir.display());
+                continue;
+            }
+        };
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(e) => {
+                tracing::warn!("failed to stat `{}`: {e}", entry.path().display());
+                continue;
+            }
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if !seen_inodes.insert((meta.dev(), meta.ino())) {
+                continue;
+            }
+        }
+        total = total.saturating_add(meta.len());
+    }
+
+    Some(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dir_apparent_size;
+
+    #[test]
+    fn missing_dir_returns_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(dir_apparent_size(&tmp.path().join("missing")), None);
+    }
+
+    #[test]
+    fn empty_dir_returns_zero() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(dir_apparent_size(tmp.path()), Some(0));
+    }
+
+    #[test]
+    fn sums_nested_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let nested = tmp.path().join("out").join("sub");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(tmp.path().join("a"), vec![1u8; 10]).unwrap();
+        std::fs::write(nested.join("b"), vec![2u8; 25]).unwrap();
+        assert_eq!(dir_apparent_size(tmp.path()), Some(35));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_not_followed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("outside");
+        std::fs::write(&target, vec![0u8; 100]).unwrap();
+        std::fs::write(tmp.path().join("real"), vec![0u8; 7]).unwrap();
+        std::os::unix::fs::symlink(&target, tmp.path().join("link")).unwrap();
+        std::os::unix::fs::symlink(outside.path(), tmp.path().join("link_dir")).unwrap();
+        assert_eq!(dir_apparent_size(tmp.path()), Some(7));
+        assert_eq!(dir_apparent_size(&tmp.path().join("link_dir")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardlinks_counted_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a");
+        let b = tmp.path().join("b");
+        std::fs::write(&a, vec![0u8; 42]).unwrap();
+        std::fs::hard_link(&a, &b).unwrap();
+        assert_eq!(dir_apparent_size(tmp.path()), Some(42));
+    }
 }

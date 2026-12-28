@@ -152,9 +152,12 @@ fn log_msg_timing_info() {
     "timestamp": "[..]T[..]Z"
   },
   {
-    "bytes": "{...}",
+    "disk": {
+      "build": "{...}"
+    },
     "index": 0,
-    "reason": "unit-peak-memory",
+    "peak_memory": "{...}",
+    "reason": "unit-metrics",
     "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
   },
@@ -183,9 +186,12 @@ fn log_msg_timing_info() {
     "timestamp": "[..]T[..]Z"
   },
   {
-    "bytes": "{...}",
+    "disk": {
+      "build": "{...}"
+    },
     "index": 1,
-    "reason": "unit-peak-memory",
+    "peak_memory": "{...}",
+    "reason": "unit-metrics",
     "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
   },
@@ -270,9 +276,12 @@ fn log_msg_timing_info_section_timings() {
     "timestamp": "[..]T[..]Z"
   },
   {
-    "bytes": "{...}",
+    "disk": {
+      "build": "{...}"
+    },
     "index": 0,
-    "reason": "unit-peak-memory",
+    "peak_memory": "{...}",
+    "reason": "unit-metrics",
     "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
   },
@@ -317,9 +326,12 @@ fn log_msg_timing_info_section_timings() {
     "timestamp": "[..]T[..]Z"
   },
   {
-    "bytes": "{...}",
+    "disk": {
+      "build": "{...}"
+    },
     "index": 1,
-    "reason": "unit-peak-memory",
+    "peak_memory": "{...}",
+    "reason": "unit-metrics",
     "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
   },
@@ -808,16 +820,21 @@ fn log_msg_unit_metrics_build_script() {
         .as_u64()
         .unwrap();
 
-    let peak_events: Vec<&serde_json::Value> = events
+    assert!(events.iter().all(|e| e["reason"] != "unit-peak-memory"));
+    let metric_events: Vec<&serde_json::Value> = events
         .iter()
-        .filter(|e| e["reason"] == "unit-peak-memory")
+        .filter(|e| e["reason"] == "unit-metrics")
         .collect();
-    assert_eq!(peak_events.len(), 3);
-    assert!(
-        peak_events
-            .iter()
-            .any(|e| e["index"].as_u64() == Some(run_custom_build_idx))
-    );
+    assert_eq!(metric_events.len(), 3);
+    for event in &metric_events {
+        assert!(event["peak_memory"].as_u64().unwrap() > 0);
+        assert!(event["disk"]["build"].as_u64().unwrap() > 0);
+    }
+    let run_custom_build_metric = metric_events
+        .iter()
+        .find(|e| e["index"].as_u64() == Some(run_custom_build_idx))
+        .expect("run-custom-build unit emitted unit-metrics");
+    assert!(run_custom_build_metric["disk"]["build"].as_u64().unwrap() >= 65536);
 }
 
 #[cfg_attr(
@@ -844,12 +861,13 @@ fn log_msg_unit_metrics_on_failure() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
 
-    let peak_events: Vec<&serde_json::Value> = events
+    let metric_events: Vec<&serde_json::Value> = events
         .iter()
-        .filter(|e| e["reason"] == "unit-peak-memory")
+        .filter(|e| e["reason"] == "unit-metrics")
         .collect();
-    assert_eq!(peak_events.len(), 1);
-    assert!(peak_events[0]["bytes"].as_u64().unwrap() > 0);
+    assert_eq!(metric_events.len(), 1);
+    assert!(metric_events[0]["peak_memory"].as_u64().unwrap() > 0);
+    assert!(metric_events[0]["disk"]["build"].as_u64().is_some());
 }
 
 #[cfg_attr(
@@ -883,9 +901,10 @@ fn log_msg_doc_unit_metrics() {
 
     let doc_metric = events
         .iter()
-        .find(|e| e["reason"] == "unit-peak-memory" && e["index"].as_u64() == Some(doc_idx))
-        .expect("doc unit emitted metric");
-    assert!(doc_metric["bytes"].as_u64().unwrap() > 0);
+        .find(|e| e["reason"] == "unit-metrics" && e["index"].as_u64() == Some(doc_idx))
+        .expect("doc unit emitted unit-metrics");
+    assert!(doc_metric["peak_memory"].as_u64().unwrap() > 0);
+    assert!(doc_metric.get("disk").is_none());
 }
 
 fn get_log(idx: usize) -> String {

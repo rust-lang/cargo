@@ -324,12 +324,18 @@ where
                     )
                 }
             },
-            LogMessage::UnitPeakMemory { index, bytes } => match units.entry(index) {
+            LogMessage::UnitMetrics {
+                index,
+                peak_memory,
+                disk: _,
+            } => match units.entry(index) {
                 Entry::Occupied(mut e) => {
-                    e.get_mut().data.peak_memory = Some(bytes);
+                    if let Some(bytes) = peak_memory {
+                        e.get_mut().data.peak_memory = Some(bytes);
+                    }
                 }
                 Entry::Vacant(_) => {
-                    tracing::warn!("peak memory reported, but unit {index} has no start recorded")
+                    tracing::warn!("unit metrics reported, but unit {index} has no start recorded")
                 }
             },
             LogMessage::UnitFinished {
