@@ -770,6 +770,124 @@ fn json_message_build_started_with_run_id() {
         .run();
 }
 
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
+#[cargo_test]
+fn log_msg_unit_metrics_build_script() {
+    let p = project()
+        .file("Cargo.toml", &basic_manifest("foo", "0.0.0"))
+        .file(
+            "build.rs",
+            r#"
+                fn main() {
+                    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+                    std::fs::write(out.join("big.bin"), vec![0u8; 65536]).unwrap();
+                }
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("build")
+        .env("CARGO_BUILD_ANALYSIS_ENABLED", "true")
+        .arg("-Zbuild-analysis")
+        .masquerade_as_nightly_cargo(&["build-analysis"])
+        .run();
+
+    let events: Vec<serde_json::Value> = get_log(0)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+
+    let run_custom_build_idx = events
+        .iter()
+        .find(|e| e["reason"] == "unit-registered" && e["mode"] == "run-custom-build")
+        .expect("run-custom-build unit registered")["index"]
+        .as_u64()
+        .unwrap();
+
+    let peak_events: Vec<&serde_json::Value> = events
+        .iter()
+        .filter(|e| e["reason"] == "unit-peak-memory")
+        .collect();
+    assert_eq!(peak_events.len(), 3);
+    assert!(
+        peak_events
+            .iter()
+            .any(|e| e["index"].as_u64() == Some(run_custom_build_idx))
+    );
+}
+
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
+#[cargo_test]
+fn log_msg_unit_metrics_on_failure() {
+    let p = project()
+        .file("Cargo.toml", &basic_manifest("foo", "0.0.0"))
+        .file("src/lib.rs", "this is not valid rust")
+        .build();
+
+    p.cargo("build")
+        .env("CARGO_BUILD_ANALYSIS_ENABLED", "true")
+        .arg("-Zbuild-analysis")
+        .masquerade_as_nightly_cargo(&["build-analysis"])
+        .with_status(101)
+        .with_stderr_contains("[ERROR] could not compile `foo` [..]")
+        .run();
+
+    let events: Vec<serde_json::Value> = get_log(0)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+
+    let peak_events: Vec<&serde_json::Value> = events
+        .iter()
+        .filter(|e| e["reason"] == "unit-peak-memory")
+        .collect();
+    assert_eq!(peak_events.len(), 1);
+    assert!(peak_events[0]["bytes"].as_u64().unwrap() > 0);
+}
+
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
+#[cargo_test]
+fn log_msg_doc_unit_metrics() {
+    let p = project()
+        .file("Cargo.toml", &basic_manifest("foo", "0.0.0"))
+        .file("src/lib.rs", "/// docs\npub fn hello() {}")
+        .build();
+
+    p.cargo("doc")
+        .env("CARGO_BUILD_ANALYSIS_ENABLED", "true")
+        .arg("-Zbuild-analysis")
+        .masquerade_as_nightly_cargo(&["build-analysis"])
+        .run();
+
+    let events: Vec<serde_json::Value> = get_log(0)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+
+    let doc_idx = events
+        .iter()
+        .find(|e| e["reason"] == "unit-registered" && e["mode"] == "doc")
+        .expect("doc unit registered")["index"]
+        .as_u64()
+        .unwrap();
+
+    let doc_metric = events
+        .iter()
+        .find(|e| e["reason"] == "unit-peak-memory" && e["index"].as_u64() == Some(doc_idx))
+        .expect("doc unit emitted metric");
+    assert!(doc_metric["bytes"].as_u64().unwrap() > 0);
+}
+
 fn get_log(idx: usize) -> String {
     std::fs::read_to_string(log_file(idx)).unwrap()
 }
