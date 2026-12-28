@@ -71,7 +71,7 @@ use std::fs::File;
 use std::io::SeekFrom;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Instant;
 
 use anyhow::{Context as _, anyhow, bail, format_err};
@@ -429,6 +429,13 @@ impl GlobalContext {
     /// Gets a reference to the shell, e.g., for writing error messages.
     pub fn shell(&self) -> MutexGuard<'_, Shell> {
         self.shell.lock().unwrap()
+    }
+
+    /// Gets a weak reference to the shell.
+    ///
+    /// Useful for a cleanup handler that shouldn't extend the shell's life.
+    pub fn shell_weak(&self) -> Weak<Mutex<Shell>> {
+        Arc::downgrade(&self.shell)
     }
 
     /// Assert [`Self::shell`] is not in use
