@@ -253,11 +253,7 @@ fn print_lockfile_generation(
                 let note = required_rust_version.or(too_new).or(latest);
 
                 if let Some(note) = note {
-                    ws.gctx().shell().status_with_color(
-                        change.kind.status(),
-                        format!("{change}{note}"),
-                        &change.kind.style(),
-                    )?;
+                    status_change(ws, change, &note)?;
                 }
             }
             PackageChangeKind::Upgraded
@@ -313,11 +309,7 @@ fn print_lockfile_sync(
                     .or(latest)
                     .unwrap_or_default();
 
-                ws.gctx().shell().status_with_color(
-                    change.kind.status(),
-                    format!("{change}{note}"),
-                    &change.kind.style(),
-                )?;
+                status_change(ws, change, &note)?;
             }
             PackageChangeKind::Removed | PackageChangeKind::Unchanged => {}
         }
@@ -366,18 +358,10 @@ fn print_lockfile_updates(
                     .or(latest)
                     .unwrap_or_default();
 
-                ws.gctx().shell().status_with_color(
-                    change.kind.status(),
-                    format!("{change}{note}"),
-                    &change.kind.style(),
-                )?;
+                status_change(ws, change, &note)?;
             }
             PackageChangeKind::Removed => {
-                ws.gctx().shell().status_with_color(
-                    change.kind.status(),
-                    format!("{change}"),
-                    &change.kind.style(),
-                )?;
+                status_change(ws, change, "")?;
             }
             PackageChangeKind::Unchanged => {
                 let required_rust_version = report_required_rust_version(resolve, change);
@@ -401,11 +385,7 @@ fn print_lockfile_updates(
                         unchanged_yanked += 1;
                     }
                     if ws.gctx().shell().verbosity() == Verbosity::Verbose {
-                        ws.gctx().shell().status_with_color(
-                            change.kind.status(),
-                            format!("{change}{note}"),
-                            &change.kind.style(),
-                        )?;
+                        status_change(ws, change, note)?;
                     }
                 }
             }
@@ -502,6 +482,14 @@ fn status_locking(
         .shell()
         .status("Locking", format!("{num_pkgs} package{plural}{cfg}"))?;
     Ok(())
+}
+
+fn status_change(ws: &Workspace<'_>, change: &PackageChange, note: &str) -> CargoResult<()> {
+    ws.gctx().shell().status_with_color(
+        change.kind.status(),
+        format!("{change}{note}"),
+        &change.kind.style(),
+    )
 }
 
 fn required_rust_version(ws: &Workspace<'_>) -> Option<PartialVersion> {
