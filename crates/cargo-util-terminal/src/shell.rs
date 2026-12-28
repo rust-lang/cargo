@@ -23,6 +23,8 @@ pub struct Shell {
     /// Flag that indicates the current line needs to be cleared before
     /// printing. Used when a progress bar is currently displayed.
     needs_clear: bool,
+    /// Flag that indicates terminal progress has ever been used, to know if we need to clean it up.
+    needs_term_progress_cleanup: bool,
     /// The progress line currently shown, set by [`Shell::transient_status`].
     /// Used for redrawing in a single write.
     transient_line: Option<Vec<u8>>,
@@ -67,6 +69,7 @@ impl Shell {
             },
             verbosity: Verbosity::Verbose,
             needs_clear: false,
+            needs_term_progress_cleanup: false,
             transient_line: None,
         }
     }
@@ -77,6 +80,7 @@ impl Shell {
             output: ShellOut::Write(AutoStream::never(out)), // strip all formatting on write
             verbosity: Verbosity::Verbose,
             needs_clear: false,
+            needs_term_progress_cleanup: false,
             transient_line: None,
         }
     }
@@ -512,8 +516,20 @@ impl Shell {
         Ok(())
     }
 
+    /// Mark that terminal progress has been used, to know if it needs cleanup.
+    pub fn set_term_progress_used(&mut self) {
+        self.needs_term_progress_cleanup = true;
+    }
+
     /// Clean up in case of interruption.
-    pub fn cleanup(&mut self) {}
+    pub fn cleanup(&mut self) {
+        if self.needs_clear {
+            self.err_erase_line();
+        }
+        if self.needs_term_progress_cleanup {
+            let _ = write!(self.err(), "{}", anstyle_progress::TermProgress::remove());
+        }
+    }
 }
 
 impl Default for Shell {
@@ -851,6 +867,7 @@ mod tests {
             output: ShellOut::Write(AutoStream::always_ansi(Box::new(recorder.clone()))),
             verbosity: Verbosity::Verbose,
             needs_clear: false,
+            needs_term_progress_cleanup: false,
             transient_line: None,
         }
     }
