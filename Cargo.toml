@@ -45,6 +45,7 @@ clap_complete = { version = "4.6.0", features = ["unstable-dynamic"] }
 color-print = "0.3.7"
 core-foundation = { version = "0.10.1", features = ["mac_os_10_7_support"] }
 crates-io = { version = "0.41.3", path = "crates/crates-io" }
+ctrlc = { version = "3.5.4", features = ["termination"] }
 curl = "0.4.49"
 curl-sys = "0.4.88"
 divan = "0.1.21"
@@ -181,6 +182,7 @@ clap = { workspace = true, features = ["wrap_help"] }
 clap_complete.workspace = true
 color-print.workspace = true
 crates-io.workspace = true
+ctrlc.workspace = true
 curl = { workspace = true, features = ["http2"] }
 curl-sys.workspace = true
 filetime.workspace = true

@@ -511,6 +511,9 @@ impl Shell {
         self.err().write_all(b"\n")?;
         Ok(())
     }
+
+    /// Clean up in case of interruption.
+    pub fn cleanup(&mut self) {}
 }
 
 impl Default for Shell {

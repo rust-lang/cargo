@@ -98,9 +98,54 @@ pub fn main(gctx: &mut GlobalContext) -> CliResult {
         )?;
         super::init_git();
 
+        install_ctrlc_handler(gctx);
+
         exec.exec(gctx, subcommand_args)?;
     }
     Ok(())
+}
+
+fn install_ctrlc_handler(gctx: &GlobalContext) {
+    let shell_weak = gctx.shell_weak();
+    let ret = ctrlc::try_set_handler(move || {
+        fn do_exit() -> ! {
+            // On UNIX, exit by re-raising SIGINT, bypassing the handler. Shells pay attention to
+            // this: a shell script *without* `set -e` will stop if a spawned process exits via
+            // Ctrl-C, but not if a process just exits with a failure code.
+            //
+            // This is slightly inaccurate if we got here via SIGTERM or SIGHUP, but ctrlc doesn't
+            // expose the signal we received, and SIGINT is the one shells handle specially.
+            #[cfg(unix)]
+            unsafe {
+                libc::signal(libc::SIGINT, libc::SIG_DFL);
+                libc::raise(libc::SIGINT);
+            }
+            std::process::exit(1);
+        }
+
+        let watchdog = std::thread::Builder::new().spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            do_exit();
+        });
+        if watchdog.is_err() {
+            do_exit();
+        }
+        let Some(arc) = shell_weak.upgrade() else {
+            do_exit();
+        };
+        let Ok(mut shell) = arc.lock() else {
+            do_exit();
+        };
+        shell.cleanup();
+        do_exit();
+    });
+    match ret {
+        // Ignore MultipleHandlers, as it also occurs if Ctrl-C was ignored by the parent process.
+        Ok(()) | Err(ctrlc::Error::MultipleHandlers) => {}
+        Err(err) => {
+            tracing::debug!(?err, "Failed to install Ctrl-C handler")
+        }
+    }
 }
 
 fn print_zhelp(gctx: &GlobalContext) {
