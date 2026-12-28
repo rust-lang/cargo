@@ -263,8 +263,7 @@ fn no_rewrite_if_no_change_with_space_in_path() {
     p.cargo("build").run();
     let after = dep_info.metadata().unwrap().modified().unwrap();
 
-    // The file is rewritten although nothing changed
-    assert_ne!(after, before);
+    assert_eq!(after, before);
 }
 
 #[cargo_test]
@@ -286,8 +285,7 @@ fn no_rewrite_if_no_change_with_many_files() {
     p.cargo("build").run();
     let after = dep_info.metadata().unwrap().modified().unwrap();
 
-    // The file is rewritten although nothing changed
-    assert_ne!(after, before);
+    assert_eq!(after, before);
 }
 
 #[cargo_test]
@@ -368,8 +366,8 @@ fn rewrite_if_target_name_changes() {
 
     p.change_file("Cargo.toml", &manifest("cdylib"));
     p.cargo("build").run();
-    // The file still names the previous output
-    assert_eq!(dep_info_target(), "libfoo.a");
+    let cdylib = paths::get_lib_filename("foo", "dylib");
+    assert_eq!(dep_info_target(), cdylib);
 }
 
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
