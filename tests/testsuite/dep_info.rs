@@ -337,6 +337,41 @@ fn no_rewrite_if_outputs_share_dep_info() {
     assert_eq!(after, before);
 }
 
+#[cfg(unix)]
+#[cargo_test]
+fn rewrite_if_target_name_changes() {
+    let manifest = |crate_type: &str| {
+        format!(
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [lib]
+                crate-type = ["{crate_type}"]
+            "#
+        )
+    };
+    let p = project()
+        .file("Cargo.toml", &manifest("staticlib"))
+        .file("src/lib.rs", "")
+        .build();
+    let dep_info_target = || {
+        let contents = p.read_file("target/debug/libfoo.d");
+        let (target, _) = contents.split_once(':').unwrap();
+        target.rsplit('/').next().unwrap().to_owned()
+    };
+
+    p.cargo("build").run();
+    assert_eq!(dep_info_target(), "libfoo.a");
+
+    p.change_file("Cargo.toml", &manifest("cdylib"));
+    p.cargo("build").run();
+    // The file still names the previous output
+    assert_eq!(dep_info_target(), "libfoo.a");
+}
+
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
 fn relative_depinfo_paths_ws() {
     // Test relative dep-info paths in a workspace with --target with
