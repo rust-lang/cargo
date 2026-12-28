@@ -191,12 +191,13 @@ impl<'de> de::Deserialize<'de> for Definition {
         let (discr, value) = <(u32, String)>::deserialize(deserializer)?;
         match discr {
             0 => Ok(Definition::builtin()),
-            1 => Ok(Definition::path(value.into())),
+            1 => Ok(Definition::user(value.into())),
             2 => Ok(Definition::environment(value)),
             3 => {
                 let path = (value.len() > 0).then_some(value.into());
                 Ok(Definition::cli(path))
             }
+            4 => Ok(Definition::local(value.into())),
             _ => panic!("unexpected discriminant {discr} value {value}"),
         }
     }

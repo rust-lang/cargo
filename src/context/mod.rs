@@ -604,11 +604,13 @@ impl GlobalContext {
             config.token
         });
 
+        // `config.toml` must not shadow `credentials.toml`; only CLI/env overrides win.
         let token = match (config_token, credentials_token) {
-            (Some(config_token), Some(credentials_token))
-                if config_token
-                    .definition
-                    .is_higher_priority(&credentials_token.definition) =>
+            (Some(config_token), Some(_))
+                if matches!(
+                    config_token.definition.scope(),
+                    Scope::Environment | Scope::Cli
+                ) =>
             {
                 Some(config_token)
             }
@@ -1634,7 +1636,7 @@ pub fn save_credentials(
     if let Some(token) = token {
         // login
 
-        let path_def = Definition::path(file.path().to_path_buf());
+        let path_def = Definition::user(file.path().to_path_buf());
         let (key, mut value) = match token {
             RegistryCredentialConfig::Token(token) => {
                 // login with token

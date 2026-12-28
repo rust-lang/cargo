@@ -59,9 +59,9 @@ impl<'a> ConfigLoader<'a> {
     /// Returns one [`ConfigStore`] per config file, from lowest to highest precedence.
     pub fn load_layers(&self, path: &Path) -> Result<Vec<ConfigStore>> {
         let mut result = Vec::new();
-        self.walk_tree(path, |path| {
+        self.walk_tree(path, |path, scope| {
             let mut layers = Vec::new();
-            self.load_file_layers(path, &mut HashSet::default(), Scope::Path, &mut layers)?;
+            self.load_file_layers(path, &mut HashSet::default(), scope, &mut layers)?;
             // `walk_tree` visits highest precedence first,
             // but result is lowest-first,
             // so prepend to ensure the order
@@ -240,15 +240,19 @@ impl<'a> ConfigLoader<'a> {
 
     fn walk_tree<F>(&self, pwd: &Path, mut walk: F) -> Result<()>
     where
-        F: FnMut(&Path) -> Result<()>,
+        F: FnMut(&Path, Scope) -> Result<()>,
     {
         let home = self.cargo_home;
         let mut seen_dir = HashSet::default();
+        let mut scope = Scope::Local;
 
         for current in paths::ancestors(pwd, self.search_stop_path) {
             let config_root = current.join(".cargo");
+            if config_root == home {
+                scope = Scope::User;
+            }
             if let Some(path) = self.get_file_path(&config_root, "config", true)? {
-                walk(&path)?;
+                walk(&path, scope)?;
             }
 
             let canonical_root = config_root.canonicalize().unwrap_or(config_root);
@@ -262,7 +266,7 @@ impl<'a> ConfigLoader<'a> {
         // information.
         if !seen_dir.contains(&canonical_home) && !seen_dir.contains(home) {
             if let Some(path) = self.get_file_path(home, "config", true)? {
-                walk(&path)?;
+                walk(&path, Scope::User)?;
             }
         }
 
@@ -275,7 +279,7 @@ impl<'a> ConfigLoader<'a> {
             return Ok(ConfigStore::default());
         };
 
-        let mut config = ConfigStore::read_layer(&credentials, Scope::Path)?;
+        let mut config = ConfigStore::read_layer(&credentials, Scope::User)?;
         // Backwards compatibility for old `.cargo/credentials` layout.
         {
             let def = config.definition().clone();
