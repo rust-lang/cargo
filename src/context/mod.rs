@@ -150,7 +150,7 @@ pub struct GlobalContext {
     /// The location of the user's Cargo home directory. OS-dependent.
     cargo_home: Filesystem,
     /// Information about how to write messages to the shell
-    shell: Mutex<Shell>,
+    shell: Arc<Mutex<Shell>>,
     /// A collection of configuration options
     config: OnceLock<ConfigStore>,
     /// A collection of configuration options from the credentials file
@@ -309,7 +309,7 @@ impl GlobalContext {
 
         GlobalContext {
             cargo_home: Filesystem::new(cargo_home),
-            shell: Mutex::new(shell),
+            shell: Arc::new(Mutex::new(shell)),
             config: Default::default(),
             credentials_config: Default::default(),
             cli_config: None,
