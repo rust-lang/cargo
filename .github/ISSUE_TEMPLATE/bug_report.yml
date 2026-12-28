@@ -14,6 +14,22 @@ body:
         including what currently happens and what you expected to happen.
     validations:
       required: true
+  - type: dropdown
+    id: discovery
+    attributes:
+      label: How did you first encounter this bug?
+      description: >
+        Choose the closest match,
+        even if you later reproduced the bug another way.
+      options:
+        - Using Cargo in a project
+        - Testing or exploring Cargo itself (including fuzzing)
+        - Reading Cargo's source code
+        - Investigating someone else's report
+        - Other (please elaborate in Notes)
+        - I'm not sure
+    validations:
+      required: true
   - type: textarea
     id: steps
     attributes:
