@@ -342,8 +342,14 @@ impl TargetInfo {
                     pub metadata: Metadata,
                 }
 
-                if let Ok(output) = target_spec_process.output() {
-                    if let Ok(spec) = serde_json::from_slice::<TargetSpec>(&output.stdout) {
+                let target_spec_fingerprint = crate::util::hex::hash_u64((
+                    extra_fingerprint,
+                    gctx.get_env_os("RUSTC_BOOTSTRAP"),
+                ));
+                if let Ok((output, _)) =
+                    rustc.cached_output(&target_spec_process, target_spec_fingerprint)
+                {
+                    if let Ok(spec) = serde_json::from_str::<TargetSpec>(&output) {
                         supports_std = spec.metadata.std;
                     }
                 }
