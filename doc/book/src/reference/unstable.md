@@ -75,6 +75,7 @@ Each new feature described below should explain how to use it.
     * [direct-minimal-versions](#direct-minimal-versions) — Forces the resolver to use the lowest compatible version instead of the highest.
     * [public-dependency](#public-dependency) --- Allows dependencies to be classified as either public or private.
     * [msrv-policy](#msrv-policy) --- MSRV-aware resolver and version selection
+    * [overlay](#overlay) --- Select downstream releases that are served by overlay sources.
     * [prerelease](#prerelease) --- Allows pre-release versions to be selected with `update --precise`
     * [sbom](#sbom) --- Generates SBOM pre-cursor files for compiled artifacts
     * [feature-unification](#feature-unification) --- Enable new feature unification modes in workspaces
@@ -460,6 +461,73 @@ Without the flag, Cargo considers `0.1.2-pre.0` incompatible with `0.1.1` again
 and may either downgrade `my-dependency` back to `0.1.1` or fail with a resolution error.
 
 The same pre-release matching also applies when matching `[patch]` entries against dependency requirements.
+
+## overlay
+
+* Tracking Issue: [#17994](https://github.com/rust-lang/cargo/issues/17994)
+
+The `-Zoverlay` flag enables selecting downstream releases from overlay sources.
+`-Zoverlay` additionally enables [prerelease matching](#prerelease).
+
+A downstream release of an upstream version uses the next patch number and `-0.`
+followed by a label of ASCII letters. Additional dotted identifiers follow [SemVer prerelease rules](https://semver.org/#spec-item-11).
+
+For instance, `foo 1.2.3` might have a downstream release of `foo 1.2.4-0.acme.1`.
+
+Any enforcement of exclusive use of `-0.` or other reserved prefixes relies on registry policy.
+
+### Values
+
+#### convention
+
+`-Zoverlay=convention` treats any release matching the `-0.` prefix convention as a downstream release.
+
+```toml
+# .cargo/config.toml
+[source.crates-io]
+replace-with = "distribution"
+
+[source.distribution]
+directory = "vendor"
+overlay = "auto"
+```
+
+Suppose `vendor` contains `foo` version `1.2.3` and its downstream release
+`1.2.4-0.acme.1`. Using the configuration above, `foo = "1.2.3"`, and no lockfile,
+Cargo selects the downstream release.
+
+`-Zoverlay=convention` defaults to `overlay = "manual"` if unset.
+
+### Automatic and manual selection
+
+Set `overlay` to `"auto"` or `"manual"` in `[source.NAME]` or `[registries.NAME]`.
+A `[source.NAME]` setting takes precedence. When a source is replaced, the replacement's setting applies.
+Each `-Zoverlay=<value>` has its own default if `overlay` is not set.
+
+In `"manual"` mode, Cargo will not select downstream releases during unlocked resolution.
+`cargo update -Zoverlay=<value>` keeps any locked downstream releases eligible and can
+select newer, stable upstream releases. It won't automatically adopt any downstream releases.
+
+In `"auto"` mode, the same `cargo update` command will include any downstream releases in
+selection and adopt them if they are the newest version that meets dependency
+requirements. Cargo will additionally select downstream releases during unlocked resolution.
+
+### Exact version requirements {#overlay-exact-version-requirements}
+
+`foo = "=1.2.3"` accepts both `1.2.3` and eligible downstream releases for that version.
+Use `foo = "=1.2.4-0.acme.1"` to require a specific downstream release.
+
+### `--overlay-only`
+
+In both `"auto"` and `"manual"` modes, `cargo update -Zoverlay=<value> --overlay-only` selects
+newer downstream releases for versions in `Cargo.lock`.
+
+For example, with `foo 1.2.3` or `foo 1.2.4-0.acme.1` locked, Cargo can select
+`foo 1.2.4-0.acme.2` but not `foo 1.2.4`. Cargo can additionally add or upgrade dependencies
+when a downstream release requires it and is its only dependent.
+
+Use `-p foo` to select downstream releases for `foo` alone, or `-p foo --recursive` to
+include its dependencies.
 
 ## sbom
 * Tracking Issue: [#13709](https://github.com/rust-lang/cargo/pull/13709)
