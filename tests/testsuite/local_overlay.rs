@@ -1,4 +1,5 @@
-//! Tests for local-registry sources.
+//! Tests for the local overlay that `cargo package` uses to verify unpublished workspace
+//! members.
 
 use cargo_test_support::project;
 use cargo_test_support::registry::{Package, RegistryBuilder, TestRegistry};
