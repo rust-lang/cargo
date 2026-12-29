@@ -105,13 +105,7 @@ impl<'gctx> PackageRegistry<'gctx> {
             return Ok(None);
         }
 
-        let is_update = |entry: &IndexSummary| {
-            let candidate = entry.package_id();
-            matches!(entry, IndexSummary::Candidate(_))
-                && candidate.source_id() == id.source_id()
-                && candidate.version() != id.version()
-                && is_overlay_update(candidate.version(), id.version())
-        };
+        let is_update = |entry: &IndexSummary| is_newer_overlay_version(id, entry);
         if !alternatives.iter().any(is_update) {
             return Ok(None);
         }
@@ -132,6 +126,27 @@ impl<'gctx> PackageRegistry<'gctx> {
             .map(|entry| entry.package_id())
             .collect();
         Ok(Some((id, candidates)))
+    }
+
+    /// For `cargo update --overlay-only`, collect the newer downstream releases of a
+    /// targeted package that resolution didn't select.
+    pub(crate) fn skipped_overlay_versions(
+        &self,
+        id: PackageId,
+        alternatives: &mut Vec<IndexSummary>,
+    ) -> Option<(PackageId, Vec<PackageId>)> {
+        let OverlayUpdates::OverlayOnly(targets) = &self.overlay_updates else {
+            return None;
+        };
+        if !targets.0.contains_key(&(id.source_id(), id.name())) {
+            return None;
+        }
+        // Report skipped releases separately so they don't also count as "behind latest".
+        let skipped: Vec<_> = alternatives
+            .extract_if(.., |entry| is_newer_overlay_version(id, entry))
+            .map(|entry| entry.package_id())
+            .collect();
+        (!skipped.is_empty()).then_some((id, skipped))
     }
 
     /// Query for locked versions and newer downstream releases of their upstream versions.
@@ -196,4 +211,13 @@ impl<'gctx> PackageRegistry<'gctx> {
         }
         Ok(())
     }
+}
+
+/// Whether `entry` is a newer downstream release of the same upstream version as `id`.
+fn is_newer_overlay_version(id: PackageId, entry: &IndexSummary) -> bool {
+    let candidate = entry.package_id();
+    matches!(entry, IndexSummary::Candidate(_))
+        && candidate.source_id() == id.source_id()
+        && candidate.version() != id.version()
+        && is_overlay_update(candidate.version(), id.version())
 }

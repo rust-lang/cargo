@@ -883,6 +883,9 @@ fn overlay_only_skips_an_overlay_requiring_a_shared_upgrade() {
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
 [NOTE] pass `--verbose` to see 2 unchanged dependencies behind latest
+[NOTE] downstream release foo v1.2.4-0.acme.1 (for v1.2.3) was skipped, possibly because it needs other packages upgraded
+[HELP] to select skipped downstream releases, and upgrade their dependencies as needed, try:
+        cargo update -p foo@1.2.3 --precise 1.2.4-0.acme.1 -Zoverlay=convention
 
 "#]])
         .run();
@@ -892,6 +895,9 @@ fn overlay_only_skips_an_overlay_requiring_a_shared_upgrade() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] downstream release foo v1.2.4-0.acme.1 (for v1.2.3) was skipped, possibly because it needs other packages upgraded
+[HELP] to select skipped downstream releases, and upgrade their dependencies as needed, try:
+        cargo update -p foo@1.2.3 --precise 1.2.4-0.acme.1 -Zoverlay=convention
 
 "#]])
         .run();
@@ -930,7 +936,10 @@ fn overlay_only_skips_only_the_blocked_downstream_release() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
-[UPDATING] foo v1.2.3 -> v1.2.4-0.acme.1 (downstream release) (available: v1.2.4-0.acme.2)
+[UPDATING] foo v1.2.3 -> v1.2.4-0.acme.1 (downstream release)
+[NOTE] downstream release foo v1.2.4-0.acme.2 (for v1.2.3) was skipped, possibly because it needs other packages upgraded
+[HELP] to select skipped downstream releases, and upgrade their dependencies as needed, try:
+        cargo update -p foo@1.2.4-0.acme.1 --precise 1.2.4-0.acme.2 -Zoverlay=convention
 
 "#]])
         .run();
@@ -976,6 +985,11 @@ fn overlay_only_skips_several_blocked_downstream_releases() {
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 0 packages to highest compatible versions
+[NOTE] downstream release foo v1.2.4-0.acme.1 (for v1.2.3) was skipped, possibly because it needs other packages upgraded
+[NOTE] downstream release qux v1.0.1-0.acme.1 (for v1.0.0) was skipped, possibly because it needs other packages upgraded
+[HELP] to select skipped downstream releases, and upgrade their dependencies as needed, try:
+        cargo update -p foo@1.2.3 --precise 1.2.4-0.acme.1 -Zoverlay=convention
+        cargo update -p qux@1.0.0 --precise 1.0.1-0.acme.1 -Zoverlay=convention
 
 "#]])
         .run();

@@ -405,6 +405,7 @@ fn print_lockfile_updates(
     let mut unchanged_too_new = 0;
     let mut unchanged_yanked = 0;
     let mut overlay_versions = IndexMap::default();
+    let mut skipped_overlay_versions = IndexMap::default();
     for change in changes.values() {
         let mut possibilities = if let Some(query) = change.alternatives_query() {
             crate::util::block_on(registry.query_vec(&query, QueryKind::Exact))?
@@ -416,6 +417,8 @@ fn print_lockfile_updates(
             overlay_versions.extend(
                 registry.available_overlay_versions(change.package_id, &mut possibilities)?,
             );
+            skipped_overlay_versions
+                .extend(registry.skipped_overlay_versions(change.package_id, &mut possibilities));
         }
         match change.kind {
             PackageChangeKind::Added
@@ -500,7 +503,8 @@ fn print_lockfile_updates(
         }
     }
 
-    report_overlay_versions(ws, resolve, overlay_versions)
+    report_overlay_versions(ws, resolve, overlay_versions)?;
+    report_skipped_overlay_versions(ws, resolve, skipped_overlay_versions)
 }
 
 /// Pick the newest downstream release allowed by every dependency on each package.
@@ -549,14 +553,7 @@ fn report_overlay_versions(
     let overlay_versions = compatible_overlay_versions(resolve, candidates);
     let target = match overlay_versions.as_slice() {
         [] => return Ok(()),
-        [(id, _)] => {
-            let spec = format!("{}@{}", id.name(), id.version());
-            if resolve.query(&spec).is_ok() {
-                format!(" -p {spec}")
-            } else {
-                format!(" -p {}", id.to_spec())
-            }
-        }
+        [(id, _)] => format!(" -p {}", update_spec(resolve, *id)),
         _ => String::new(),
     };
     let mut report: Vec<_> = overlay_versions
@@ -573,6 +570,57 @@ fn report_overlay_versions(
         "run `cargo update{target} --overlay-only -Zoverlay=convention` to adopt downstream releases"
     ))));
     ws.gctx().shell().print_report(&report, false)
+}
+
+/// Report downstream releases that `--overlay-only` couldn't select.
+fn report_skipped_overlay_versions(
+    ws: &Workspace<'_>,
+    resolve: &Resolve,
+    candidates: IndexMap<PackageId, Vec<PackageId>>,
+) -> CargoResult<()> {
+    let skipped = compatible_overlay_versions(resolve, candidates);
+    let mut report: Vec<_> = skipped
+        .iter()
+        .map(|(id, version)| {
+            Group::with_title(Level::NOTE.secondary_title(format!(
+                "downstream release {} v{version} (for v{}) was skipped, possibly because it \
+                 needs other packages upgraded",
+                id.name(),
+                upstream_version(version),
+            )))
+        })
+        .collect();
+    // `--precise` selects one version, so each package needs its own command.
+    if !skipped.is_empty() {
+        let commands: Vec<_> = skipped
+            .iter()
+            .map(|(id, version)| {
+                format!(
+                    "  cargo update -p {} --precise {version} -Zoverlay=convention",
+                    update_spec(resolve, *id)
+                )
+            })
+            .collect();
+        report.push(Group::with_title(Level::HELP.secondary_title(format!(
+            "to select skipped downstream releases, and upgrade their dependencies as needed, \
+             try:\n{}",
+            commands.join("\n")
+        ))));
+    }
+    if report.is_empty() {
+        return Ok(());
+    }
+    ws.gctx().shell().print_report(&report, false)
+}
+
+/// The `-p` spec for `id`, qualified by source when name and version are ambiguous.
+fn update_spec(resolve: &Resolve, id: PackageId) -> String {
+    let spec = format!("{}@{}", id.name(), id.version());
+    if resolve.query(&spec).is_ok() {
+        spec
+    } else {
+        id.to_spec().to_string()
+    }
 }
 
 fn status_locking(
