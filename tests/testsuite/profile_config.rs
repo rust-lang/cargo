@@ -1,6 +1,7 @@
 //! Tests for profiles defined in config files.
 
-use cargo_test_support::{basic_lib_manifest, paths, project, str};
+use cargo_test_support::registry::Package;
+use cargo_test_support::{ProjectBuilder, basic_lib_manifest, paths, project, rustc_host, str};
 use cargo_util_schemas::manifest::TomlDebugInfo;
 
 use crate::prelude::*;
@@ -651,5 +652,321 @@ fn install_ignores_build_profile() {
 [WARNING] be sure to add `[ROOT]/home/.cargo/bin` to your PATH to be able to run the installed binaries
 
 "#]])
+        .run();
+}
+
+fn with_path_dep(p: ProjectBuilder, name: &str, lib_rs: &str) -> ProjectBuilder {
+    p.file(&format!("{name}/Cargo.toml"), &basic_lib_manifest(name))
+        .file(&format!("{name}/src/lib.rs"), lib_rs)
+}
+
+#[cargo_test]
+fn rustflags_target_cfg_dependency() {
+    let p = with_path_dep(
+        project()
+            .file(
+                "Cargo.toml",
+                r#"
+                    cargo-features = ["profile-rustflags"]
+                    [package]
+                    name = "foo"
+                    version = "0.1.0"
+                    edition = "2021"
+                    [lints.rust]
+                    unexpected_cfgs = { level = "warn", check-cfg = ['cfg(unstable)'] }
+                    [target.'cfg(unstable)'.dependencies]
+                    bar = { path = "bar" }
+                    [profile.dev-unstable]
+                    inherits = "dev"
+                    rustflags = ["--cfg=unstable"]
+                "#,
+            )
+            .file(
+                "src/lib.rs",
+                "#[cfg(unstable)] pub fn f() -> u32 { bar::val() }",
+            ),
+        "bar",
+        "pub fn val() -> u32 { 42 }",
+    )
+    .build();
+
+    p.cargo("check")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(str![[r#"
+[LOCKING] 1 package to highest compatible version
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+
+    p.cargo("check --profile=dev-unstable")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(str![[r#"
+[CHECKING] bar v0.5.0 ([ROOT]/foo/bar)
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev-unstable` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+
+    p.cargo("check --release")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(str![[r#"
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn rustflags_config_dev_does_not_leak_to_release() {
+    let p = with_path_dep(
+        project()
+            .file(
+                "Cargo.toml",
+                r#"
+                    [package]
+                    name = "foo"
+                    version = "0.1.0"
+                    edition = "2021"
+                    [lints.rust]
+                    unexpected_cfgs = { level = "warn", check-cfg = ['cfg(dev_only)'] }
+                    [target.'cfg(dev_only)'.dependencies]
+                    bar = { path = "bar" }
+                "#,
+            )
+            .file(
+                "src/lib.rs",
+                "#[cfg(dev_only)] pub fn f() -> u32 { bar::val() }",
+            )
+            .file(
+                ".cargo/config.toml",
+                "[profile.dev]\nrustflags = [\"--cfg=dev_only\"]\n",
+            ),
+        "bar",
+        "pub fn val() -> u32 { 42 }",
+    )
+    .build();
+
+    p.cargo("check -Zprofile-rustflags")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(str![[r#"
+[LOCKING] 1 package to highest compatible version
+[CHECKING] bar v0.5.0 ([ROOT]/foo/bar)
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+
+    p.cargo("check --release -Zprofile-rustflags")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(str![[r#"
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn rustflags_build_override_isolation() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+                [lints.rust]
+                unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_flag)', 'cfg(host_flag)'] }
+                [target.'cfg(target_flag)'.dependencies]
+                target_dep = { path = "target_dep" }
+                [target.'cfg(target_flag)'.build-dependencies]
+                leaked_build_dep = { path = "leaked_build_dep" }
+                [target.'cfg(host_flag)'.build-dependencies]
+                host_dep = { path = "host_dep" }
+            "#,
+        )
+        .file(
+            "build.rs",
+            r#"
+                #[cfg(target_flag)] compile_error!("target_flag leaked to build.rs");
+                #[cfg(not(host_flag))] compile_error!("host_flag missing in build.rs");
+                fn main() { let _ = host_dep::val(); }
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"
+                #[cfg(host_flag)] compile_error!("host_flag leaked to lib");
+                #[cfg(not(target_flag))] compile_error!("target_flag missing in lib");
+                pub fn f() -> u32 { target_dep::val() }
+            "#,
+        )
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [profile.dev]
+                rustflags = ["--cfg=target_flag"]
+                [profile.dev.build-override]
+                rustflags = ["--cfg=host_flag"]
+            "#,
+        );
+    let p = with_path_dep(p, "target_dep", "pub fn val() -> u32 { 1 }");
+    let p = with_path_dep(p, "host_dep", "pub fn val() -> u32 { 2 }");
+    let p = with_path_dep(
+        p,
+        "leaked_build_dep",
+        r#"compile_error!("must not build");"#,
+    )
+    .build();
+
+    // Without `--target` and with `--target <host>`: host and target cfgs must stay isolated.
+    p.cargo("check -Zprofile-rustflags")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(
+            str![[r#"
+[LOCKING] 3 packages to highest compatible versions
+[COMPILING] host_dep v0.5.0 ([ROOT]/foo/host_dep)
+[CHECKING] target_dep v0.5.0 ([ROOT]/foo/target_dep)
+[COMPILING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .run();
+
+    p.cargo("check -Zprofile-rustflags")
+        .arg("--target")
+        .arg(rustc_host())
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(
+            str![[r#"
+[COMPILING] host_dep v0.5.0 ([ROOT]/foo/host_dep)
+[CHECKING] target_dep v0.5.0 ([ROOT]/foo/target_dep)
+[COMPILING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .run();
+}
+
+#[cargo_test]
+fn rustflags_optional_registry_dep_with_build_override() {
+    Package::new("reg_dep", "1.0.0")
+        .feature("feat", &[])
+        .file(
+            "src/lib.rs",
+            "#[cfg(feature = \"feat\")] pub fn val() -> u32 { 7 }",
+        )
+        .publish();
+    Package::new("host_reg_dep", "1.0.0")
+        .file("src/lib.rs", "pub fn val() -> u32 { 9 }")
+        .publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+                [lints.rust]
+                unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_flag)', 'cfg(host_flag)'] }
+                [features]
+                default = ["enable_reg"]
+                enable_reg = ["dep:reg_dep", "reg_dep?/feat"]
+                [target.'cfg(target_flag)'.dependencies]
+                reg_dep = { version = "1.0", optional = true }
+                [target.'cfg(host_flag)'.build-dependencies]
+                host_reg_dep = "1.0"
+            "#,
+        )
+        .file("build.rs", "fn main() { let _ = host_reg_dep::val(); }")
+        .file("src/lib.rs", "pub fn f() -> u32 { reg_dep::val() }")
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [profile.dev]
+                rustflags = ["--cfg=target_flag"]
+                [profile.dev.build-override]
+                rustflags = ["--cfg=host_flag"]
+            "#,
+        )
+        .build();
+
+    // Exercises `download_accessible` and `FeatureResolver` without `--target`.
+    p.cargo("check -Zprofile-rustflags")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(
+            str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] host_reg_dep v1.0.0 (registry `dummy-registry`)
+[DOWNLOADED] reg_dep v1.0.0 (registry `dummy-registry`)
+[COMPILING] host_reg_dep v1.0.0
+[CHECKING] reg_dep v1.0.0
+[COMPILING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .run();
+}
+
+#[cargo_test]
+fn rustflags_profile_vs_env_precedence() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+                [lints.rust]
+                unexpected_cfgs = { level = "warn", check-cfg = ['cfg(from_profile)', 'cfg(from_env)'] }
+                [target.'cfg(all(from_profile, from_env))'.dependencies]
+                both_dep = { path = "both_dep" }
+                [target.'cfg(panic = "unwind")'.dependencies]
+                unwind_dep = { path = "unwind_dep" }
+                [target.'cfg(panic = "abort")'.dependencies]
+                abort_dep = { path = "abort_dep" }
+            "#,
+        )
+        .file("src/lib.rs", "pub fn f() -> u32 { both_dep::val() + unwind_dep::val() }")
+        .file(
+            ".cargo/config.toml",
+            "[profile.dev]\nrustflags = [\"--cfg=from_profile\", \"-C\", \"panic=abort\"]\n",
+        );
+    let p = with_path_dep(p, "both_dep", "pub fn val() -> u32 { 1 }");
+    let p = with_path_dep(p, "unwind_dep", "pub fn val() -> u32 { 2 }");
+    let p = with_path_dep(p, "abort_dep", r#"compile_error!("must not build");"#).build();
+
+    // `RUSTFLAGS` follows `profile.rustflags`, so `-C panic=unwind` overrides `-C panic=abort`.
+    p.cargo("check -Zprofile-rustflags")
+        .env("RUSTFLAGS", "--cfg=from_env -C panic=unwind")
+        .masquerade_as_nightly_cargo(&["profile-rustflags"])
+        .with_stderr_data(
+            str![[r#"
+[LOCKING] 3 packages to highest compatible versions
+[CHECKING] both_dep v0.5.0 ([ROOT]/foo/both_dep)
+[CHECKING] unwind_dep v0.5.0 ([ROOT]/foo/unwind_dep)
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
         .run();
 }

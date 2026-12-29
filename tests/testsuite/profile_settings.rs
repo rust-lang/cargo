@@ -1368,6 +1368,7 @@ fn profile_hint_mostly_unused_from_config_warn_without_gate() {
         .build();
     p.cargo("check -v")
         .with_stderr_data(str![[r#"
+[WARNING] ignoring `hint-mostly-unused` in `profile.dev.package.bar` (defined in [ROOT]/foo/.cargo/config.toml), pass `-Zprofile-hint-mostly-unused` to enable it
 [UPDATING] `dummy-registry` index
 [RUNNING] `git[..] fetch[..]`
 From [ROOTURL]/registry
@@ -1375,7 +1376,6 @@ From [ROOTURL]/registry
 [LOCKING] 1 package to highest compatible version
 [DOWNLOADING] crates ...
 [DOWNLOADED] bar v1.0.0 (registry `dummy-registry`)
-[WARNING] ignoring `hint-mostly-unused` in `profile.dev.package.bar` (defined in [ROOT]/foo/.cargo/config.toml), pass `-Zprofile-hint-mostly-unused` to enable it
 [CHECKING] bar v1.0.0
 [RUNNING] `rustc --crate-name bar [..]`
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
