@@ -349,32 +349,83 @@ pub fn translate_dep_info(
             || key == CARGO_ENV
     });
 
-    let serialize_path = |file| {
-        // The path may be absolute or relative, canonical or not. Make sure
-        // it is canonicalized so we are comparing the same kinds of paths.
-        let abs_file = rustc_cwd.join(file);
-        // If canonicalization fails, just use the abs path. There is currently
-        // a bug where --remap-path-prefix is affecting .d files, causing them
-        // to point to non-existent paths.
-        let canon_file =
-            crate::util::try_canonicalize(&abs_file).unwrap_or_else(|_| abs_file.clone());
+    enum PathClass {
+        Relative(DepInfoPathType, PathBuf),
+        Skip,
+        Absolute,
+    }
 
-        let (ty, path) = if let Ok(stripped) = canon_file.strip_prefix(&build_root) {
-            (DepInfoPathType::BuildRootRelative, stripped)
-        } else if let Ok(stripped) = canon_file.strip_prefix(&pkg_root) {
+    let classify = |canon: &Path| {
+        if let Ok(stripped) = canon.strip_prefix(&build_root) {
+            PathClass::Relative(DepInfoPathType::BuildRootRelative, stripped.to_owned())
+        } else if let Ok(stripped) = canon.strip_prefix(&pkg_root) {
             if !allow_package {
-                return None;
+                PathClass::Skip
+            } else {
+                PathClass::Relative(DepInfoPathType::PackageRootRelative, stripped.to_owned())
             }
-            (DepInfoPathType::PackageRootRelative, stripped)
-        } else if package_in_workspace && let Ok(stripped) = canon_file.strip_prefix(&ws_root) {
-            (DepInfoPathType::WorkspaceRootRelative, stripped)
+        } else if package_in_workspace && let Ok(stripped) = canon.strip_prefix(&ws_root) {
+            PathClass::Relative(DepInfoPathType::WorkspaceRootRelative, stripped.to_owned())
         } else {
             // It's definitely not target root relative, but this is an absolute path (since it was
             // joined to rustc_cwd) and as such re-joining it later to the target root will have no
             // effect.
-            (DepInfoPathType::BuildRootRelative, &*abs_file)
+            PathClass::Absolute
+        }
+    };
+
+    let mut dir_cache: HashMap<PathBuf, Option<PathClass>> = HashMap::default();
+    let mut serialize_path = |file| {
+        // The path may be absolute or relative, canonical or not. Make sure
+        // it is canonicalized so we are comparing the same kinds of paths.
+        let abs_file = rustc_cwd.join(file);
+
+        // Fast path: for regular files (not symlinks or directories) with a
+        // normal trailing component, canonicalize and classify the parent
+        // directory once and reuse it across siblings.
+        let mut skip_canonicalize = false;
+        if let (Some(parent), Some(std::path::Component::Normal(file_name))) =
+            (abs_file.parent(), abs_file.components().next_back())
+        {
+            match std::fs::symlink_metadata(&abs_file) {
+                Ok(meta) if meta.file_type().is_file() => {
+                    let cached = match dir_cache.get(parent) {
+                        Some(cached) => cached,
+                        None => dir_cache.entry(parent.to_path_buf()).or_insert_with(|| {
+                            crate::util::try_canonicalize(parent)
+                                .ok()
+                                .map(|p| classify(&p))
+                        }),
+                    };
+                    match cached {
+                        Some(PathClass::Relative(ty, rel)) => {
+                            return Some((*ty, rel.join(file_name)));
+                        }
+                        Some(PathClass::Skip) => return None,
+                        Some(PathClass::Absolute) => {
+                            return Some((DepInfoPathType::BuildRootRelative, abs_file));
+                        }
+                        None => {}
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => skip_canonicalize = true,
+                _ => {}
+            }
+        }
+
+        // If canonicalization fails, just use the abs path. There is currently
+        // a bug where --remap-path-prefix is affecting .d files, causing them
+        // to point to non-existent paths.
+        let canon_file = if skip_canonicalize {
+            None
+        } else {
+            crate::util::try_canonicalize(&abs_file).ok()
         };
-        Some((ty, path.to_owned()))
+        match classify(canon_file.as_deref().unwrap_or(&abs_file)) {
+            PathClass::Relative(ty, rel) => Some((ty, rel)),
+            PathClass::Skip => None,
+            PathClass::Absolute => Some((DepInfoPathType::BuildRootRelative, abs_file)),
+        }
     };
 
     for (file, checksum_info) in depinfo.files {
@@ -798,5 +849,145 @@ mod encoded_dep_info {
         ];
         // Cargo can't recognize v0 after `-Zchecksum-freshness` added.
         assert!(EncodedDepInfo::parse(&data).is_none());
+    }
+
+    fn translate_paths(
+        td: &Path,
+        ws_root: &Path,
+        pkg_root: &Path,
+        build_root: &Path,
+        deps: &[&Path],
+        allow_package: bool,
+    ) -> Vec<(DepInfoPathType, PathBuf)> {
+        let mut content = String::from("target/debug/libpkg.rlib:");
+        for p in deps {
+            content.push(' ');
+            content.push_str(&p.display().to_string());
+        }
+        content.push('\n');
+        let (rustc_d, cargo_d) = (td.join("pkg.d"), td.join("dep-info"));
+        std::fs::write(&rustc_d, &content).unwrap();
+        let cmd = ProcessBuilder::new("rustc");
+        let env_config = Arc::new(HashMap::default());
+        translate_dep_info(
+            &rustc_d,
+            &cargo_d,
+            ws_root,
+            pkg_root,
+            build_root,
+            ws_root,
+            &cmd,
+            allow_package,
+            &env_config,
+        )
+        .unwrap();
+        let mut files: Vec<_> = EncodedDepInfo::parse(&paths::read_bytes(&cargo_d).unwrap())
+            .unwrap()
+            .files
+            .into_iter()
+            .map(|(ty, p, _)| (ty, p))
+            .collect();
+        files.sort_by(|a, b| (a.0 as u8, &a.1).cmp(&(b.0 as u8, &b.1)));
+        files
+    }
+
+    #[test]
+    fn translate_dep_info_dir_cache_and_allow_package() {
+        let td = tempfile::tempdir().unwrap();
+        let ws = td.path().join("ws");
+        let pkg = ws.join("crates/pkg");
+        let build = ws.join("target");
+        let files = [
+            pkg.join("src/sub/a.rs"),
+            pkg.join("src/sub/b.rs"),
+            build.join("debug/build/out/a.rs"),
+            build.join("debug/build/out/b.rs"),
+            ws.join("shared/helper.rs"),
+            td.path().join("external/sys.rs"),
+        ];
+        for p in &files {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"").unwrap();
+        }
+        let missing = td.path().join("remapped/nonexistent.rs");
+        let deps: Vec<&Path> = files
+            .iter()
+            .map(PathBuf::as_path)
+            .chain(std::iter::once(missing.as_path()))
+            .collect();
+
+        let mut expected_base = vec![
+            (
+                DepInfoPathType::BuildRootRelative,
+                PathBuf::from("debug/build/out/a.rs"),
+            ),
+            (
+                DepInfoPathType::BuildRootRelative,
+                PathBuf::from("debug/build/out/b.rs"),
+            ),
+            (
+                DepInfoPathType::WorkspaceRootRelative,
+                PathBuf::from("shared/helper.rs"),
+            ),
+            (DepInfoPathType::BuildRootRelative, files[5].clone()),
+            (DepInfoPathType::BuildRootRelative, missing.clone()),
+        ];
+        expected_base.sort_by(|a, b| (a.0 as u8, &a.1).cmp(&(b.0 as u8, &b.1)));
+        assert_eq!(
+            translate_paths(td.path(), &ws, &pkg, &build, &deps, false),
+            expected_base
+        );
+
+        let mut expected_all = vec![
+            (
+                DepInfoPathType::PackageRootRelative,
+                PathBuf::from("src/sub/a.rs"),
+            ),
+            (
+                DepInfoPathType::PackageRootRelative,
+                PathBuf::from("src/sub/b.rs"),
+            ),
+        ];
+        expected_all.extend(expected_base);
+        expected_all.sort_by(|a, b| (a.0 as u8, &a.1).cmp(&(b.0 as u8, &b.1)));
+        assert_eq!(
+            translate_paths(td.path(), &ws, &pkg, &build, &deps, true),
+            expected_all
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn translate_dep_info_preserves_symlink_resolution() {
+        use std::os::unix::fs::symlink;
+
+        let td = tempfile::tempdir().unwrap();
+        let ws = td.path().join("ws");
+        let real_pkg = td.path().join("real_pkg");
+        let link_pkg = td.path().join("link_pkg");
+        let build = ws.join("target");
+        std::fs::create_dir_all(real_pkg.join("src")).unwrap();
+        std::fs::create_dir_all(build.join("out")).unwrap();
+        symlink(&real_pkg, &link_pkg).unwrap();
+
+        let build_file = build.join("out/gen.rs");
+        std::fs::write(real_pkg.join("src/regular.rs"), b"").unwrap();
+        std::fs::write(&build_file, b"").unwrap();
+        symlink(&build_file, real_pkg.join("src/link_to_build.rs")).unwrap();
+
+        let deps = [
+            link_pkg.join("src/regular.rs"),
+            link_pkg.join("src/link_to_build.rs"),
+        ];
+        let dep_refs: Vec<&Path> = deps.iter().map(PathBuf::as_path).collect();
+        // `link_pkg/src/regular.rs` resolves into `real_pkg` (skipped);
+        // `link_pkg/src/link_to_build.rs` resolves into `build` (kept).
+        assert_eq!(
+            translate_paths(td.path(), &ws, &real_pkg, &build, &dep_refs, false),
+            vec![(
+                DepInfoPathType::BuildRootRelative,
+                PathBuf::from("out/gen.rs")
+            )]
+        );
     }
 }
