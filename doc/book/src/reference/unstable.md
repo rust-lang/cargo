@@ -90,6 +90,7 @@ Each new feature described below should explain how to use it.
     * [build-std-features](#build-std-features) --- Sets features to use with the standard library.
     * [binary-dep-depinfo](#binary-dep-depinfo) --- Causes the dep-info file to track binary dependencies.
     * [checksum-freshness](#checksum-freshness) --- When passed, the decision as to whether a crate needs to be rebuilt is made using file checksums instead of the file mtime.
+    * [early-cutoff](#early-cutoff) --- Skip recompiling downstream crates when an upstream `.rmeta` is unchanged.
     * [panic-abort-tests](#panic-abort-tests) --- Allows running tests with the "abort" panic strategy.
     * [host-config](#host-config) --- Allows setting `[target]`-like configuration settings for host build targets.
     * [embed-metadata](#embed-metadata) --- If set to `no`, cargo will pass `-Cembed-metadata=no` to the compiler for dylib artifacts, to save disk space.
@@ -695,6 +696,21 @@ Select the method used for detecting when a build should occur based on source i
 
 > [!NOTE]
 > This does not affect the build script `cargo::rerun-if-changed` directive.
+
+## early-cutoff
+* Tracking issue: [#17439](https://github.com/rust-lang/cargo/issues/17439)
+
+The `-Z early-cutoff` flag hashes `.rmeta` artifacts before and after invoking
+`rustc`. When a library unit rebuilds and produces an identical `.rmeta` hash,
+downstream units whose only stale input was that dependency can skip
+recompilation. Units that must relink against updated upstream object files
+(such as binaries, tests, cdylibs, and proc-macros) are never skipped.
+
+```toml
+# .cargo/config.toml
+[unstable]
+early-cutoff = true
+```
 
 ## panic-abort-tests
 * Tracking Issue: [#67650](https://github.com/rust-lang/rust/issues/67650)

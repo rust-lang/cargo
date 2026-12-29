@@ -133,6 +133,7 @@ use tracing::{debug, trace};
 use super::BuildContext;
 use super::BuildRunner;
 use super::CompileMode;
+use super::FileFlavor;
 use super::Unit;
 use super::UnitIndex;
 use super::custom_build::Severity;
@@ -215,6 +216,12 @@ struct DrainState<'gctx> {
     per_package_future_incompat_reports: Vec<FutureIncompatReportPackage>,
 
     object_storage_outputs: BTreeSet<String>,
+
+    /// Pre-build BLAKE3 hash of `.rmeta` for dirty library units.
+    rmeta_pre_hash: HashMap<UnitIndex, blake3::Hash>,
+    /// Units whose `.rmeta` is unchanged (fresh, cut off, or rebuilt with
+    /// an identical `.rmeta` hash).
+    rmeta_unchanged: HashSet<UnitIndex>,
 }
 
 /// Count of warnings, used to print a summary after the job succeeds
@@ -532,6 +539,8 @@ impl<'gctx> JobQueue<'gctx> {
             finished: 0,
             per_package_future_incompat_reports: Vec::new(),
             object_storage_outputs: build_runner.object_storage_outputs.clone(),
+            rmeta_pre_hash: HashMap::default(),
+            rmeta_unchanged: HashSet::default(),
         };
 
         // Create a helper thread for acquiring jobserver tokens
@@ -598,7 +607,23 @@ impl<'gctx> DrainState<'gctx> {
         // remove items from its end to schedule the highest priority items
         // sooner.
         while self.has_extra_tokens() && !self.pending_queue.is_empty() {
-            let (unit, job, _) = self.pending_queue.pop().unwrap();
+            let (unit, mut job, _) = self.pending_queue.pop().unwrap();
+            if build_runner.bcx.gctx.cli_unstable().early_cutoff {
+                let index = build_runner.bcx.unit_to_index[&unit];
+                if job.can_cutoff
+                    && build_runner.fingerprints[&unit]
+                        .dependency_indices()
+                        .all(|dep| self.rmeta_unchanged.contains(&dep))
+                {
+                    debug!("early cutoff: skipping {:?}", unit);
+                    job.fresh = Fresh;
+                }
+                if job.freshness().is_fresh() {
+                    self.rmeta_unchanged.insert(index);
+                } else if let Some(hash) = unit_rmeta_hash(build_runner, &unit) {
+                    self.rmeta_pre_hash.insert(index, hash);
+                }
+            }
             *self.counts.get_mut(&unit.pkg.package_id()).unwrap() -= 1;
             // Print out some nice progress information.
             // NOTE: An error here will drop the job without starting it.
@@ -1043,6 +1068,7 @@ impl<'gctx> DrainState<'gctx> {
                 id,
                 messages,
                 diag_dedupe,
+                is_fresh,
                 rmeta_required,
                 lock_manager,
                 warning_handling,
@@ -1232,6 +1258,16 @@ impl<'gctx> DrainState<'gctx> {
                 unit.show_warnings(build_runner.bcx.gctx),
             )?;
         }
+        if build_runner.bcx.gctx.cli_unstable().early_cutoff {
+            // Compare once, at the first artifact that unblocks dependents.
+            let index = build_runner.bcx.unit_to_index[unit];
+            if let Some(old_hash) = self.rmeta_pre_hash.remove(&index)
+                && unit_rmeta_hash(build_runner, unit) == Some(old_hash)
+            {
+                debug!("early cutoff: .rmeta unchanged for {:?}", unit);
+                self.rmeta_unchanged.insert(index);
+            }
+        }
         let unblocked = self.queue.finish(unit, &artifact);
         match artifact {
             Artifact::All => self.timings.unit_finished(build_runner, id, unblocked),
@@ -1346,4 +1382,14 @@ impl ErrorsDuringDrain {
             n => Some(format_err!("{} jobs failed", n)),
         }
     }
+}
+
+fn unit_rmeta_hash(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> Option<blake3::Hash> {
+    if unit.target.proc_macro() || unit.mode.is_run_custom_build() {
+        return None;
+    }
+    let outputs = build_runner.outputs(unit).ok()?;
+    let path = &outputs.iter().find(|o| o.flavor == FileFlavor::Rmeta)?.path;
+    let file = std::fs::File::open(path).ok()?;
+    Some(blake3::Hasher::new().update_reader(file).ok()?.finalize())
 }

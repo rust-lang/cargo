@@ -52,6 +52,9 @@ pub struct JobState<'a, 'gctx> {
     /// sending a double message later on.
     rmeta_required: Cell<bool>,
 
+    /// Final scheduling decision, including early cutoff.
+    pub(in crate::compiler) is_fresh: bool,
+
     /// Manages locks for build units when fine grain locking is enabled.
     lock_manager: Arc<LockManager>,
 
@@ -67,6 +70,7 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
         id: JobId,
         messages: Arc<Queue<Message>>,
         output: Option<&'a DiagDedupe<'gctx>>,
+        is_fresh: bool,
         rmeta_required: bool,
         lock_manager: Arc<LockManager>,
         warning_handling: WarningHandling,
@@ -75,6 +79,7 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
             messages,
             output,
             id,
+            is_fresh,
             rmeta_required: Cell::new(rmeta_required),
             lock_manager,
             warning_handling,
