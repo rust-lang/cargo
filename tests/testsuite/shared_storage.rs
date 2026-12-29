@@ -408,9 +408,8 @@ fn rustdoc_json_in_two_projects() {
     doc(&a, "");
     assert!(!doc(&b, "").contains("private_fn"));
     doc(&a, "--document-private-items");
-    // Nothing changed in `b`, but its docs now have the private items of `bar`.
-    // Rustdoc in `a` wrote to the file that both projects share.
-    assert!(doc(&b, "").contains("private_fn"));
+    // The docs in `a` must not change the docs in `b`.
+    assert!(!doc(&b, "").contains("private_fn"));
 }
 
 fn project_with_bar() -> Project {
