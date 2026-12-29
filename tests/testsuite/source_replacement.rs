@@ -346,3 +346,47 @@ required by package `foo v0.1.0 ([ROOT]/foo)`
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn replace_with_registry_name_for_the_same_registry() {
+    let alt = RegistryBuilder::new().alternative().build();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [dependencies]
+                bar = { version = "0.1.0", registry = "alternative" }
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .file(
+            ".cargo/config.toml",
+            &format!(
+                r#"
+                    [source.alt-source]
+                    registry = "{}"
+                    replace-with = "alternative"
+                "#,
+                alt.index_url()
+            ),
+        )
+        .build();
+
+    // `replace-with` names the `[registries]` entry for the same registry, which still
+    // counts as a replacement.
+    p.cargo("check")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `alternative` index
+[ERROR] no matching package named `bar` found
+location searched: `alternative` index (which is replacing registry `alternative`)
+required by package `foo v0.1.0 ([ROOT]/foo)`
+
+"#]])
+        .run();
+}
