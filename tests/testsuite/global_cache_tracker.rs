@@ -24,8 +24,8 @@ use cargo_test_support::paths;
 use cargo_test_support::paths::ReadOnly;
 use cargo_test_support::registry::{Package, RegistryBuilder};
 use cargo_test_support::{
-    Execs, Project, ProjectBuilder, basic_manifest, execs, git, process, project, retry, sleep_ms,
-    str, symlink_supported, thread_wait_timeout,
+    Execs, Project, ProjectBuilder, basic_manifest, execs, git, process, project, retry,
+    rustc_host, sleep_ms, str, symlink_supported, thread_wait_timeout,
 };
 use itertools::Itertools;
 
@@ -2353,6 +2353,444 @@ fn tracks_fresh_build_units() {
         ("foo", days_ago_unix(4)),
         ("foo", days_ago_unix(2)),
     ]);
+}
+
+/// Builds `foo` with feature `f` four days ago and without it two days ago.
+/// Only the older build uses `bar`.
+///
+/// Returns the project and the older build's unit paths in the order that GC
+/// deletes them. Both units have the same timestamp, so `bar` sorts before
+/// `foo` by path.
+fn old_build_units_project() -> (Project, Vec<PathBuf>) {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [dependencies]
+                bar = { path = "bar", optional = true }
+
+                [features]
+                f = ["dep:bar"]
+            "#,
+        )
+        .file("src/lib.rs", r#"#[cfg(feature = "f")] extern crate bar;"#)
+        .file("bar/Cargo.toml", &basic_manifest("bar", "0.1.0"))
+        .file("bar/src/lib.rs", "")
+        .build();
+    p.cargo("check --features f")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(4))
+        .run();
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(2))
+        .run();
+    let root = p.build_dir().canonicalize().unwrap();
+    let old: Vec<_> = build_units()
+        .into_iter()
+        .filter(|(dir, _, timestamp)| *dir == root && timestamp.to_string() == days_ago_unix(4))
+        .map(|(_, path, _)| path)
+        .collect();
+    assert_eq!(
+        old.iter()
+            .map(|path| unit_package(path))
+            .collect::<Vec<_>>(),
+        ["bar", "foo"]
+    );
+    (p, old)
+}
+
+/// Returns the size of a directory as GC calculates it.
+fn dir_size(path: &Path) -> u64 {
+    cargo_util::du(path, &[]).unwrap()
+}
+
+fn clean_gc_build_dir_size(p: &Project, max_size: u64, args: &str) -> Execs {
+    let mut execs = p.cargo("clean gc -Zgc");
+    execs
+        .arg(format!("--max-build-dir-size={max_size}"))
+        .arg_line(args)
+        .masquerade_as_nightly_cargo(&["gc"]);
+    execs
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size() {
+    let (p, old) = old_build_units_project();
+    // The release unit is the least recently used, although its path sorts last.
+    p.cargo("check --release")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(5))
+        .run();
+    let build_dir = p.build_dir();
+    let dirs = build_unit_dirs_on_disk(&build_dir);
+    assert_eq!(dirs.len(), 4);
+
+    // A directory exactly at the limit needs no cleanup.
+    clean_gc_build_dir_size(&p, dir_size(&build_dir), "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+    assert_eq!(build_unit_dirs_on_disk(&build_dir), dirs);
+
+    // Each time, the directory is one byte too large, so GC deletes one unit.
+    // The same build used both units in `old`, so GC deletes them in path order.
+    for (deleted, kept) in [(&dirs[3], 3), (&old[0], 2), (&old[1], 1)] {
+        clean_gc_build_dir_size(&p, dir_size(&build_dir) - 1, "")
+            .with_stderr_data(str![[r#"
+[REMOVED] [FILE_NUM] files, [FILE_SIZE]B total
+
+"#]])
+            .run();
+        let dirs = build_unit_dirs_on_disk(&build_dir);
+        assert_eq!(dirs.len(), kept);
+        assert!(!dirs.contains(deleted));
+        assert_eq!(
+            build_units()
+                .into_iter()
+                .map(|(_, path, _)| path)
+                .collect::<Vec<_>>(),
+            dirs
+        );
+    }
+    // The package directory of `bar` had only the deleted unit.
+    assert!(!build_dir.join("debug/build/bar").exists());
+
+    // Only the configuration with `f` should need to rebuild.
+    p.cargo("check")
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+    p.cargo("check --features f")
+        .with_stderr_data(str![[r#"
+[CHECKING] bar v0.1.0 ([ROOT]/foo/bar)
+[CHECKING] foo v0.1.0 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_zero() {
+    // Even a limit of zero must not delete the last successful build.
+    let (p, old) = old_build_units_project();
+    let dirs = build_unit_dirs_on_disk(&p.build_dir());
+    let units = build_units();
+
+    clean_gc_build_dir_size(&p, 0, "--dry-run")
+        .with_stderr_data(str![[r#"
+[SUMMARY] [FILE_NUM] files, [FILE_SIZE]B total
+[WARNING] no files deleted due to --dry-run
+
+"#]])
+        .run();
+    assert_eq!(build_unit_dirs_on_disk(&p.build_dir()), dirs);
+    assert_eq!(build_units(), units);
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] [FILE_NUM] files, [FILE_SIZE]B total
+
+"#]])
+        .run();
+    let dirs = build_unit_dirs_on_disk(&p.build_dir());
+    assert_eq!(dirs.len(), 1);
+    assert!(!old.contains(&dirs[0]));
+    assert_eq!(build_units().len(), 1);
+    assert!(p.build_dir().join("CACHEDIR.TAG").is_file());
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_noop_build() {
+    // Switching back to a cached configuration advances the protection
+    // boundary even when Cargo does not run rustc.
+    let (p, old) = old_build_units_project();
+    p.cargo("check --features f")
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+
+    clean_gc_build_dir_size(&p, 0, "").run();
+    assert_eq!(build_unit_dirs_on_disk(&p.build_dir()), old);
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_failed_build() {
+    let (p, _) = old_build_units_project();
+    p.change_file("src/lib.rs", "invalid rust");
+    p.cargo("check --features f")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[ERROR] could not compile `foo` (lib) due to 1 previous error
+
+"#]])
+        .run();
+
+    // The failed build refreshed the two units of the older configuration.
+    // It must not displace the successful build without features.
+    let units = build_units();
+    assert_eq!(units.len(), 3);
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+    assert_eq!(build_units(), units);
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_no_successful_build() {
+    // Before the first successful build, GC cannot tell which units to keep.
+    let p = project_with_path_dep()
+        .file("src/lib.rs", "invalid rust")
+        .build();
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(4))
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[ERROR] could not compile `foo` (lib) due to 1 previous error
+
+"#]])
+        .run();
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_skips_locked_build_dir() {
+    let (p, _) = old_build_units_project();
+    p.cargo("check --target")
+        .arg(rustc_host())
+        .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(1))
+        .run();
+    p.cargo("check").run();
+
+    let root = p.build_dir();
+    let target = root.join(rustc_host());
+    let units = build_units();
+    assert_eq!(units.len(), 4);
+    let locks = [&root, &target].map(|dir| {
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(dir.join("debug/.cargo-build-lock"))
+            .unwrap();
+        lock.lock().unwrap();
+        lock
+    });
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(
+            str![[r#"
+[NOTE] skipping build units in `[..][ROOT]/foo/target/debug` because a build is using it
+[NOTE] skipping build units in `[..][ROOT]/foo/target/[HOST_TARGET]/debug` because a build is using it
+[REMOVED] 0 files
+
+"#]]
+            .unordered(),
+        )
+        .run();
+    assert_eq!(build_units(), units);
+    assert!(units.iter().all(|(dir, path, _)| dir.join(path).is_dir()));
+
+    drop(locks);
+    clean_gc_build_dir_size(&p, 0, "").run();
+    assert_eq!(build_unit_dirs_on_disk(&root).len(), 1);
+    assert!(build_unit_dirs_on_disk(&target).is_empty());
+    assert_eq!(build_units().len(), 1);
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn clean_max_build_dir_size_lock_error() {
+    // If a container builds as root, GC outside of the container cannot open the
+    // lock file.
+    let (p, _) = old_build_units_project();
+    let lock = p.build_dir().join("debug/.cargo-build-lock");
+    let _readonly = ReadOnly::new(&lock);
+    // A privileged user may still be able to open the lock for writing.
+    if std::fs::OpenOptions::new().write(true).open(&lock).is_ok() {
+        return;
+    }
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[WARNING] failed to lock build directory `[ROOT]/foo/target/debug`
+...
+[REMOVED] 0 files
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_missing_unit_dir() {
+    let (p, _) = old_build_units_project();
+    // This deletes the unit of `bar`, but not its record.
+    p.cargo("clean -p bar").run();
+    assert_eq!(build_units().len(), 3);
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] [FILE_NUM] files, [FILE_SIZE]B total
+
+"#]])
+        .run();
+    assert_eq!(build_unit_dirs_on_disk(&p.build_dir()).len(), 1);
+    assert_eq!(build_units().len(), 1);
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_missing_build_dir() {
+    // The drive of a build directory can be temporarily disconnected, so the
+    // rows of its units stay.
+    let (p, _) = old_build_units_project();
+    let units = build_units();
+    std::fs::rename(p.build_dir(), paths::root().join("moved")).unwrap();
+
+    clean_gc_build_dir_size(&p, 0, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+    assert_eq!(build_units(), units);
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_two_paths_one_dir() {
+    if !symlink_supported() {
+        return;
+    }
+    let (p, old) = old_build_units_project();
+    // An editor can open the project through a symlink. rust-analyzer then
+    // passes that path to Cargo.
+    p.symlink(p.root(), paths::root().join("link"));
+    cargo_process("check --features f --manifest-path link/Cargo.toml").run();
+
+    clean_gc_build_dir_size(&p, 0, "").run();
+    assert_eq!(build_unit_dirs_on_disk(&p.build_dir()), old);
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_nested_build_dir() {
+    // rust-analyzer can have its own build directory in `target`. If it builds
+    // first, `target` has no `CACHEDIR.TAG`.
+    let p = project().file("src/lib.rs", "").build();
+    for (args, age) in [
+        ("--release --target-dir target/rust-analyzer", 4),
+        ("--release", 4),
+        ("--target-dir target/rust-analyzer", 2),
+        ("", 2),
+    ] {
+        p.cargo("check")
+            .arg_line(args)
+            .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(age))
+            .run();
+    }
+    let root = p.build_dir();
+    assert!(!root.join("CACHEDIR.TAG").exists());
+
+    // The units in `target/rust-analyzer` are also in `target`, but a dry run
+    // must list them only once.
+    let output = clean_gc_build_dir_size(&p, 0, "--dry-run -v").run();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.lines().all_unique(), "{stdout}");
+
+    clean_gc_build_dir_size(&p, 0, "").run();
+    for dir in [root.join("rust-analyzer"), root] {
+        let units = build_unit_dirs_on_disk(&dir);
+        assert_eq!(units.len(), 1);
+        assert!(units[0].starts_with("debug"));
+    }
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_protects_dependencies() {
+    // A fresh dependency can have a timestamp up to one update resolution
+    // older than the successful build, even if GC runs much later.
+    let p = project_with_path_dep()
+        .file("src/lib.rs", "invalid rust")
+        .build();
+    let first = days_ago_unix(30).parse::<u64>().unwrap();
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", first.to_string())
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+...
+[ERROR] could not compile `foo` (lib) due to 1 previous error
+
+"#]])
+        .run();
+    p.change_file("src/lib.rs", "extern crate bar;");
+    p.cargo("check")
+        .env("__CARGO_TEST_LAST_USE_NOW", (first + 300).to_string())
+        .run();
+    let units = build_units();
+    assert_eq!(units.len(), 2);
+    assert_eq!(units[0].2, first);
+    let build_dir = p.build_dir();
+
+    clean_gc_build_dir_size(&p, dir_size(&build_dir) - 1, "")
+        .with_stderr_data(str![[r#"
+[REMOVED] 0 files
+
+"#]])
+        .run();
+    assert_eq!(build_units(), units);
+    p.cargo("check")
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn clean_max_build_dir_size_with_max_build_age() {
+    // Age selects the whole `old` directory. It also has a unit that size
+    // would select, because a later build did not use it.
+    let old = project().at("old").file("src/lib.rs", "").build();
+    for (args, age) in [("--release", 5), ("", 4)] {
+        old.cargo("check")
+            .arg_line(args)
+            .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(age))
+            .run();
+    }
+    let (p, _) = old_build_units_project();
+
+    let output = clean_gc_build_dir_size(&p, 0, "--max-build-age=3days --dry-run -v").run();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.lines().all_unique(), "{stdout}");
+
+    clean_gc_build_dir_size(&p, 0, "--max-build-age=3days").run();
+    assert!(!old.build_dir().exists());
+    assert_eq!(build_unit_dirs_on_disk(&p.build_dir()).len(), 1);
+    assert_eq!(build_units().len(), 1);
 }
 
 #[cargo_test]
