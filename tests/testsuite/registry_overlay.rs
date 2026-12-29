@@ -1,6 +1,6 @@
 //! Tests for `-Zregistry-overlay`, which selects overlay versions from a separate registry.
 
-use cargo_test_support::registry::{self, Package, RegistryBuilder, TestRegistry};
+use cargo_test_support::registry::{self, Dependency, Package, RegistryBuilder, TestRegistry};
 use cargo_test_support::{Project, basic_manifest, project, str};
 
 use crate::prelude::*;
@@ -211,14 +211,20 @@ fn overlay_with_accepts_a_vendored_mirror() {
         "vendor/foo/.cargo-checksum.json",
         r#"{"files":{},"package":null}"#,
     );
+    // Cargo doesn't query `acme` yet, so it locks upstream `1.2.3`.
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
-        .with_stderr_data(str![[r#"
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-
-"#]])
         .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
 }
 
 #[cargo_test]
@@ -249,12 +255,327 @@ fn overlay_with_accepts_a_sparse_index() {
     Package::new("foo", "1.2.4-0.acme.1")
         .alternative(true)
         .publish();
+    // Cargo doesn't query `acme` yet, so it locks upstream `1.2.3`.
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn newer_upstream_version_wins_over_overlay_versions() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    // Upstream `1.2.4` supersedes overlay versions of `1.2.3`, which is why they use the next
+    // patch number.
+    Package::new("foo", "1.2.4").publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn skips_ineligible_overlay_versions() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-0.acme.9").publish();
+    for version in [
+        // Upstream also published this version.
+        "1.2.4-0.acme.9",
+        // A stable version isn't an overlay version.
+        "1.2.4",
+        // The label after `-0.` must be letters.
+        "1.2.4-0.16",
+        // Patch 0 has no upstream base.
+        "1.3.0-0.acme.1",
+        // Its base, `1.2.4`, doesn't exist upstream.
+        "1.2.5-0.acme.1",
+    ] {
+        Package::new("foo", version).alternative(true).publish();
+    }
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn overlay_version_can_replace_a_yanked_base() {
+    let p = consumer();
+    // Only the yanked `1.2.3` matches the requirement.
+    Package::new("foo", "1.2.3").yanked(true).publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    // Cargo doesn't query `acme` yet, so resolution fails.
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
+  version 1.2.3 is yanked
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `consumer v0.0.0 ([ROOT]/foo)`
 
 "#]])
         .run();
+}
+
+#[cargo_test]
+fn overlay_version_can_replace_an_unavailable_base() {
+    let p = consumer();
+    // Only the unavailable `1.2.3` matches the requirement.
+    Package::new("foo", "1.2.3")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    // Cargo doesn't query `acme` yet, so resolution fails.
+    p.cargo("generate-lockfile -Zregistry-overlay -Zversion-availability")
+        .masquerade_as_nightly_cargo(&["registry-overlay", "version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `foo = "^1.2.3"`
+  version 1.2.3 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `consumer v0.0.0 ([ROOT]/foo)`
+[NOTE] for more information about foo 1.2.3, visit https://crates.io/crates/foo/1.2.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_version_dependencies_come_from_upstream() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    Package::new("bar", "1.0.0").publish();
+    Package::new("baz", "1.0.0").publish();
+    // `acme` also serves an overlay version of `baz`.
+    Package::new("baz", "1.0.1-0.acme.1")
+        .alternative(true)
+        .publish();
+    Package::new("bar-fork", "1.0.0")
+        .alternative(true)
+        .publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .dep("bar", "1.0.0")
+        .dep("baz", "1.0.0")
+        .publish();
+    // `bar-fork` only exists in `acme`, which only serves overlay versions.
+    Package::new("foo", "1.2.4-0.acme.2")
+        .alternative(true)
+        .add_dep(Dependency::new("bar-fork", "1.0.0").registry("alternative"))
+        .publish();
+    // Cargo doesn't query `acme` yet, so it locks upstream `1.2.3`.
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn overlay_version_can_depend_on_sparse_crates_io() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    Package::new("bar", "1.0.0").publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .dep("bar", "1.0.0")
+        .publish();
+    // Rewrite the overlay version's dependency to name crates.io by its sparse index, which is
+    // still the upstream registry.
+    let index = registry::alt_registry_path().join("3/f/foo");
+    let line = std::fs::read_to_string(&index).unwrap().replace(
+        "https://github.com/rust-lang/crates.io-index",
+        "sparse+https://index.crates.io/",
+    );
+    index.rm_rf();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .index_line(line.trim())
+        .publish();
+    // Cargo doesn't query `acme` yet, so it locks upstream `1.2.3`.
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn exact_pin_selects_an_overlay_version() {
+    let p = consumer_with(r#"foo = "=1.2.4-0.acme.1""#, &registry::alt_init());
+    Package::new("foo", "1.2.3").publish();
+    for version in ["1.2.4-0.acme.1", "1.2.4-0.acme.2"] {
+        Package::new("foo", version).alternative(true).publish();
+    }
+    // Cargo doesn't query `acme` yet, so resolution fails.
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `foo = "=1.2.4-0.acme.1"`
+candidate versions found which didn't match: 1.2.3
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `consumer v0.0.0 ([ROOT]/foo)`
+[NOTE] perhaps a crate was updated and forgotten to be re-vendored?
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn transitive_dependency_selects_an_overlay_version() {
+    let p = consumer_with(r#"bar = "1.0.0""#, &registry::alt_init());
+    Package::new("foo", "1.2.3").publish();
+    Package::new("bar", "1.0.0").dep("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    // Cargo doesn't query `acme` yet, so it locks upstream `1.2.3`.
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "bar"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
+}
+
+#[cargo_test]
+fn path_patch_wins_over_overlay_versions() {
+    let p = consumer_with(
+        r#"
+        foo = "1.2.3"
+        bar = "1.0.0"
+        "#,
+        &registry::alt_init(),
+    );
+    p.change_file(
+        "Cargo.toml",
+        &(p.read_file("Cargo.toml") + "\n[patch.crates-io]\nfoo = { path = \"foo\" }\n"),
+    );
+    p.change_file("foo/Cargo.toml", &basic_manifest("foo", "1.2.3"));
+    p.change_file("foo/src/lib.rs", "");
+    Package::new("foo", "1.2.3").publish();
+    Package::new("bar", "1.0.0").publish();
+    // `bar 1.1.0` needs `foo`'s `extra` feature, which only the overlay version has.
+    Package::new("bar", "1.1.0")
+        .add_dep(Dependency::new("foo", "1.2.3").enable_features(&["extra"]))
+        .publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .feature("extra", &[])
+        .publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "bar"
+version = "1.0.0"
+...
+name = "foo"
+version = "1.2.3"
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn offline_overlay_version_needs_no_downloaded_base() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    p.cargo("fetch").run();
+    Package::new("foo", "1.2.4").publish();
+    Package::new("foo", "1.2.5-0.acme.1")
+        .alternative(true)
+        .publish();
+    p.cargo("update -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.cargo("fetch -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    // Offline, Cargo can only select versions it has downloaded.
+    // Cargo doesn't query `acme` yet, so it locks upstream `1.2.4`.
+    p.cargo("generate-lockfile --offline -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"#]],
+    );
 }
