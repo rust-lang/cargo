@@ -436,11 +436,13 @@ fn debug_release_ok() {
     let b = b.wait_with_output().unwrap();
     let a = a.join().unwrap();
 
+    // Either build may wait for the package cache when it records its units.
     execs()
         .with_stderr_data(str![[r#"
 ...
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+...
 
 "#]])
         .run_output(&a);
@@ -449,6 +451,7 @@ fn debug_release_ok() {
 ...
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+...
 
 "#]])
         .run_output(&b);
