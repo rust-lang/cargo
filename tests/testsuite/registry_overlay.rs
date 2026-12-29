@@ -52,3 +52,35 @@ fn overlay_with_is_ignored_without_the_flag() {
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn z_registry_overlay_implies_prerelease() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    // A prerelease from the primary registry, not an overlay version.
+    Package::new("foo", "1.2.4-beta.1").publish();
+    p.cargo("generate-lockfile").run();
+
+    p.cargo("update foo --precise 1.2.4-beta.1 -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_stderr_data(str![[r#"
+[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
+[UPDATING] `dummy-registry` index
+[UPDATING] foo v1.2.3 -> v1.2.4-beta.1
+
+"#]])
+        .run();
+    p.cargo("check -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r##"
+...
+name = "foo"
+version = "1.2.4-beta.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+"##]],
+    );
+}
