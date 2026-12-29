@@ -129,7 +129,7 @@ pub struct Workspace<'gctx> {
     /// Workspace-level custom metadata
     custom_metadata: Option<toml::Value>,
 
-    /// Local overlay configuration. See [`crate::sources::overlay`].
+    /// Local overlay configuration. See [`crate::sources::local_overlay`].
     local_overlays: HashMap<SourceId, PathBuf>,
 }
 
@@ -1803,7 +1803,7 @@ impl<'gctx> Workspace<'gctx> {
 
     /// Adds a local package registry overlaying a `SourceId`.
     ///
-    /// See [`crate::sources::overlay::DependencyConfusionThreatOverlaySource`] for why you shouldn't use this.
+    /// See [`crate::sources::local_overlay::DependencyConfusionThreatOverlaySource`] for why you shouldn't use this.
     pub fn add_local_overlay(&mut self, id: SourceId, registry_path: PathBuf) {
         self.local_overlays.insert(id, registry_path);
     }
@@ -1811,7 +1811,7 @@ impl<'gctx> Workspace<'gctx> {
     /// Builds a package registry that reflects this workspace configuration.
     pub fn package_registry(&self) -> CargoResult<PackageRegistry<'gctx>> {
         let source_config =
-            SourceConfigMap::new_with_overlays(self.gctx(), self.local_overlays()?)?;
+            SourceConfigMap::new_with_local_overlays(self.gctx(), self.local_overlays()?)?;
         PackageRegistry::new_with_source_config(self.gctx(), source_config)
     }
 

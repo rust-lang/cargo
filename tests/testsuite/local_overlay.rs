@@ -1,4 +1,5 @@
-//! Tests for local-registry sources.
+//! Tests for the local overlay that `cargo package` uses to verify unpublished workspace
+//! members.
 
 use cargo_test_support::project;
 use cargo_test_support::registry::{Package, RegistryBuilder, TestRegistry};
@@ -46,7 +47,7 @@ fn overlay_hit() {
         .publish();
 
     p.cargo("check")
-        .overlay_registry(&reg.index_url(), &alt_path)
+        .local_overlay(&reg.index_url(), &alt_path)
         .run();
 }
 
@@ -81,7 +82,7 @@ fn registry_version_wins() {
         .publish();
 
     p.cargo("check")
-        .overlay_registry(&reg.index_url(), &alt_path)
+        .local_overlay(&reg.index_url(), &alt_path)
         .with_stderr_data(str![[r#"
 [UPDATING] `sparse+http://127.0.0.1:[..]/index/` index
 [LOCKING] 1 package to highest compatible version
@@ -126,7 +127,7 @@ fn overlay_version_wins() {
         .publish();
 
     p.cargo("check")
-        .overlay_registry(&reg.index_url(), &alt_path)
+        .local_overlay(&reg.index_url(), &alt_path)
         .with_stderr_data(str![[r#"
 [UPDATING] `sparse+http://127.0.0.1:[..]/index/` index
 [LOCKING] 1 package to highest compatible version
@@ -170,7 +171,7 @@ fn version_precedence() {
         .publish();
 
     p.cargo("check")
-        .overlay_registry(&reg.index_url(), &alt_path)
+        .local_overlay(&reg.index_url(), &alt_path)
         .with_stderr_data(str![[r#"
 [UPDATING] `sparse+http://127.0.0.1:[..]/index/` index
 [LOCKING] 1 package to highest compatible version
@@ -212,7 +213,7 @@ fn local_depends_on_old_registry_package() {
         .publish();
 
     p.cargo("check")
-        .overlay_registry(&reg.index_url(), &alt_path)
+        .local_overlay(&reg.index_url(), &alt_path)
         .run();
 }
 
@@ -255,7 +256,7 @@ fn registry_dep_depends_on_new_local_package() {
     Package::new("workspace-package", "0.0.1").publish();
 
     p.cargo("check")
-        .overlay_registry(&reg.index_url(), &alt_path)
+        .local_overlay(&reg.index_url(), &alt_path)
         .with_stderr_data(
             str![[r#"
 [UPDATING] `sparse+http://127.0.0.1:[..]/index/` index
@@ -314,6 +315,6 @@ fn alt_registry() {
     Package::new("baz", "0.1.1").alternative(true).publish();
 
     p.cargo("check")
-        .overlay_registry(&alt.index_url(), &crates_io_path)
+        .local_overlay(&alt.index_url(), &crates_io_path)
         .run();
 }
