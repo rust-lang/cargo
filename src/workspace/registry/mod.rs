@@ -721,25 +721,6 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                 )
             })?;
 
-        // Helper function to add context for query errors.
-        async fn query_with_context(
-            source: &dyn Source,
-            dep: &Dependency,
-            kind: QueryKind,
-            f: &mut dyn FnMut(IndexSummary),
-        ) -> CargoResult<()> {
-            source
-                .query(dep, kind, f)
-                .await
-                .with_context(|| format!("unable to update {}", source.source_id()))
-                .with_context(|| {
-                    format!(
-                        "failed to load source for dependency `{}`",
-                        dep.package_name()
-                    )
-                })
-        }
-
         let source = self.sources.borrow().get(dep.source_id()).cloned();
         match (override_summary, source) {
             (Some(_), None) => {
@@ -825,6 +806,25 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
             None => false,
         }
     }
+}
+
+// Helper function to add context for query errors.
+async fn query_with_context(
+    source: &dyn Source,
+    dep: &Dependency,
+    kind: QueryKind,
+    f: &mut dyn FnMut(IndexSummary),
+) -> CargoResult<()> {
+    source
+        .query(dep, kind, f)
+        .await
+        .with_context(|| format!("unable to update {}", source.source_id()))
+        .with_context(|| {
+            format!(
+                "failed to load source for dependency `{}`",
+                dep.package_name()
+            )
+        })
 }
 
 /// See [`PackageRegistry::lock`].
