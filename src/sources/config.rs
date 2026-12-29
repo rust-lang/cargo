@@ -60,12 +60,84 @@ impl<'gctx> SourceConfigMap<'gctx> {
         let mut base = SourceConfigMap::empty(gctx)?;
         let sources: Option<HashMap<String, SourceConfigDef>> = gctx.get(["source"])?;
         if let Some(sources) = sources {
-            for (key, value) in sources.into_iter() {
+            let mut overlays = Vec::new();
+            for (key, mut value) in sources {
+                base.collect_overlay(&key, value.overlay_with.take(), &mut overlays)?;
                 base.add_config(key, value)?;
             }
+            base.configure_overlay(overlays)?;
         }
 
         Ok(base)
+    }
+
+    fn collect_overlay(
+        &self,
+        key: &str,
+        overlay: Option<String>,
+        overlays: &mut Vec<(String, String)>,
+    ) -> CargoResult<()> {
+        let Some(overlay) = overlay else {
+            return Ok(());
+        };
+        if self.gctx.cli_unstable().registry_overlay {
+            overlays.push((key.to_owned(), overlay));
+        } else {
+            self.gctx.shell().warn(format!(
+                "ignoring `source.{key}.overlay-with` without `-Zregistry-overlay`"
+            ))?;
+        }
+        Ok(())
+    }
+
+    fn configure_overlay(&self, mut overlays: Vec<(String, String)>) -> CargoResult<()> {
+        if overlays.len() > 1 {
+            overlays.sort();
+            let keys = overlays
+                .iter()
+                .map(|(primary, _)| format!("`source.{primary}.overlay-with`"))
+                .collect::<Vec<_>>();
+            bail!(
+                "only one source can set `overlay-with`, found {}",
+                keys.join(", ")
+            )
+        }
+        if let Some((primary, overlay)) = overlays.pop() {
+            self.validate_overlay(&primary, &overlay)?;
+        }
+        Ok(())
+    }
+
+    /// Check that `primary` can be overlaid with `overlay`.
+    fn validate_overlay(&self, primary: &str, overlay: &str) -> CargoResult<()> {
+        // Like `replace-with`, `overlay-with` can name a `[source]` table or a `[registries]` entry.
+        let (overlay_key, overlay_id) = if let Some(cfg) = self.cfgs.get(overlay) {
+            (format!("source.{overlay}"), cfg.id)
+        } else if let Ok(id) = SourceId::alt_registry(self.gctx, overlay) {
+            (format!("registries.{overlay}"), id)
+        } else {
+            bail!(
+                "`source.{primary}.overlay-with` refers to unknown source or registry `{overlay}`"
+            );
+        };
+        let primary_id = self.cfgs[primary].id;
+        // crates.io has separate Git and sparse source IDs.
+        let same_registry =
+            |a: SourceId, b: SourceId| a == b || (a.is_crates_io() && b.is_crates_io());
+        if !primary_id.is_remote_registry() {
+            bail!("`source.{primary}.overlay-with` is only supported on registries");
+        }
+        if !overlay_id.is_remote_registry() || same_registry(primary_id, overlay_id) {
+            bail!("`source.{primary}.overlay-with` must refer to a separate registry");
+        }
+        let (_, primary_end) = self.resolve_replacement(primary)?;
+        let (_, overlay_end) = self.resolve_replacement(overlay)?;
+        if same_registry(primary_end, overlay_end) {
+            bail!(
+                "`source.{primary}` and its overlay `{overlay_key}` are replaced by the same source"
+            );
+        }
+        Ok(())
     }
 
     /// Like [`SourceConfigMap::new`] but includes sources from source
