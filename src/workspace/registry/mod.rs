@@ -9,6 +9,8 @@
 //! The former is just one kind of source,
 //! while the latter involves operations on the registry Web API.
 
+mod overlay;
+
 use std::cell::RefCell;
 
 use anyhow::Context as _;
@@ -754,6 +756,21 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                         summary.map_summary(|summary| lock(locked, all_patches, summary, mode));
                     f(summary)
                 };
+                // Locked dependencies keep their version, a `[patch]` takes precedence, and
+                // `--precise` doesn't currently support overlay versions.
+                if kind == QueryKind::Exact
+                    && !dep.is_locked()
+                    && patches.is_empty()
+                    && source
+                        .source_id()
+                        .precise_registry_version(&dep.package_name())
+                        .is_none()
+                    && let Some(overlay) = self.source_config.overlay_for(dep.source_id())
+                {
+                    return self
+                        .query_with_overlay(overlay, dep, &*source, callback)
+                        .await;
+                }
                 return query_with_context(&*source, dep, kind, callback).await;
             }
 
