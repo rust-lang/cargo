@@ -842,25 +842,162 @@ consumer v0.0.0 ([ROOT]/foo)
 #[cargo_test]
 fn overlay_only_skips_an_overlay_requiring_a_shared_upgrade() {
     let p = consumer("");
+    p.change_file(
+        "Cargo.toml",
+        &(p.read_file("Cargo.toml") + "\nbar = '1'\nbaz = '1'\n"),
+    );
+    Package::new("foo", "1.2.3")
+        .dep("bar", "1")
+        .dep("baz", "1")
+        .publish();
+    Package::new("bar", "1.0.0").publish();
+    Package::new("baz", "1.0.0").publish();
+    p.cargo("generate-lockfile").run();
+    let locked = p.read_lockfile();
+
+    // The downstream release needs `bar 1.1` and `baz 1.1`, which the root's requirements
+    // also allow.
+    Package::new("foo", "1.2.4-0.acme.1")
+        .dep("bar", "1.1")
+        .dep("baz", "1.1")
+        .publish();
+    Package::new("bar", "1.1.0").publish();
+    Package::new("baz", "1.1.0").publish();
+    // In manual mode, Cargo suggests `--overlay-only` for the downstream release.
+    p.cargo("update -p foo -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 2 unchanged dependencies behind latest
+[NOTE] downstream release foo v1.2.4-0.acme.1 (for v1.2.3) is available
+[HELP] run `cargo update -p foo@1.2.3 --overlay-only -Zoverlay=convention` to adopt downstream releases
+
+"#]])
+        .run();
+    assert_eq!(p.read_lockfile(), locked);
+    // The root still accepts `bar 1.0` and `baz 1.0`, so their queries exclude `1.1`.
+    p.cargo("update -p foo@1.2.3 --overlay-only -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 2 unchanged dependencies behind latest
+
+"#]])
+        .run();
+    assert_eq!(p.read_lockfile(), locked);
+    p.cargo("update --overlay-only -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+
+"#]])
+        .run();
+    assert_eq!(p.read_lockfile(), locked);
+    // `--precise` upgrades `bar` and `baz` along with `foo`.
+    p.cargo("update -p foo@1.2.3 --precise 1.2.4-0.acme.1 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] bar v1.0.0 -> v1.1.0
+[UPDATING] baz v1.0.0 -> v1.1.0
+[UPDATING] foo v1.2.3 -> v1.2.4-0.acme.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_only_skips_only_the_blocked_downstream_release() {
+    let p = consumer("");
     p.change_file("Cargo.toml", &(p.read_file("Cargo.toml") + "\nbar = '1'\n"));
     Package::new("foo", "1.2.3").dep("bar", "1").publish();
     Package::new("bar", "1.0.0").publish();
     p.cargo("generate-lockfile").run();
-    let locked = p.read_lockfile();
 
-    // The downstream release needs `bar 1.1`, which the root's `bar = '1'` also allows.
     Package::new("foo", "1.2.4-0.acme.1")
+        .dep("bar", "1")
+        .publish();
+    // `acme.2` needs `bar 1.1`, which `--overlay-only` doesn't upgrade.
+    Package::new("foo", "1.2.4-0.acme.2")
         .dep("bar", "1.1")
         .publish();
     Package::new("bar", "1.1.0").publish();
-    // The root still accepts bar 1.0, so its query excludes 1.1.
-    for command in ["update -p foo", "update"] {
-        p.cargo(command)
-            .args(&["--overlay-only", "-Zoverlay=convention"])
-            .masquerade_as_nightly_cargo(&["overlay"])
-            .run();
-        assert_eq!(p.read_lockfile(), locked);
-    }
+    p.cargo("update --overlay-only -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[UPDATING] foo v1.2.3 -> v1.2.4-0.acme.1 (downstream release) (available: v1.2.4-0.acme.2)
+
+"#]])
+        .run();
+    p.cargo("update -p foo@1.2.4-0.acme.1 --precise 1.2.4-0.acme.2 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+├── bar v1.1.0
+└── foo v1.2.4-0.acme.2
+    └── bar v1.1.0
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn overlay_only_skips_several_blocked_downstream_releases() {
+    let p = consumer("");
+    p.change_file(
+        "Cargo.toml",
+        &(p.read_file("Cargo.toml") + "\nqux = '1'\nbar = '1'\nbaz = '1'\n"),
+    );
+    Package::new("foo", "1.2.3").dep("bar", "1").publish();
+    Package::new("qux", "1.0.0").dep("baz", "1").publish();
+    Package::new("bar", "1.0.0").publish();
+    Package::new("baz", "1.0.0").publish();
+    p.cargo("generate-lockfile").run();
+
+    // Each downstream release needs a newer version of a dependency the root also uses.
+    Package::new("foo", "1.2.4-0.acme.1")
+        .dep("bar", "1.1")
+        .publish();
+    Package::new("qux", "1.0.1-0.acme.1")
+        .dep("baz", "1.1")
+        .publish();
+    Package::new("bar", "1.1.0").publish();
+    Package::new("baz", "1.1.0").publish();
+    p.cargo("update --overlay-only -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+
+"#]])
+        .run();
+    p.cargo("update -p foo@1.2.3 --precise 1.2.4-0.acme.1 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("update -p qux@1.0.0 --precise 1.0.1-0.acme.1 -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .run();
+    p.cargo("tree --locked -Zoverlay=convention")
+        .masquerade_as_nightly_cargo(&["overlay"])
+        .with_stdout_data(str![[r#"
+consumer v0.0.0 ([ROOT]/foo)
+├── bar v1.1.0
+├── baz v1.1.0
+├── foo v1.2.4-0.acme.1
+│   └── bar v1.1.0
+└── qux v1.0.1-0.acme.1
+    └── baz v1.1.0
+
+"#]])
+        .run();
 }
 
 #[cargo_test]
