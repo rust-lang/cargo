@@ -1,8 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::bail;
 use blake3::Hash;
@@ -70,37 +69,6 @@ impl SharedStorage {
         }
 
         Ok(unit_output_hash)
-    }
-
-    pub fn save_build_outputs(&self, hashes: &BTreeSet<String>) -> CargoResult<()> {
-        let manifest = BuildManifest {
-            unit_outputs: hashes.clone(),
-        };
-
-        let output = serde_json::to_vec(&manifest)?;
-
-        let mut hasher = blake3::Hasher::new();
-        hasher.update(&output);
-        let hash = hasher.finalize().to_hex().to_string();
-
-        let path = self.layout.object(&hash);
-
-        if !path.exists() {
-            create_dir_all(path.parent().unwrap())?;
-            paths::write_atomic(path, output)?;
-        }
-
-        let usage = self.layout.build_index_entry(&hash);
-        create_dir_all(usage.parent().unwrap())?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-            .to_string();
-
-        paths::write_atomic(usage, now.as_bytes())?;
-
-        Ok(())
     }
 
     pub fn unit_output_exists(&self, hash: &str) -> bool {
@@ -259,9 +227,4 @@ fn is_same_filesystem(dir1: &Path, dir2: &Path) -> std::io::Result<bool> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnitOutputEntry {
     pub objects: BTreeMap<PathBuf, String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BuildManifest {
-    pub unit_outputs: BTreeSet<String>,
 }

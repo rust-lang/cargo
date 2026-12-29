@@ -276,11 +276,10 @@ fn compile<'gctx>(
                 let add_deduplicate_step = |job: &mut Job| {
                     let cached_hash_file = cached_hash_file.clone();
                     let shared_storage = shared_storage.clone();
-                    job.after(Work::new(move |state| {
+                    job.after(Work::new(move |_| {
                         if let Some(hash) = deduplicate_out_dir(&out_dir, &shared_storage) {
                             let mut f = File::create(&cached_hash_file)?;
                             f.write_all(hash.as_bytes())?;
-                            state.add_object_storage_output(hash);
                         }
                         Ok(())
                     }));
@@ -293,13 +292,10 @@ fn compile<'gctx>(
                 } else {
                     match std::fs::read_to_string(&cached_hash_file) {
                         Ok(hash) => {
-                            // If a previous build added objects to shared storage and then they were
-                            // removed via GC, we need to re-link them into shared storage, otherwise the
-                            // manifest would be created with "dangling pointers" to objects that dont exist
+                            // The user may have deleted the storage. Add the objects again so that
+                            // other workspaces can share them.
                             if !shared_storage.unit_output_exists(&hash) {
                                 add_deduplicate_step(&mut job);
-                            } else {
-                                build_runner.object_storage_outputs.insert(hash);
                             }
                         }
                         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
