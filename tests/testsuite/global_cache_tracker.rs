@@ -2798,6 +2798,7 @@ fn clean_max_build_dir_size_untracked_units() {
     clean_gc_build_dir_size(&p, 0, "--dry-run").run();
     assert_eq!(build_units(), units);
 
+    // Without a record, GC cannot tell when these units were last used.
     clean_gc_build_dir_size(&p, 0, "")
         .env("__CARGO_TEST_LAST_USE_NOW", days_ago_unix(1))
         .with_stderr_data(str![[r#"
@@ -2806,19 +2807,19 @@ fn clean_max_build_dir_size_untracked_units() {
 "#]])
         .run();
     assert_eq!(build_unit_dirs_on_disk(&build_dir).len(), 3);
-    assert_eq!(build_units().len(), 1);
+    assert_eq!(build_units().len(), 3);
 
     // A later successful build does not use them.
     p.cargo("check").run();
     clean_gc_build_dir_size(&p, 0, "")
         .with_stderr_data(str![[r#"
-[REMOVED] 0 files
+[REMOVED] [FILE_NUM] files, [FILE_SIZE]B total
 
 "#]])
         .run();
     let dirs = build_unit_dirs_on_disk(&build_dir);
-    assert_eq!(dirs.len(), 3);
-    assert!(old.iter().all(|path| dirs.contains(path)));
+    assert_eq!(dirs.len(), 1);
+    assert!(old.iter().all(|path| !dirs.contains(path)));
 }
 
 #[cargo_test]

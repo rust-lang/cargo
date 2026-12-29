@@ -1,6 +1,7 @@
 //! Deletes old build units, but keeps those of the last successful build.
 
 use std::collections::{BTreeMap, hash_map};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
@@ -9,10 +10,10 @@ use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::paths;
 use ignore::{WalkBuilder, WalkState};
 use portable_atomic::AtomicU64;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use walkdir::WalkDir;
 
-use super::{ParentId, Timestamp, UPDATE_RESOLUTION};
+use super::{ParentId, Timestamp, UPDATE_RESOLUTION, now};
 use crate::ops::CleanContext;
 use crate::util::{FileLock, Filesystem, try_canonicalize};
 use crate::{CargoResult, GlobalContext};
@@ -44,6 +45,8 @@ pub(super) fn clean(
 ) -> CargoResult<()> {
     let removed_dirs: HashSet<_> = removed_dirs.iter().map(PathBuf::as_path).collect();
     let dirs = build_dirs(conn, &removed_dirs)?;
+    let on_disk = units_on_disk(&dirs);
+    sync_units(conn, &dirs, &on_disk)?;
     let units = inactive_units(conn, &dirs)?;
     clean_units(conn, ctx, max_size, &removed_dirs, &dirs, &units)
 }
@@ -81,6 +84,100 @@ fn build_dirs(
         );
     }
     Ok(dirs)
+}
+
+/// Returns the units on disk, and the build directory that each belongs to.
+fn units_on_disk(dirs: &BTreeMap<PathBuf, BuildDir>) -> HashMap<PathBuf, &Path> {
+    let mut units = HashMap::default();
+    for root in dirs.keys() {
+        for unit in unit_dirs(root) {
+            // Units in `target/rust-analyzer` are found twice: in `target`, then
+            // in `target/rust-analyzer`. The second `insert` replaces the first.
+            units.insert(unit, root.as_path());
+        }
+    }
+    units
+}
+
+/// Returns the build unit directories that are on disk in `root`.
+fn unit_dirs(root: &Path) -> Vec<PathBuf> {
+    // Profiles are directly under the build directory or under a target triple.
+    let mut profiles = subdirs(root);
+    for dir in profiles.clone() {
+        profiles.extend(subdirs(&dir));
+    }
+
+    let mut units = Vec::new();
+    for profile in profiles {
+        for package in subdirs(&profile.join("build")) {
+            units.extend(subdirs(&package));
+        }
+    }
+    // The old layout has `<pkg>-<hash>/out` directories at the same depth.
+    // Deleting them breaks later builds with an older Cargo.
+    units.retain(|unit| is_unit_hash(unit.file_name().unwrap()));
+    units
+}
+
+/// Returns the directories in `dir`, but not the symlinks to directories,
+/// because GC must not delete files outside of the build directory.
+///
+/// Ignores a directory that is missing or that GC cannot read.
+fn subdirs(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// Whether `name` has the format of a unit hash: 16 lowercase hex digits.
+fn is_unit_hash(name: &OsStr) -> bool {
+    name.len() == 16
+        && name
+            .as_encoded_bytes()
+            .iter()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Makes the records match the units on disk.
+fn sync_units(
+    conn: &Connection,
+    dirs: &BTreeMap<PathBuf, BuildDir>,
+    on_disk: &HashMap<PathBuf, &Path>,
+) -> CargoResult<()> {
+    let mut select = conn.prepare_cached("SELECT rowid, path FROM build_unit WHERE dir_id = ?1")?;
+    let mut delete = conn.prepare_cached("DELETE FROM build_unit WHERE rowid = ?1")?;
+    let mut recorded = HashSet::default();
+    for (root, dir) in dirs {
+        let mut rows = select.query([dir.id])?;
+        while let Some(row) = rows.next()? {
+            let rowid: i64 = row.get(0)?;
+            let path = root.join(paths::bytes2path(row.get_ref(1)?.as_blob()?)?);
+            if on_disk.get(&path) == Some(&root.as_path()) {
+                recorded.insert(path);
+            } else {
+                delete.execute([rowid])?;
+            }
+        }
+    }
+
+    // An interrupted build or an older Cargo can leave units with no record.
+    // Their last use is unknown, so record it as now. This protects them
+    // until a later successful build does not use them.
+    let mut insert = conn
+        .prepare_cached("INSERT INTO build_unit (dir_id, path, timestamp) VALUES (?1, ?2, ?3)")?;
+    let now = now();
+    for (unit, root) in on_disk {
+        if recorded.contains(unit) {
+            continue;
+        }
+        let path = paths::path2bytes(unit.strip_prefix(root).unwrap())?;
+        insert.execute(params![dirs[*root].id, path, now])?;
+    }
+    Ok(())
 }
 
 /// Returns the units that were last used before the last successful build.
@@ -235,8 +332,6 @@ fn measure_unit(path: &Path) -> CargoResult<u64> {
 }
 
 /// Deletes `candidates` in order until the build directory fits in `max_size`.
-///
-/// Also deletes the records of candidates that are no longer on disk.
 fn clean_dir(
     conn: &Connection,
     ctx: &mut CleanContext<'_>,
@@ -249,17 +344,13 @@ fn clean_dir(
     let mut delete_paths = Vec::new();
     let mut delete_rowids = Vec::new();
     for (path, unit) in candidates {
+        if remaining <= max_size {
+            break;
+        }
+        // A unit inside another unit counts as part of the outer one.
         let Some(size) = dir_size.inactive_units.get(path) else {
-            // The walk didn't find the unit, e.g. after `rm -rf target/debug`, so
-            // only delete its record.
-            delete_rowids.push(unit.rowid);
             continue;
         };
-        // The directory fits, so keep this unit. Don't stop here, because later
-        // candidates can be missing units with stale records.
-        if remaining <= max_size {
-            continue;
-        }
         // GC must not delete units while a build uses them. The package cache lock
         // only stops builds with the same CARGO_HOME, so also lock the profile
         // directory.
