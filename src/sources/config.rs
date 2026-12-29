@@ -121,21 +121,17 @@ impl<'gctx> SourceConfigMap<'gctx> {
         self.gctx
     }
 
-    /// Gets the [`Source`] for a given [`SourceId`].
-    pub fn load(&self, id: SourceId) -> CargoResult<Box<dyn Source + 'gctx>> {
-        debug!("loading: {}", id);
-
-        let Some(mut name) = self.id2name.get(&id) else {
-            return self.load_with_local_overlay(id);
-        };
+    /// Follow `replace-with` from `orig_name` to the final source name and ID without loading
+    /// the source.
+    fn resolve_replacement<'a>(&'a self, orig_name: &'a str) -> CargoResult<(&'a str, SourceId)> {
+        let mut name = orig_name;
         let mut cfg_loc = "";
-        let orig_name = name;
-        let new_id = loop {
+        loop {
             let Some(cfg) = self.cfgs.get(name) else {
                 // Attempt to interpret the source name as an alt registry name
                 if let Ok(alt_id) = SourceId::alt_registry(self.gctx, name) {
                     debug!("following pointer to registry {}", name);
-                    break alt_id.with_precise_from(id);
+                    return Ok((name, alt_id));
                 }
                 bail!(
                     "could not find a configured source with the \
@@ -151,10 +147,7 @@ impl<'gctx> SourceConfigMap<'gctx> {
                     name = s;
                     cfg_loc = c;
                 }
-                None if id == cfg.id => return self.load_with_local_overlay(id),
-                None => {
-                    break cfg.id.with_precise_from(id);
-                }
+                None => return Ok((name, cfg.id)),
             }
             debug!("following pointer to {}", name);
             if name == orig_name {
@@ -166,8 +159,23 @@ impl<'gctx> SourceConfigMap<'gctx> {
                     cfg_loc
                 )
             }
-        };
+        }
+    }
 
+    /// Gets the [`Source`] for a given [`SourceId`].
+    pub fn load(&self, id: SourceId) -> CargoResult<Box<dyn Source + 'gctx>> {
+        debug!("loading: {}", id);
+
+        let Some(orig_name) = self.id2name.get(&id) else {
+            return self.load_with_local_overlay(id);
+        };
+        let (name, new_id) = self.resolve_replacement(orig_name)?;
+        // Nothing to replace if the chain ends at `id`'s own `[source]` table. A `[registries]`
+        // name is still wrapped in `ReplacedSource`, even if it resolves to `id`.
+        if new_id == id && self.cfgs.contains_key(name) {
+            return self.load_with_local_overlay(id);
+        }
+        let new_id = new_id.with_precise_from(id);
         let new_src = self.load_with_local_overlay(new_id)?;
         let old_src = id.load(self.gctx)?;
         if !new_src.supports_checksums() && old_src.supports_checksums() {
