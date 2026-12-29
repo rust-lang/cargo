@@ -63,6 +63,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use cargo_util::collections::{HashMap, HashSet};
+use itertools::Itertools;
 use rustc_hash::FxBuildHasher;
 use tracing::{debug, trace};
 
@@ -1063,6 +1064,16 @@ fn check_cycles(resolve: &Resolve) -> CargoResult<()> {
 /// particular, we don't store paths of path dependencies. That means that
 /// *different* packages may collide in the lock file, hence this check.
 fn check_duplicate_pkgs_in_lockfile(resolve: &Resolve) -> CargoResult<()> {
+    // Fast path for the common case, where we don't have the same name/version from multiple
+    // sources that would require the source to disambiguate.
+    if resolve
+        .iter()
+        .tuple_windows()
+        .all(|(a, b)| a.name() != b.name() || a.version() != b.version())
+    {
+        return Ok(());
+    }
+
     let mut unique_pkg_ids = HashMap::default();
     let state = encode::EncodeState::new(resolve);
     for pkg_id in resolve.iter() {
