@@ -201,6 +201,61 @@ impl From<VersionReq> for OptVersionReq {
     }
 }
 
+/// Return the base version of overlay version `version`, such as `1.2.3` for `1.2.4-0.acme.1`,
+/// or `None` if it isn't an overlay version.
+pub(crate) fn base_version(version: &Version) -> Option<Version> {
+    // An overlay version uses the next patch number and a `0.` prerelease, followed by an
+    // identifier of ASCII letters.
+    let rest = version.pre.strip_prefix("0.")?;
+    let label = rest.split_once('.').map_or(rest, |(label, _)| label);
+    if version.patch == 0 || label.is_empty() || !label.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    Some(Version::new(
+        version.major,
+        version.minor,
+        version.patch - 1,
+    ))
+}
+
+#[cfg(test)]
+mod base_version {
+    use semver::Version;
+
+    #[track_caller]
+    fn check(version: &str, expected: Option<&str>) {
+        let actual = super::base_version(&Version::parse(version).unwrap());
+        assert_eq!(
+            actual,
+            expected.map(|v| Version::parse(v).unwrap()),
+            "{version}"
+        );
+    }
+
+    #[test]
+    fn overlay_versions() {
+        check("1.2.4-0.acme", Some("1.2.3"));
+        check("1.2.4-0.acme.1", Some("1.2.3"));
+        check("1.2.4-0.Acme.10.ubuntu.1+build", Some("1.2.3"));
+    }
+
+    #[test]
+    fn other_versions() {
+        for version in [
+            "1.2.4",
+            "1.2.4-0",
+            "1.2.4-beta.1",
+            "1.2.4-0.16",
+            "1.2.4-0.acme3",
+            "1.2.4-0.acme-1",
+            // Patch 0 has no upstream base.
+            "1.3.0-0.acme.1",
+        ] {
+            check(version, None);
+        }
+    }
+}
+
 #[cfg(test)]
 mod matches_prerelease {
     use semver::VersionReq;
