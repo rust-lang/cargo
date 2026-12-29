@@ -140,6 +140,7 @@ use crate::workspace::gc::GcOpts;
 use crate::{CargoResult, GlobalContext};
 
 mod build_unit_gc;
+mod shared_storage_gc;
 
 /// The filename of the database.
 const GLOBAL_CACHE_FILENAME: &str = ".global-cache";
@@ -841,13 +842,10 @@ impl GlobalCacheTracker {
                 .context("failed to clean workspace target and build directories")?,
             None => Vec::new(),
         };
-        let Some(max_size) = gc_opts.max_build_dir_size else {
-            return Ok(());
-        };
         let tx = self.conn.transaction()?;
         // A dry run leaves the expired directories on disk, so pass them on to
         // exclude them from the size and the summary.
-        build_unit_gc::clean(&tx, clean_ctx, max_size, &removed_dirs)
+        build_unit_gc::clean(&tx, clean_ctx, gc_opts.max_build_dir_size, &removed_dirs)
             .context("failed to clean build units")?;
         if clean_ctx.dry_run {
             tx.rollback()?;

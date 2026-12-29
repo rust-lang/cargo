@@ -1700,6 +1700,9 @@ Deletion of cache contents can be performed by passing one of the cache options:
 - `--max-build-dir-size=SIZE` --- Tries to reduce each build directory to the given size by deleting the least recently used build units first.
   Cargo excludes units used by the last recorded successful build, regardless of the size limit.
 
+The `--max-build-age` and `--max-build-dir-size` options also delete the files in the
+[shared object storage](#shared-object-storage) that no remaining build unit uses.
+
 A DURATION is specified in the form "N seconds/minutes/days/weeks/months" where N is an integer.
 
 A SIZE is specified in the form "N *suffix*" where *suffix* is B, kB, MB, GB, kiB, MiB, or GiB, and N is an integer or floating point number. If no suffix is specified, the number is the number of bytes.

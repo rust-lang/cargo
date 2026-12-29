@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, OnceLock};
 
+use anyhow::Context as _;
 use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::paths;
 use ignore::{WalkBuilder, WalkState};
@@ -13,7 +14,8 @@ use portable_atomic::AtomicU64;
 use rusqlite::{Connection, params};
 use walkdir::WalkDir;
 
-use super::{ParentId, Timestamp, UPDATE_RESOLUTION, now};
+use super::{ParentId, Timestamp, UPDATE_RESOLUTION, now, shared_storage_gc};
+use crate::compiler::layout::SharedStorageLayout;
 use crate::ops::CleanContext;
 use crate::util::{FileLock, Filesystem, try_canonicalize};
 use crate::{CargoResult, GlobalContext};
@@ -35,20 +37,51 @@ struct TrackedUnit {
 /// in `max_size`. Keeps units that the last successful build or a later build
 /// used, even if the directory stays over the limit.
 ///
+/// Then deletes the shared storage objects that no remaining unit uses. This
+/// step also runs without a size limit, because `--max-build-age` may have just
+/// deleted whole build directories.
+///
 /// Skips `removed_dirs`, which an earlier cleanup already counted. They are
 /// still on disk in a dry run.
 pub(super) fn clean(
     conn: &Connection,
     ctx: &mut CleanContext<'_>,
-    max_size: u64,
+    max_size: Option<u64>,
     removed_dirs: &[PathBuf],
 ) -> CargoResult<()> {
-    let removed_dirs: HashSet<_> = removed_dirs.iter().map(PathBuf::as_path).collect();
+    // Clean the storage even if the feature is disabled now.
+    let storage = SharedStorageLayout::new(&ctx.gctx.shared_storage_dir());
+    let clean_objects = storage.objects.is_dir();
+    if max_size.is_none() && !clean_objects {
+        return Ok(());
+    }
+
+    let mut removed_dirs: HashSet<_> = removed_dirs.iter().map(PathBuf::as_path).collect();
     let dirs = build_dirs(conn, &removed_dirs)?;
     let on_disk = units_on_disk(&dirs);
-    sync_units(conn, &dirs, &on_disk)?;
-    let units = inactive_units(conn, &dirs)?;
-    clean_units(conn, ctx, max_size, &removed_dirs, &dirs, &units)
+    let removed_units = match max_size {
+        Some(max_size) => {
+            sync_units(conn, &dirs, &on_disk)?;
+            let units = inactive_units(conn, &dirs)?;
+            clean_units(conn, ctx, max_size, &removed_dirs, &dirs, &units)?
+        }
+        None => Vec::new(),
+    };
+
+    if clean_objects {
+        removed_dirs.extend(removed_units.iter().map(PathBuf::as_path));
+        let out_dirs: Vec<_> = on_disk
+            .keys()
+            // A dry run deletes nothing, so skip the units that a real run
+            // would delete. `removed_dirs` contains single units and whole
+            // build directories.
+            .filter(|unit| !unit.ancestors().any(|path| removed_dirs.contains(path)))
+            .map(|unit| unit.join("out"))
+            .collect();
+        shared_storage_gc::clean(ctx, &storage, &out_dirs)
+            .context("failed to clean shared storage")?;
+    }
+    Ok(())
 }
 
 fn build_dirs(
@@ -210,6 +243,7 @@ fn inactive_units(
     Ok(units)
 }
 
+/// Returns the deleted units. A dry run returns the units it would delete.
 fn clean_units(
     conn: &Connection,
     ctx: &mut CleanContext<'_>,
@@ -217,7 +251,8 @@ fn clean_units(
     removed_dirs: &HashSet<&Path>,
     dirs: &BTreeMap<PathBuf, BuildDir>,
     inactive_units: &BTreeMap<PathBuf, TrackedUnit>,
-) -> CargoResult<()> {
+) -> CargoResult<Vec<PathBuf>> {
+    let mut removed_units = Vec::new();
     let mut last_cleaned_root: Option<&Path> = None;
     for (root, dir) in dirs {
         // Without a successful build, GC can't tell which units to keep.
@@ -256,9 +291,9 @@ fn clean_units(
         // Units used by the same build often tie. The sort is stable and keeps
         // them in path order, so a dry run and a real run select the same units.
         candidates.sort_by_key(|(_, unit)| unit.timestamp);
-        clean_dir(conn, ctx, max_size, candidates, dir_size)?;
+        removed_units.extend(clean_dir(conn, ctx, max_size, candidates, dir_size)?);
     }
-    Ok(())
+    Ok(removed_units)
 }
 
 struct BuildDirSize<'a> {
@@ -332,13 +367,15 @@ fn measure_unit(path: &Path) -> CargoResult<u64> {
 }
 
 /// Deletes `candidates` in order until the build directory fits in `max_size`.
+///
+/// Returns the deleted units. A dry run returns the units it would delete.
 fn clean_dir(
     conn: &Connection,
     ctx: &mut CleanContext<'_>,
     max_size: u64,
     candidates: Vec<(&Path, &TrackedUnit)>,
     dir_size: BuildDirSize<'_>,
-) -> CargoResult<()> {
+) -> CargoResult<Vec<PathBuf>> {
     let mut remaining = dir_size.total_bytes;
     let mut locks = HashMap::default();
     let mut delete_paths = Vec::new();
@@ -371,7 +408,7 @@ fn clean_dir(
 
     ctx.remove_paths(&delete_paths)?;
     if ctx.dry_run {
-        return Ok(());
+        return Ok(delete_paths);
     }
     let mut delete = conn.prepare_cached("DELETE FROM build_unit WHERE rowid = ?1")?;
     for rowid in delete_rowids {
@@ -381,7 +418,7 @@ fn clean_dir(
         // This fails if the package directory still contains other units.
         let _ = std::fs::remove_dir(path.parent().unwrap());
     }
-    Ok(())
+    Ok(delete_paths)
 }
 
 /// Locks a profile directory without waiting, or returns `None` if a build may
