@@ -1001,7 +1001,9 @@ impl Execs {
         self
     }
 
-    pub fn overlay_registry(&mut self, url: &Url, path: &str) -> &mut Self {
+    /// Overlay the local registry at `path` on the registry at `url`, the way
+    /// `cargo package` verifies unpublished workspace members.
+    pub fn local_overlay(&mut self, url: &Url, path: &str) -> &mut Self {
         if let Some(ref mut p) = self.process_builder {
             let env_value = format!("{}={}", url, path);
             p.env(
