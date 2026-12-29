@@ -385,6 +385,34 @@ fn should_not_deduplicate_build_script_outputs() {
     }
 }
 
+#[cargo_test(nightly, reason = "rustdoc JSON output is unstable")]
+fn rustdoc_json_in_two_projects() {
+    Package::new("bar", "0.1.0")
+        .file("src/lib.rs", "fn private_fn() {}")
+        .publish();
+    let a = project_with_bar();
+    let b = project()
+        .at("b")
+        .file("Cargo.toml", &a.read_file("Cargo.toml"))
+        .file("src/lib.rs", "")
+        .build();
+    let doc = |p: &Project, rustdocflags: &str| {
+        p.cargo("doc --output-format=json -Zunstable-options -Zshared-object-storage")
+            .env("RUSTDOCFLAGS", rustdocflags)
+            .env("__CARGO_TEST_SHARED_STORAGE_FORCE_HARDLINK", "1")
+            .masquerade_as_nightly_cargo(&["rustdoc-output-format", "shared-object-storage"])
+            .run();
+        p.read_file("target/doc/bar.json")
+    };
+
+    doc(&a, "");
+    assert!(!doc(&b, "").contains("private_fn"));
+    doc(&a, "--document-private-items");
+    // Nothing changed in `b`, but its docs now have the private items of `bar`.
+    // Rustdoc in `a` wrote to the file that both projects share.
+    assert!(doc(&b, "").contains("private_fn"));
+}
+
 fn project_with_bar() -> Project {
     project()
         .file(
