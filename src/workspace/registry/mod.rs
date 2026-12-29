@@ -9,6 +9,8 @@
 //! The former is just one kind of source,
 //! while the latter involves operations on the registry Web API.
 
+mod overlay;
+
 use std::cell::RefCell;
 
 use anyhow::Context as _;
@@ -754,6 +756,10 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                         summary.map_summary(|summary| lock(locked, all_patches, summary, mode));
                     f(summary)
                 };
+                // A matching `[patch]` takes precedence over overlay versions.
+                if patches.is_empty() {
+                    return self.query_with_overlay(&*source, dep, kind, callback).await;
+                }
                 return query_with_context(&*source, dep, kind, callback).await;
             }
 

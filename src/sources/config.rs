@@ -29,6 +29,8 @@ pub struct SourceConfigMap<'gctx> {
     id2name: HashMap<SourceId, String>,
     /// Mapping of sources to local registries that will be overlaid on them.
     local_overlays: HashMap<SourceId, SourceId>,
+    /// The source name with `overlay-with` set, and the overlay registry it names.
+    overlay: Option<(String, SourceId)>,
     gctx: &'gctx GlobalContext,
 }
 
@@ -90,7 +92,7 @@ impl<'gctx> SourceConfigMap<'gctx> {
         Ok(())
     }
 
-    fn configure_overlay(&self, mut overlays: Vec<(String, String)>) -> CargoResult<()> {
+    fn configure_overlay(&mut self, mut overlays: Vec<(String, String)>) -> CargoResult<()> {
         if overlays.len() > 1 {
             overlays.sort();
             let keys = overlays
@@ -103,13 +105,14 @@ impl<'gctx> SourceConfigMap<'gctx> {
             )
         }
         if let Some((primary, overlay)) = overlays.pop() {
-            self.validate_overlay(&primary, &overlay)?;
+            let overlay_id = self.validate_overlay(&primary, &overlay)?;
+            self.overlay = Some((primary, overlay_id));
         }
         Ok(())
     }
 
-    /// Check that `primary` can be overlaid with `overlay`.
-    fn validate_overlay(&self, primary: &str, overlay: &str) -> CargoResult<()> {
+    /// Check that `primary` can be overlaid with `overlay`, and return the overlay registry.
+    fn validate_overlay(&self, primary: &str, overlay: &str) -> CargoResult<SourceId> {
         // Like `replace-with`, `overlay-with` can name a `[source]` table or a `[registries]` entry.
         let (overlay_key, overlay_id) = if let Some(cfg) = self.cfgs.get(overlay) {
             (format!("source.{overlay}"), cfg.id)
@@ -137,7 +140,13 @@ impl<'gctx> SourceConfigMap<'gctx> {
                 "`source.{primary}` and its overlay `{overlay_key}` are replaced by the same source"
             );
         }
-        Ok(())
+        Ok(overlay_id)
+    }
+
+    /// Return the overlay registry that serves overlay versions for the `primary` source, if any.
+    pub(crate) fn overlay_for(&self, primary: SourceId) -> Option<SourceId> {
+        let (name, overlay) = self.overlay.as_ref()?;
+        (self.id2name.get(&primary)? == name).then_some(*overlay)
     }
 
     /// Like [`SourceConfigMap::new`] but includes sources from source
@@ -158,6 +167,7 @@ impl<'gctx> SourceConfigMap<'gctx> {
             cfgs: HashMap::default(),
             id2name: HashMap::default(),
             local_overlays: HashMap::default(),
+            overlay: None,
             gctx,
         };
         base.add(
