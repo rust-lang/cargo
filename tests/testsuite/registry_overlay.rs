@@ -51,7 +51,7 @@ fn overlay_with_is_ignored_without_the_flag() {
         .publish();
     p.cargo("generate-lockfile")
         .with_stderr_data(str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
+[WARNING] ignoring `source.crates-io.overlay-with` without `-Zregistry-overlay`
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 
@@ -70,7 +70,6 @@ fn z_registry_overlay_implies_prerelease() {
     p.cargo("update foo --precise 1.2.4-beta.1 -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .with_stderr_data(str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
 [UPDATING] `dummy-registry` index
 [UPDATING] foo v1.2.3 -> v1.2.4-beta.1
 
@@ -95,15 +94,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 fn overlay_with_requires_a_separate_registry() {
     let p = consumer();
     Package::new("foo", "1.2.3").publish();
-    // Each config is invalid, but Cargo ignores `overlay-with` and accepts it.
     for (config, expected) in [
         // The overlay must be a configured source.
         (
             &["source.crates-io.overlay-with='missing'"][..],
             str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `--config cli option`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] `source.crates-io.overlay-with` refers to unknown source or registry `missing`
 
 "#]],
         ),
@@ -114,9 +110,7 @@ fn overlay_with_requires_a_separate_registry() {
                 "source.vendor.directory='vendor'",
             ][..],
             str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `--config cli option`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] `source.crates-io.overlay-with` must refer to a separate registry
 
 "#]],
         ),
@@ -124,9 +118,7 @@ fn overlay_with_requires_a_separate_registry() {
         (
             &["source.crates-io.overlay-with='crates-io'"][..],
             str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `--config cli option`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] `source.crates-io.overlay-with` must refer to a separate registry
 
 "#]],
         ),
@@ -137,9 +129,7 @@ fn overlay_with_requires_a_separate_registry() {
                 "registries.crates-io-git.index='https://github.com/rust-lang/crates.io-index'",
             ][..],
             str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `--config cli option`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] `source.crates-io.overlay-with` must refer to a separate registry
 
 "#]],
         ),
@@ -148,9 +138,7 @@ fn overlay_with_requires_a_separate_registry() {
         (
             &["source.acme.replace-with='dummy-registry'"][..],
             str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] `source.crates-io` and its overlay `source.acme` are replaced by the same source
 
 "#]],
         ),
@@ -161,10 +149,7 @@ fn overlay_with_requires_a_separate_registry() {
                 "source.other.overlay-with='acme'",
             ][..],
             str![[r#"
-[WARNING] unused config key `source.other.overlay-with` in `--config cli option`
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] only one source can set `overlay-with`, found `source.crates-io.overlay-with`, `source.other.overlay-with`
 
 "#]],
         ),
@@ -174,7 +159,7 @@ fn overlay_with_requires_a_separate_registry() {
         for arg in config {
             cmd.arg("--config").arg(arg);
         }
-        cmd.with_stderr_data(expected).run();
+        cmd.with_status(101).with_stderr_data(expected).run();
     }
 
     // Only registries can be overlaid.
@@ -185,13 +170,11 @@ fn overlay_with_requires_a_separate_registry() {
             "[source.vendor]\ndirectory = 'vendor'",
         ),
     );
-    // `overlay-with` on a non-registry source is accepted too.
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
-[WARNING] unused config key `source.vendor.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
+[ERROR] `source.vendor.overlay-with` is only supported on registries
 
 "#]])
         .run();
@@ -231,7 +214,6 @@ fn overlay_with_accepts_a_vendored_mirror() {
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .with_stderr_data(str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 
@@ -251,7 +233,6 @@ fn overlay_with_accepts_a_registries_entry() {
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .with_stderr_data(str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 
@@ -271,7 +252,6 @@ fn overlay_with_accepts_a_sparse_index() {
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .with_stderr_data(str![[r#"
-[WARNING] unused config key `source.crates-io.overlay-with` in `[ROOT]/foo/.cargo/config.toml`
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 
