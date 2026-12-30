@@ -1,8 +1,10 @@
 //! How `-Zregistry-overlay` selects overlay versions from an overlay registry.
 
+use tracing::debug;
+
 use crate::sources::IndexSummary;
 use crate::sources::source::{QueryKind, Source};
-use crate::util::{CargoResult, base_version};
+use crate::util::{CargoResult, VersionExt, base_version};
 use crate::workspace::{Dependency, SourceId};
 
 use super::{Kind, PackageRegistry, query_with_context};
@@ -34,7 +36,10 @@ impl PackageRegistry<'_> {
         })
         .await?;
         for entry in entries {
-            if self.is_eligible_overlay_version(dep, &entry) {
+            if self
+                .is_eligible_overlay_version(dep, primary, &entry)
+                .await?
+            {
                 f(entry);
             }
         }
@@ -42,15 +47,71 @@ impl PackageRegistry<'_> {
     }
 
     /// Whether `entry` from the overlay registry can satisfy `dep` in place of an upstream
-    /// version.
-    fn is_eligible_overlay_version(&self, dep: &Dependency, entry: &IndexSummary) -> bool {
+    /// version from `primary`.
+    async fn is_eligible_overlay_version(
+        &self,
+        dep: &Dependency,
+        primary: &dyn Source,
+        entry: &IndexSummary,
+    ) -> CargoResult<bool> {
         let IndexSummary::Candidate(summary) = entry else {
-            return false;
+            return Ok(false);
         };
-        if base_version(summary.version()).is_none() {
-            return false;
-        }
+        let Some(base) = base_version(summary.version()) else {
+            return Ok(false);
+        };
         let mode = self.gctx.version_req_match_mode();
-        dep.matches_ignoring_source(summary.package_id(), mode)
+        if !dep.matches_ignoring_source(summary.package_id(), mode) {
+            return Ok(false);
+        }
+        // Skip an overlay version that upstream also published, since tools that identify packages
+        // by name and version couldn't tell them apart.
+        if !query_upstream(primary, dep, summary.version())
+            .await?
+            .is_empty()
+        {
+            debug!(
+                "overlay version collides with upstream ({} {})",
+                summary.name(),
+                summary.version()
+            );
+            return Ok(false);
+        }
+        // An overlay version can stand in for a yanked or unavailable base.
+        let base_exists = query_upstream(primary, dep, &base)
+            .await?
+            .iter()
+            .any(|entry| {
+                matches!(
+                    entry,
+                    IndexSummary::Candidate(_)
+                        | IndexSummary::Yanked(_)
+                        | IndexSummary::Unavailable(_)
+                )
+            });
+        if !base_exists {
+            debug!(
+                "overlay version has no upstream base {base} ({} {})",
+                summary.name(),
+                summary.version()
+            );
+        }
+        Ok(base_exists)
     }
+}
+
+/// Query `primary` for `version` of `dep`, including yanked and unavailable entries.
+async fn query_upstream(
+    primary: &dyn Source,
+    dep: &Dependency,
+    version: &semver::Version,
+) -> CargoResult<Vec<IndexSummary>> {
+    let mut exact = dep.clone();
+    exact.set_version_req(version.to_exact_req().into());
+    let mut entries = Vec::new();
+    query_with_context(primary, &exact, QueryKind::RejectedVersions, &mut |entry| {
+        entries.push(entry)
+    })
+    .await?;
+    Ok(entries)
 }

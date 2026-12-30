@@ -314,7 +314,6 @@ fn skips_ineligible_overlay_versions() {
     ] {
         Package::new("foo", version).alternative(true).publish();
     }
-    // Cargo doesn't check upstream yet, so it selects `1.2.5-0.acme.1`, whose base doesn't exist.
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
@@ -323,8 +322,8 @@ fn skips_ineligible_overlay_versions() {
         str![[r#"
 ...
 name = "foo"
-version = "1.2.5-0.acme.1"
-source = "registry+[ROOTURL]/alternative-registry"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -578,6 +577,8 @@ fn offline_overlay_version_needs_no_downloaded_base() {
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
     // Offline, Cargo can only select versions it has downloaded.
+    // Only `1.2.3` and the overlay version are downloaded. The overlay version's base, `1.2.4`,
+    // isn't, but its index entry is enough to select the overlay version offline.
     p.cargo("generate-lockfile --offline -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
