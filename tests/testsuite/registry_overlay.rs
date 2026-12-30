@@ -595,3 +595,88 @@ source = "registry+[ROOTURL]/alternative-registry"
 "#]],
     );
 }
+
+#[cargo_test]
+fn direct_dependency_on_the_overlay_registry_has_no_overlay_of() {
+    // The dependency names this registry directly, so the registry isn't acting as an overlay.
+    let p = consumer_with(
+        r#"foo = { version = "1.2.3", registry = "alternative" }"#,
+        &registry::alt_init(),
+    );
+    Package::new("foo", "1.2.3").alternative(true).publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.3"
+source = "registry+[ROOTURL]/alternative-registry"
+checksum = "[..]"
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn patch_from_the_overlay_registry_has_no_overlay_of() {
+    let p = consumer();
+    // A `[patch]` from the overlay registry isn't an overlay version.
+    p.change_file(
+        "Cargo.toml",
+        &(p.read_file("Cargo.toml")
+            + r#"
+            [patch.crates-io]
+            foo = { version = "=1.2.4", registry = "alternative" }
+            "#),
+    );
+    Package::new("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4").alternative(true).publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.4"
+source = "registry+[ROOTURL]/alternative-registry"
+checksum = "[..]"
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn direct_and_transitive_dependents_share_an_overlay_version() {
+    // `foo` is requested directly from the overlay registry, and from crates.io through `bar`.
+    let p = consumer_with(
+        r#"
+        foo = { version = "=1.2.4-0.acme.1", registry = "alternative" }
+        bar = "1.0.0"
+        "#,
+        &registry::alt_init(),
+    );
+    Package::new("foo", "1.2.3").publish();
+    Package::new("bar", "1.0.0").dep("foo", "1.2.3").publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.assert_file(
+        "Cargo.lock",
+        str![[r#"
+...
+name = "foo"
+version = "1.2.4-0.acme.1"
+source = "registry+[ROOTURL]/alternative-registry"
+checksum = "[..]"
+
+"#]],
+    );
+}
