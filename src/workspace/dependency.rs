@@ -23,13 +23,14 @@ use crate::workspace::{CliUnstable, Feature, Features, PackageId, SourceId, Summ
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
 pub struct Dependency {
     inner: Arc<Inner>,
+    // Interned reference, cheap to copy. Kept here so it can be changed without copying `Inner`.
+    source_id: SourceId,
 }
 
 /// The data underlying a `Dependency`.
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
 struct Inner {
     name: InternedString,
-    source_id: SourceId,
     /// Source ID for the registry as specified in the manifest.
     ///
     /// This will be None if it is not specified (crates.io dependency).
@@ -151,7 +152,6 @@ impl Dependency {
         Dependency {
             inner: Arc::new(Inner {
                 name,
-                source_id,
                 registry_id: None,
                 req: OptVersionReq::Any,
                 specified_req: false,
@@ -165,6 +165,7 @@ impl Dependency {
                 artifact: None,
                 platform: None,
             }),
+            source_id,
         }
     }
 
@@ -264,7 +265,7 @@ impl Dependency {
     }
 
     pub fn source_id(&self) -> SourceId {
-        self.inner.source_id
+        self.source_id
     }
 
     pub fn registry_id(&self) -> Option<SourceId> {
@@ -356,7 +357,7 @@ impl Dependency {
 
     /// Sets the source ID for this dependency.
     pub fn set_source_id(&mut self, id: SourceId) -> &mut Dependency {
-        Arc::make_mut(&mut self.inner).source_id = id;
+        self.source_id = id;
         self
     }
 
@@ -385,7 +386,7 @@ impl Dependency {
 
     /// Locks this dependency to depending on the specified package ID.
     pub fn lock_to(&mut self, id: PackageId, mode: VersionReqMatchMode) -> &mut Dependency {
-        assert_eq!(self.inner.source_id, id.source_id());
+        assert_eq!(self.source_id, id.source_id());
         trace!(
             "locking dep from `{}` with `{}` at {} to {}",
             self.package_name(),
@@ -399,7 +400,7 @@ impl Dependency {
         // Only update the `precise` of this source to preserve other
         // information about dependency's source which may not otherwise be
         // tested during equality/hashing.
-        me.source_id = me.source_id.with_precise_from(id.source_id());
+        self.source_id = self.source_id.with_precise_from(id.source_id());
         self
     }
 
@@ -462,8 +463,7 @@ impl Dependency {
     pub fn matches_id(&self, id: PackageId, mode: VersionReqMatchMode) -> bool {
         self.inner.name == id.name()
             && (self.inner.only_match_name
-                || (self.matches_version(id.version(), mode)
-                    && self.inner.source_id == id.source_id()))
+                || (self.matches_version(id.version(), mode) && self.source_id == id.source_id()))
     }
 
     pub fn map_source(mut self, to_replace: SourceId, replace_with: SourceId) -> Dependency {
