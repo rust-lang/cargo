@@ -743,15 +743,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
             .query_inner(dep.package_name(), &req, &*self.ops, &mut |s| {
                 let matched = match kind {
                     QueryKind::Exact | QueryKind::RejectedVersions => {
-                        let s = match &s {
-                            IndexSummary::Candidate(s)
-                            | IndexSummary::Unavailable(s)
-                            | IndexSummary::Yanked(s)
-                            | IndexSummary::Offline(s)
-                            | IndexSummary::Unsupported(s, _)
-                            | IndexSummary::Invalid(s) => s,
-                        };
-                        dep.matches(&s, mode)
+                        dep.matches_id(s.package_id(), mode)
                     }
                     QueryKind::AlternativeNames => true,
                     QueryKind::Normalized => true,
