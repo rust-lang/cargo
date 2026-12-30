@@ -89,36 +89,10 @@ pub enum OptVersionReq {
 }
 
 impl OptVersionReq {
-    pub fn exact(version: &Version) -> Self {
-        OptVersionReq::Req(version.to_exact_req())
-    }
-
     // Since some registries have allowed crate versions to differ only by build metadata,
-    // A query using OptVersionReq::exact return nondeterministic results.
-    // So we `lock_to` the exact version were interested in.
+    // we support locking to the exact version we're interested in.
     pub fn lock_to_exact(version: &Version) -> Self {
         OptVersionReq::Locked(version.clone(), version.to_exact_req())
-    }
-
-    pub fn is_exact(&self) -> bool {
-        match self {
-            OptVersionReq::Any => false,
-            OptVersionReq::Req(req) | OptVersionReq::Precise(_, req) => req.is_exact(),
-            OptVersionReq::Locked(..) => true,
-        }
-    }
-
-    pub fn lock_to(&mut self, version: &Version, mode: VersionReqMatchMode) {
-        assert!(
-            self.matches(version, mode),
-            "cannot lock {self} to {version}"
-        );
-        use OptVersionReq::*;
-        let version = version.clone();
-        *self = match self {
-            Any => Locked(version, VersionReq::STAR),
-            Req(req) | Locked(_, req) | Precise(_, req) => Locked(version, std::mem::take(req)),
-        };
     }
 
     /// Makes the requirement precise to the requested version.
@@ -147,14 +121,6 @@ impl OptVersionReq {
 
     pub fn is_locked(&self) -> bool {
         matches!(self, OptVersionReq::Locked(..))
-    }
-
-    /// Gets the version to which this req is locked, if any.
-    pub fn locked_version(&self) -> Option<&Version> {
-        match self {
-            OptVersionReq::Locked(version, _) => Some(version),
-            _ => None,
-        }
     }
 
     pub fn matches(&self, version: &Version, mode: VersionReqMatchMode) -> bool {
