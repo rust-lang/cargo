@@ -1,5 +1,6 @@
 //! How `-Zregistry-overlay` selects overlay versions from an overlay registry.
 
+use anyhow::bail;
 use tracing::debug;
 
 use cargo_util::collections::HashMap;
@@ -7,8 +8,8 @@ use cargo_util::collections::HashMap;
 use crate::resolver::Resolve;
 use crate::sources::IndexSummary;
 use crate::sources::source::{QueryKind, Source};
-use crate::util::{CargoResult, VersionExt, base_version};
-use crate::workspace::{Dependency, SourceId};
+use crate::util::{CargoResult, VersionExt, VersionReqMatchMode, base_version};
+use crate::workspace::{Dependency, PackageId, SourceId};
 
 use super::{Kind, PackageRegistry, query_with_context};
 
@@ -43,6 +44,59 @@ impl PackageRegistry<'_> {
         resolved.set_overlay_versions(overlay_versions);
     }
 
+    /// Register the overlay versions in `previous` that `keep` keeps.
+    pub(crate) fn register_locked_overlay_versions(
+        &mut self,
+        previous: &Resolve,
+        keep: &dyn Fn(&PackageId) -> bool,
+    ) {
+        for (&id, &primary) in previous.overlay_versions() {
+            if keep(&id) {
+                self.locked_overlay_versions
+                    .entry((primary, id.name()))
+                    .or_default()
+                    .push(id);
+            }
+        }
+    }
+
+    /// Return the locked overlay versions that match `dep`, failing if `overlay-with` no longer
+    /// serves them.
+    fn locked_overlay_versions_for(&self, dep: &Dependency) -> CargoResult<Vec<PackageId>> {
+        let Some(locked) = self
+            .locked_overlay_versions
+            .get(&(dep.source_id(), dep.package_name()))
+        else {
+            return Ok(Vec::new());
+        };
+        let locked: Vec<_> = locked
+            .iter()
+            .copied()
+            // Always match prereleases, since we want diagnostics even without `-Zregistry-overlay`.
+            .filter(|&id| dep.matches_ignoring_source(id, VersionReqMatchMode::Prerelease))
+            .collect();
+        let overlay = self.source_config.overlay_for(dep.source_id());
+        if let Some(id) = locked.iter().find(|id| overlay != Some(id.source_id())) {
+            let reason = match overlay {
+                None => "is not enabled by `overlay-with`".to_owned(),
+                Some(overlay) => format!(
+                    "is not from the configured `overlay-with` registry (`{}`)",
+                    overlay.display_registry_name()
+                ),
+            };
+            bail!(
+                "locked overlay version `{id}` {reason}\n\
+                 note: `Cargo.lock` locks `{name}` from {} in place of {}\n\
+                 help: to select a different version, run `cargo update {name}@{}`",
+                id.source_id(),
+                dep.source_id(),
+                id.version(),
+                name = id.name(),
+            );
+        }
+        Ok(locked)
+    }
+
     /// Query `primary` for `dep`, then add eligible overlay versions, if any.
     pub(super) async fn query_with_overlay(
         &self,
@@ -51,6 +105,7 @@ impl PackageRegistry<'_> {
         kind: QueryKind,
         f: &mut dyn FnMut(IndexSummary),
     ) -> CargoResult<()> {
+        let locked = self.locked_overlay_versions_for(dep)?;
         query_with_context(primary, dep, kind, f).await?;
 
         // Locked dependencies keep their version, and `--precise` doesn't currently
@@ -84,9 +139,11 @@ impl PackageRegistry<'_> {
         })
         .await?;
         for entry in entries {
-            if self
-                .is_eligible_overlay_version(dep, primary, &entry)
-                .await?
+            // A locked overlay version stays eligible, even after a collision or a yank.
+            if locked.contains(&entry.package_id())
+                || self
+                    .is_eligible_overlay_version(dep, primary, &entry)
+                    .await?
             {
                 f(entry);
             }

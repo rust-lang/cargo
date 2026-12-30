@@ -131,6 +131,9 @@ pub struct PackageRegistry<'gctx> {
     /// This is constructed during calls to [`PackageRegistry::patch`],
     /// along with the `patches` field, thoough these entries never get locked.
     patches_available: HashMap<CanonicalUrl, Vec<PackageId>>,
+    /// Overlay versions kept from the previous lockfile, by the registry and name they were
+    /// requested from.
+    locked_overlay_versions: HashMap<(SourceId, InternedString), Vec<PackageId>>,
 }
 
 /// A map of all "locked packages" which is filled in when parsing a lock file
@@ -208,6 +211,7 @@ impl<'gctx> PackageRegistry<'gctx> {
             patches: HashMap::default(),
             patches_locked: false,
             patches_available: HashMap::default(),
+            locked_overlay_versions: HashMap::default(),
         })
     }
 

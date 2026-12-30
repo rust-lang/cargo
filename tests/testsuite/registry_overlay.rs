@@ -744,24 +744,27 @@ fn locked_overlay_version_builds_offline() {
 #[cargo_test]
 fn locked_overlay_version_requires_the_flag() {
     let p = locked_consumer();
-    // Cargo doesn't check locked overlay versions yet, so it falls back to upstream `1.2.3`.
     p.cargo("check")
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[WARNING] ignoring `source.crates-io.overlay-with` without `-Zregistry-overlay`
+[ERROR] failed to get `foo` as a dependency of package `consumer v0.0.0 ([ROOT]/foo)`
+
+Caused by:
+  locked overlay version `foo v1.2.4-0.acme.1 (registry `acme`)` is not enabled by `overlay-with`
+  [NOTE] `Cargo.lock` locks `foo` from registry `acme` in place of registry `crates-io`
+  [HELP] to select a different version, run `cargo update foo@1.2.4-0.acme.1`
+
+"#]])
+        .run();
+    p.cargo("update foo@1.2.4-0.acme.1")
         .with_stderr_data(str![[r#"
 [WARNING] ignoring `source.crates-io.overlay-with` without `-Zregistry-overlay`
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
+[UPDATING] `[ROOT]/alternative-registry` index
+[REMOVING] foo v1.2.4-0.acme.1 (registry `[ROOT]/alternative-registry`)
 [ADDING] foo v1.2.3
-...
-"#]])
-        .run();
-    p.cargo("update foo@1.2.4-0.acme.1")
-        .with_status(101)
-        .with_stderr_data(str![[r#"
-[WARNING] ignoring `source.crates-io.overlay-with` without `-Zregistry-overlay`
-[ERROR] package ID specification `foo@1.2.4-0.acme.1` did not match any packages
-[HELP] there are similar package ID specifications:
-
-  foo@1.2.3
 
 "#]])
         .run();
@@ -771,14 +774,17 @@ fn locked_overlay_version_requires_the_flag() {
 fn locked_overlay_version_requires_overlay_with() {
     let p = locked_consumer();
     p.change_file(".cargo/config.toml", "");
-    // Cargo doesn't check locked overlay versions yet, so it falls back to upstream `1.2.3`.
     p.cargo("check -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[ADDING] foo v1.2.3
-...
+[ERROR] failed to get `foo` as a dependency of package `consumer v0.0.0 ([ROOT]/foo)`
+
+Caused by:
+  locked overlay version `foo v1.2.4-0.acme.1 (registry `[ROOT]/alternative-registry`)` is not enabled by `overlay-with`
+  [NOTE] `Cargo.lock` locks `foo` from registry `[ROOT]/alternative-registry` in place of registry `crates-io`
+  [HELP] to select a different version, run `cargo update foo@1.2.4-0.acme.1`
+
 "#]])
         .run();
 }
@@ -805,14 +811,17 @@ fn locked_overlay_version_requires_the_same_overlay_registry() {
             p.root().join("other").to_url()
         ),
     );
-    // Cargo doesn't check locked overlay versions yet, so it falls back to upstream `1.2.3`.
     p.cargo("check -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
-[UPDATING] `dummy-registry` index
-[LOCKING] 1 package to highest compatible version
-[ADDING] foo v1.2.3
-...
+[ERROR] failed to get `foo` as a dependency of package `consumer v0.0.0 ([ROOT]/foo)`
+
+Caused by:
+  locked overlay version `foo v1.2.4-0.acme.1 (registry `[ROOT]/alternative-registry`)` is not from the configured `overlay-with` registry (`other`)
+  [NOTE] `Cargo.lock` locks `foo` from registry `[ROOT]/alternative-registry` in place of registry `crates-io`
+  [HELP] to select a different version, run `cargo update foo@1.2.4-0.acme.1`
+
 "#]])
         .run();
 }
@@ -971,8 +980,6 @@ fn locked_overlay_version_survives_a_later_collision() {
     let p = locked_consumer();
     // Upstream later publishes the same version.
     Package::new("foo", "1.2.4-0.acme.1").publish();
-    // Cargo doesn't keep locked overlay versions yet, so the collision makes it fall back to
-    // upstream `1.2.3`.
     p.cargo("check -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
@@ -981,8 +988,9 @@ fn locked_overlay_version_survives_a_later_collision() {
         str![[r##"
 ...
 name = "foo"
-version = "1.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
+version = "1.2.4-0.acme.1"
+source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "[..]"
 
 "##]],
@@ -997,7 +1005,6 @@ fn locked_overlay_version_survives_being_yanked() {
         .alternative(true)
         .yanked(true)
         .publish();
-    // Cargo doesn't keep locked overlay versions yet, so it falls back to upstream `1.2.3`.
     p.cargo("check -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
@@ -1006,8 +1013,9 @@ fn locked_overlay_version_survives_being_yanked() {
         str![[r##"
 ...
 name = "foo"
-version = "1.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
+version = "1.2.4-0.acme.1"
+source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "[..]"
 
 "##]],
