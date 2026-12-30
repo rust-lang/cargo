@@ -412,8 +412,6 @@ fn overlay_version_dependencies_come_from_upstream() {
         .alternative(true)
         .add_dep(Dependency::new("bar-fork", "1.0.0").registry("alternative"))
         .publish();
-    // Cargo doesn't check dependencies yet, so it selects `1.2.4-0.acme.2`, which depends on
-    // `bar-fork` from `acme`.
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
@@ -421,12 +419,16 @@ fn overlay_version_dependencies_come_from_upstream() {
         "Cargo.lock",
         str![[r#"
 ...
-name = "bar-fork"
+name = "bar"
 version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+...
+name = "baz"
+version = "1.0.1-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
 ...
 name = "foo"
-version = "1.2.4-0.acme.2"
+version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
 ...
 "#]],
