@@ -302,22 +302,12 @@ fn print_deps(
     Ok(())
 }
 
-fn pretty_req(req: &crate::util::OptVersionReq) -> String {
+fn pretty_req(req: &semver::VersionReq) -> String {
     let mut rendered = req.to_string();
-    let strip_prefix = match req {
-        crate::util::OptVersionReq::Any => false,
-        crate::util::OptVersionReq::Req(req)
-        | crate::util::OptVersionReq::Locked(_, req)
-        | crate::util::OptVersionReq::Precise(_, req) => {
-            req.comparators.len() == 1 && rendered.starts_with('^')
-        }
-    };
-    if strip_prefix {
+    if req.comparators.len() == 1 && rendered.starts_with('^') {
         rendered.remove(0);
-        rendered
-    } else {
-        rendered
     }
+    rendered
 }
 
 fn pretty_features(

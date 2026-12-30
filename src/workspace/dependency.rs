@@ -13,6 +13,7 @@ use tracing::trace;
 use crate::compiler::{CompileKind, CompileTarget};
 use crate::context::Definition;
 use crate::util::OptVersionReq;
+use crate::util::VersionReqExt;
 use crate::util::VersionReqMatchMode;
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
@@ -25,6 +26,7 @@ pub struct Dependency {
     inner: Arc<Inner>,
     // Interned reference, cheap to copy. Kept here so it can be changed without copying `Inner`.
     source_id: SourceId,
+    locked_version: Option<&'static Version>,
 }
 
 /// The data underlying a `Dependency`.
@@ -38,7 +40,7 @@ struct Inner {
     /// `registry` is specified. Or in the case of a crates.io dependency,
     /// `source_id` will be crates.io and this will be None.
     registry_id: Option<SourceId>,
-    req: OptVersionReq,
+    req: Option<VersionReq>,
     specified_req: bool,
     kind: DepKind,
     only_match_name: bool,
@@ -126,7 +128,7 @@ impl Dependency {
         let name = name.into();
         let (specified_req, version_req) = match version {
             Some(v) => match VersionReq::parse(v) {
-                Ok(req) => (true, OptVersionReq::Req(req)),
+                Ok(req) => (true, Some(req)),
                 Err(err) => {
                     return Err(anyhow::Error::new(err).context(format!(
                         "failed to parse the version requirement `{}` for dependency `{}`",
@@ -134,7 +136,7 @@ impl Dependency {
                     )));
                 }
             },
-            None => (false, OptVersionReq::Any),
+            None => (false, None),
         };
 
         let mut ret = Dependency::new_override(name, source_id);
@@ -153,7 +155,7 @@ impl Dependency {
             inner: Arc::new(Inner {
                 name,
                 registry_id: None,
-                req: OptVersionReq::Any,
+                req: None,
                 specified_req: false,
                 kind: DepKind::Normal,
                 only_match_name: true,
@@ -166,6 +168,7 @@ impl Dependency {
                 platform: None,
             }),
             source_id,
+            locked_version: None,
         }
     }
 
@@ -197,25 +200,44 @@ impl Dependency {
         }
     }
 
-    pub fn version_req(&self) -> &OptVersionReq {
-        &self.inner.req
+    /// For display only. If missing, treated as `*`.
+    ///
+    /// Use `matches_version` for matching.
+    pub fn version_req(&self) -> &VersionReq {
+        self.inner
+            .req
+            .as_ref()
+            .unwrap_or(const { &VersionReq::STAR })
     }
 
-    pub fn locked_version(&self) -> Option<&Version> {
-        self.inner.req.locked_version()
+    pub fn locked_version(&self) -> Option<&'static Version> {
+        self.locked_version
     }
 
     pub fn matches_version(&self, version: &Version, mode: VersionReqMatchMode) -> bool {
-        self.inner.req.matches(version, mode)
+        if let Some(locked) = self.locked_version {
+            locked == version
+        } else {
+            self.inner
+                .req
+                .as_ref()
+                .is_none_or(|req| req.matches_with_mode(version, mode))
+        }
     }
 
     pub fn is_exact(&self) -> bool {
-        self.inner.req.is_exact()
+        self.is_locked() || self.inner.req.as_ref().is_some_and(|req| req.is_exact())
     }
 
     /// Return the effective version requirement, including any lock.
     pub(crate) fn effective_version_req(&self) -> OptVersionReq {
-        self.inner.req.clone()
+        match (self.inner.req.clone(), self.locked_version) {
+            (None, None) => OptVersionReq::Any,
+            (Some(req), None) => OptVersionReq::Req(req),
+            (req, Some(version)) => {
+                OptVersionReq::Locked(version.clone(), req.unwrap_or(VersionReq::STAR))
+            }
+        }
     }
 
     /// This is the name of this `Dependency` as listed in `Cargo.toml`.
@@ -363,11 +385,8 @@ impl Dependency {
 
     /// Sets the version requirement for this dependency.
     pub fn set_version_req(&mut self, req: Option<VersionReq>) -> &mut Dependency {
-        Arc::make_mut(&mut self.inner).req = if let Some(req) = req {
-            OptVersionReq::Req(req)
-        } else {
-            OptVersionReq::Any
-        };
+        Arc::make_mut(&mut self.inner).req = req;
+        self.locked_version = None;
         self
     }
 
@@ -394,8 +413,7 @@ impl Dependency {
             self.source_id(),
             id
         );
-        let me = Arc::make_mut(&mut self.inner);
-        me.req.lock_to(id.version(), mode);
+        self.lock_version(id.version(), mode);
 
         // Only update the `precise` of this source to preserve other
         // information about dependency's source which may not otherwise be
@@ -410,11 +428,16 @@ impl Dependency {
     /// doesn't need to lock the entire dependency to a specific [`PackageId`].
     pub fn lock_version(
         &mut self,
-        version: &semver::Version,
+        version: &'static semver::Version,
         mode: VersionReqMatchMode,
     ) -> &mut Dependency {
-        let me = Arc::make_mut(&mut self.inner);
-        me.req.lock_to(version, mode);
+        // Already checked when selecting this version.
+        debug_assert!(
+            self.matches_version(version, mode),
+            "cannot lock {} to {version}",
+            self.version_req(),
+        );
+        self.locked_version = Some(version);
         self
     }
 
