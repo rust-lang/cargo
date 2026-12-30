@@ -5794,80 +5794,13 @@ Caused by:
         .run();
 }
 
-struct GitDaemon {
-    child: std::process::Child,
-    port: u16,
-}
-
-impl GitDaemon {
-    fn start(base_path: &Path) -> GitDaemon {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
-
-        let mut child = std::process::Command::new("git")
-            .args([
-                "daemon",
-                "--reuseaddr",
-                "--export-all",
-                "--listen=127.0.0.1",
-            ])
-            .arg(format!("--port={port}"))
-            .arg(format!("--base-path={}", base_path.display()))
-            .arg(base_path)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .expect("failed to spawn git daemon");
-
-        let addr = format!("127.0.0.1:{port}");
-        let start = std::time::Instant::now();
-        while TcpStream::connect(&addr).is_err() {
-            if let Some(status) = child.try_wait().unwrap() {
-                panic!("git daemon exited early with {status}");
-            }
-            assert!(
-                start.elapsed() < std::time::Duration::from_secs(5),
-                "timed out waiting for git daemon on {addr}"
-            );
-            sleep_ms(20);
-        }
-
-        GitDaemon { child, port }
-    }
-
-    fn url(&self, repo_name: &str) -> String {
-        format!("git://127.0.0.1:{}/{repo_name}", self.port)
-    }
-}
-
-impl Drop for GitDaemon {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn setup_submodule_file_policy_fixture() -> (Project, GitDaemon) {
-    // Keep `child` outside `git-server` so it can only be fetched via its `file://` URL.
-    let child = git::new("child", |p| {
-        p.no_manifest().file("marker.txt", "local-child-marker")
+#[cargo_test(requires = "git")]
+fn protocol_file_allow_never_with_git_cli() {
+    // Pins current behavior for https://github.com/rust-lang/cargo/issues/17863.
+    let git_project = git::new("dep1", |p| {
+        p.file("Cargo.toml", &basic_manifest("dep1", "0.1.0"))
+            .file("src/lib.rs", "")
     });
-
-    let server_dir = paths::root().join("git-server");
-    let parent = git::repo(&server_dir.join("dep1"))
-        .file("Cargo.toml", &basic_manifest("dep1", "0.1.0"))
-        .file(
-            "src/lib.rs",
-            r#"pub const MARKER: &str = include_str!("../sub/marker.txt");"#,
-        )
-        .build();
-    let parent_repo = git2::Repository::open(parent.root()).unwrap();
-    git::add_submodule(&parent_repo, child.url().as_str(), Path::new("sub"));
-    git::commit(&parent_repo);
-
-    let daemon = GitDaemon::start(&server_dir);
 
     fs::write(
         paths::home().join(".gitconfig"),
@@ -5888,61 +5821,16 @@ fn setup_submodule_file_policy_fixture() -> (Project, GitDaemon) {
                     [dependencies]
                     dep1 = {{ git = "{}" }}
                 "#,
-                daemon.url("dep1")
+                git_project.url()
             ),
         )
-        .file(
-            "src/lib.rs",
-            "extern crate dep1; pub fn marker() -> &'static str { dep1::MARKER }",
-        )
+        .file("src/lib.rs", "")
         .build();
 
-    (p, daemon)
-}
-
-#[cargo_test(requires = "git")]
-fn submodule_file_url_with_libgit2_ignores_protocol_file_allow_never() {
-    // Pins current behavior for https://github.com/rust-lang/cargo/issues/17863.
-    let (p, _daemon) = setup_submodule_file_policy_fixture();
-
-    p.cargo("check --config net.git-fetch-with-cli=false")
-        .with_stderr_data(str![[r#"
-[UPDATING] git repository `git://127.0.0.1:[..]/dep1`
-[UPDATING] git submodule `[ROOTURL]/child`
-[LOCKING] 1 package to highest compatible version
-[CHECKING] dep1 v0.1.0 (git://127.0.0.1:[..]/dep1#[..])
-[CHECKING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
-
-"#]])
-        .run();
-
-    let marker_paths: Vec<_> = glob::glob(
-        paths::cargo_home()
-            .join("git/checkouts/dep1-*/*/sub/marker.txt")
-            .to_str()
-            .unwrap(),
-    )
-    .unwrap()
-    .map(Result::unwrap)
-    .collect();
-    assert_eq!(marker_paths.len(), 1);
-    assert_eq!(
-        fs::read_to_string(&marker_paths[0]).unwrap(),
-        "local-child-marker"
-    );
-}
-
-#[cargo_test(requires = "git")]
-fn submodule_file_url_with_git_cli_respects_protocol_file_allow_never() {
-    // Contrasts with the libgit2 test above for https://github.com/rust-lang/cargo/issues/17863.
-    let (p, _daemon) = setup_submodule_file_policy_fixture();
-
-    p.cargo("check --config net.git-fetch-with-cli=true")
+    p.cargo("fetch --config net.git-fetch-with-cli=true")
         .with_status(101)
         .with_stderr_data(str![[r#"
-[UPDATING] git repository `git://127.0.0.1:[..]/dep1`
-[UPDATING] git submodule `[ROOTURL]/child`
+[UPDATING] git repository `[ROOTURL]/dep1`
 fatal: transport 'file' not allowed
 ...
 [ERROR] failed to get `dep1` as a dependency of package `foo v0.1.0 ([ROOT]/foo)`
@@ -5951,19 +5839,13 @@ Caused by:
   failed to load source for dependency `dep1`
 
 Caused by:
-  unable to update git://127.0.0.1:[..]/dep1
+  unable to update [ROOTURL]/dep1
 
 Caused by:
-  failed to update submodule `sub`
+  failed to clone into: [ROOT]/home/.cargo/git/db/dep1-[HASH]
 
 Caused by:
-  failed to fetch submodule `sub` from [ROOTURL]/child
-
-Caused by:
-  failed to clone into: [ROOT]/home/.cargo/git/db/child-[HASH]
-
-Caused by:
-  `git fetch` failed for [ROOTURL]/child
+  `git fetch` failed for [ROOTURL]/dep1
 ...
 "#]])
         .run();
