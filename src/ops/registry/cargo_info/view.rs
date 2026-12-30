@@ -272,7 +272,7 @@ fn print_deps(
         // For example: `bar (./crates/bar)` or `bar@=1.2.3`.
         let (req, source) = if dependency.source_id().is_registry() {
             (
-                format!("@{}", pretty_req(dependency.version_req())),
+                format!("@{}", dependency.pretty_version_req()),
                 String::new(),
             )
         } else {
@@ -300,14 +300,6 @@ fn print_deps(
         )?;
     }
     Ok(())
-}
-
-fn pretty_req(req: &semver::VersionReq) -> String {
-    let mut rendered = req.to_string();
-    if req.comparators.len() == 1 && rendered.starts_with('^') {
-        rendered.remove(0);
-    }
-    rendered
 }
 
 fn pretty_features(

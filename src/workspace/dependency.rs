@@ -203,11 +203,22 @@ impl Dependency {
     /// For display only. If missing, treated as `*`.
     ///
     /// Use `matches_version` for matching.
-    pub fn version_req(&self) -> &VersionReq {
+    pub fn version_req(&self) -> impl Display {
         self.inner
             .req
             .as_ref()
             .unwrap_or(const { &VersionReq::STAR })
+    }
+
+    pub(crate) fn pretty_version_req(&self) -> String {
+        let Some(req) = &self.inner.req else {
+            return "*".to_string();
+        };
+        let mut rendered = req.to_string();
+        if req.comparators.len() == 1 && rendered.starts_with('^') {
+            rendered.remove(0);
+        }
+        rendered
     }
 
     pub fn locked_version(&self) -> Option<&'static Version> {
