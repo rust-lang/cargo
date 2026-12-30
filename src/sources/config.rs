@@ -148,6 +148,11 @@ impl<'gctx> SourceConfigMap<'gctx> {
         self.overlay.is_some()
     }
 
+    /// Ignore the configured `overlay-with`.
+    pub(crate) fn disable_overlay_registry(&mut self) {
+        self.overlay = None;
+    }
+
     /// Return the overlay registry that serves overlay versions for the `primary` source, if any.
     pub(crate) fn overlay_for(&self, primary: SourceId) -> Option<SourceId> {
         let (name, overlay) = self.overlay.as_ref()?;

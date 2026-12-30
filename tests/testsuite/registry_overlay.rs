@@ -1118,8 +1118,6 @@ fn package_replaces_overlay_versions_with_upstream() {
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
     let f = File::open(p.root().join("target/package/consumer-0.0.0.crate")).unwrap();
-    // Cargo doesn't strip overlay versions yet, so the packaged lockfile names the overlay
-    // registry.
     validate_crate_contents(
         f,
         "consumer-0.0.0.crate",
@@ -1129,9 +1127,8 @@ fn package_replaces_overlay_versions_with_upstream() {
             str![[r##"
 ...
 name = "foo"
-version = "1.2.4-0.acme.1"
-source = "registry+[ROOTURL]/alternative-registry"
-overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "[..]"
 
 "##]],
@@ -1162,9 +1159,9 @@ fn package_fails_without_a_resolvable_upstream_version() {
     p.cargo("generate-lockfile -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .run();
-    // Cargo doesn't strip overlay versions yet, so it packages the overlay version.
     p.cargo("package --no-verify -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] `acme` index
@@ -1172,7 +1169,13 @@ fn package_fails_without_a_resolvable_upstream_version() {
  |
  = [NOTE] see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
 [PACKAGING] consumer v0.0.0 ([ROOT]/foo)
-[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+[ERROR] failed to prepare local package for uploading
+
+Caused by:
+  failed to select a version for the requirement `foo = "^1.2.3"`
+    version 1.2.3 is yanked
+  location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+  required by package `consumer v0.0.0 ([ROOT]/foo)`
 
 "#]])
         .run();
