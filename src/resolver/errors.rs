@@ -12,7 +12,7 @@ use crate::sources::path::RecursivePathSource;
 use crate::sources::source::QueryKind;
 use crate::util::edit_distance::{closest, edit_distance};
 use crate::util::errors::CargoResult;
-use crate::util::{GlobalContext, OptVersionReq, VersionExt};
+use crate::util::{GlobalContext, VersionExt};
 use crate::workspace::{Dependency, PackageId, Registry, Summary};
 
 /// Error during resolution providing a path of `PackageId`s.
@@ -565,7 +565,7 @@ pub(super) fn activation_error(
 // list a few versions that were actually found.
 fn alt_versions(registry: &impl Registry, dep: &Dependency) -> Option<CargoResult<Vec<Summary>>> {
     let mut wild_dep = dep.clone();
-    wild_dep.set_version_req(OptVersionReq::Any);
+    wild_dep.set_version_req(None);
 
     let candidates = match crate::util::block_on(registry.query_vec(&wild_dep, QueryKind::Exact)) {
         Ok(candidates) => candidates,
@@ -611,7 +611,7 @@ fn alt_names(
     dep: &Dependency,
 ) -> Option<CargoResult<Vec<(usize, Summary)>>> {
     let mut wild_dep = dep.clone();
-    wild_dep.set_version_req(OptVersionReq::Any);
+    wild_dep.set_version_req(None);
 
     let name_candidates =
         match crate::util::block_on(registry.query_vec(&wild_dep, QueryKind::AlternativeNames)) {

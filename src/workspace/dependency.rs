@@ -344,8 +344,12 @@ impl Dependency {
     }
 
     /// Sets the version requirement for this dependency.
-    pub fn set_version_req(&mut self, req: OptVersionReq) -> &mut Dependency {
-        Arc::make_mut(&mut self.inner).req = req;
+    pub fn set_version_req(&mut self, req: Option<VersionReq>) -> &mut Dependency {
+        Arc::make_mut(&mut self.inner).req = if let Some(req) = req {
+            OptVersionReq::Req(req)
+        } else {
+            OptVersionReq::Any
+        };
         self
     }
 
