@@ -80,6 +80,7 @@ Each new feature described below should explain how to use it.
     * [feature-unification](#feature-unification) --- Enable new feature unification modes in workspaces
     * [lockfile-publish-time](#lockfile-publish-time) --- Limit resolver to packages older than the specified time
     * [version-availability](#version-availability) --- Consider availability during version selection.
+    * [registry-overlay](#registry-overlay) --- Select patched versions from a registry that overlays the primary registry.
 * Output behavior
     * [artifact-dir](#artifact-dir) --- Adds a directory where artifacts are copied to.
     * [Different binary name](#different-binary-name) --- Assign a name to the built binary that is separate from the crate name.
@@ -460,6 +461,81 @@ Without the flag, Cargo considers `0.1.2-pre.0` incompatible with `0.1.1` again
 and may either downgrade `my-dependency` back to `0.1.1` or fail with a resolution error.
 
 The same pre-release matching also applies when matching `[patch]` entries against dependency requirements.
+
+## registry-overlay
+
+* Tracking Issue: [#17994](https://github.com/rust-lang/cargo/issues/17994)
+
+The `-Zregistry-overlay` flag enables selecting overlay versions from an overlay registry.
+`-Zregistry-overlay` additionally enables [prerelease matching](#prerelease).
+
+An overlay version of an upstream version uses the next patch number and `-0.`
+followed by a label of ASCII letters. Additional dotted identifiers follow [SemVer prerelease rules](https://semver.org/#spec-item-11).
+
+For instance, `foo 1.2.3` might have an overlay version `foo 1.2.4-0.acme.1`.
+
+Any enforcement of exclusive use of `-0.` or other reserved prefixes relies on registry policy.
+
+### Configuration
+
+```toml
+# .cargo/config.toml
+[source.crates-io]
+overlay-with = "acme"
+
+[source.acme]
+registry = "https://acme.example/index"
+```
+
+Using the configuration above, `foo = "1.2.3"`, and no lockfile, Cargo selects
+`foo 1.2.4-0.acme.1` from `acme` if it is eligible.
+
+`overlay-with` is set on a primary registry's `[source.NAME]` table. Only one
+source can set `overlay-with`. Similar to `replace-with`, `overlay-with` can use a
+`[source]` table name or a `[registries]` entry as its value. The overlay registry
+must be a different registry than the primary registry, including after source replacement.
+
+We recommend using a Git index for overlay registries, so that Cargo can check each
+crate locally without an extra network fetch per crate. A Git index additionally allows
+consumers to inspect all overlay versions for audit purposes. This applies until
+Merkle tree support via [RFC 4040](https://github.com/rust-lang/rfcs/pull/4040) is available.
+
+### Eligibility
+
+Cargo will select an overlay version if all of the following apply:
+* it matches the dependency's version requirement
+* the primary registry has a corresponding base version (`1.2.3` for `1.2.4-0.acme.1`),
+  allowing yanked or unavailable versions
+* the overlay version does not exist in the primary registry
+* its normal and build dependencies come from the primary registry
+
+Among eligible versions, Cargo applies SemVer precedence as usual, so:
+* a primary registry's `1.2.4` is selected over `1.2.4-0.acme.1`
+* `1.2.4-0.acme.2` is selected over `1.2.4-0.acme.1`
+
+### Lockfile
+
+When an overlay version is locked, the overlay registry is written as its `source`.
+An additional `overlay-of` field indicates the primary registry it overlays.
+
+```toml
+[[package]]
+name = "foo"
+version = "1.2.4-0.acme.1"
+source = "registry+https://acme.example/index"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
+```
+
+If Cargo sees `overlay-of` without `-Zregistry-overlay` or a missing or incorrect
+`overlay-with` configuration, it fails rather than switching to a version in the primary registry.
+To remove the locked overlay version, use `cargo update foo@1.2.4-0.acme.1`.
+
+### Packaging
+
+`cargo package` and `cargo publish` strip overlay versions from their packaged `Cargo.lock`,
+re-resolving without considering the overlay registry. Packaging will fail if the primary registry
+has no selectable version that satisfies the requirement that the overlay version satisfied, such as
+when the only matching base version is yanked.
 
 ## sbom
 * Tracking Issue: [#13709](https://github.com/rust-lang/cargo/pull/13709)
