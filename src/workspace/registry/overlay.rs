@@ -14,6 +14,11 @@ use crate::workspace::{Dependency, PackageId, SourceId};
 use super::{Kind, PackageRegistry, query_with_context};
 
 impl PackageRegistry<'_> {
+    /// Resolve without the overlay registry, selecting only upstream versions.
+    pub(crate) fn disable_overlay_registry(&mut self) {
+        self.source_config.disable_overlay_registry();
+    }
+
     /// Record the registry each overlay version in `resolved` was requested from, for
     /// `overlay-of` in `Cargo.lock`.
     pub(crate) fn record_overlay_versions(&self, resolved: &mut Resolve) {
