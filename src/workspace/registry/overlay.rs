@@ -5,7 +5,7 @@ use tracing::debug;
 use crate::sources::IndexSummary;
 use crate::sources::source::{QueryKind, Source};
 use crate::util::{CargoResult, VersionExt, base_version};
-use crate::workspace::Dependency;
+use crate::workspace::{Dependency, SourceId};
 
 use super::{Kind, PackageRegistry, query_with_context};
 
@@ -79,6 +79,21 @@ impl PackageRegistry<'_> {
         if !dep.matches_ignoring_source(summary.package_id(), mode) {
             return Ok(false);
         }
+        // The overlay registry only serves overlay versions of upstream crates, so dependencies
+        // must come from the upstream registry.
+        let outside = summary
+            .dependencies()
+            .iter()
+            .find(|d| d.is_transitive() && !same_registry(d.source_id(), dep.source_id()));
+        if let Some(outside) = outside {
+            debug!(
+                "overlay version depends on `{}` outside the upstream registry ({} {})",
+                outside.package_name(),
+                summary.name(),
+                summary.version()
+            );
+            return Ok(false);
+        }
         // Skip an overlay version that upstream also published, since tools that identify packages
         // by name and version couldn't tell them apart.
         if !query_upstream(primary, dep, summary.version())
@@ -129,4 +144,9 @@ async fn query_upstream(
     })
     .await?;
     Ok(entries)
+}
+
+/// crates.io has separate Git and sparse source IDs.
+fn same_registry(a: SourceId, b: SourceId) -> bool {
+    a == b || (a.is_crates_io() && b.is_crates_io())
 }
