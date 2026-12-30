@@ -1187,6 +1187,53 @@ dependencies = [
     );
 }
 
+/// Like [`pin_prerelease_and_update`] but followed by `cargo update` without `--precise`.
+#[cargo_test]
+fn pin_prerelease_and_update_without_precise() {
+    cargo_test_support::registry::init();
+
+    for version in ["0.1.1", "0.1.2-pre.0"] {
+        cargo_test_support::registry::Package::new("my-dependency", version).publish();
+    }
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+            [package]
+            name = "package"
+            edition = "2018"
+            [dependencies]
+            my-dependency = "0.1.1"
+            "#,
+        )
+        .file("src/lib.rs", "use my_dependency as _;")
+        .build();
+
+    p.cargo("update my-dependency --precise 0.1.2-pre.0")
+        .arg("-Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] my-dependency v0.1.1 -> v0.1.2-pre.0
+
+"#]])
+        .run();
+
+    // Only `--precise` selects a pre-release, so an ordinary update returns to the newest
+    // stable version.
+    p.cargo("update")
+        .arg("-Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNGRADING] my-dependency v0.1.2-pre.0 -> v0.1.1
+
+"#]])
+        .run();
+}
+
 /// A `[patch]` at a pre-release version that the version requirement doesn't match.
 #[cargo_test]
 fn prerelease_patch() {

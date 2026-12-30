@@ -207,9 +207,9 @@ use crate::sources::source::QueryKind;
 use crate::sources::source::Source;
 use crate::util::VersionReqMatchMode;
 use crate::util::cache_lock::CacheLockMode;
+use crate::util::hex;
 use crate::util::interning::InternedString;
 use crate::util::{CargoResult, Filesystem, GlobalContext, LimitErrorReader, restricted_names};
-use crate::util::{VersionExt, hex};
 use crate::workspace::dependency::Dependency;
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{Package, PackageId, SourceId};
@@ -683,27 +683,15 @@ impl<'gctx> Source for RegistrySource<'gctx> {
         f: &mut dyn FnMut(IndexSummary),
     ) -> CargoResult<()> {
         let mut req = dep.version_req().clone();
+        let mode = self.gctx.version_req_match_mode();
 
         // Handle `cargo update --precise` here.
-        if let Some((_, requested)) = self
+        if let Some((current, requested)) = self
             .source_id
             .precise_registry_version(dep.package_name().as_str())
-            .filter(|(c, to)| {
-                // We use prerelease match mode for `--precise` when either
-                // "update to" or locked version is pre-release.
-                // Otherwise the entire `--precise` will be ignored
-                // because default mode doesn't match the locked prerelease version.
-                let mode = if (c.is_prerelease() || to.is_prerelease())
-                    && self.gctx.cli_unstable().prerelease
-                {
-                    VersionReqMatchMode::Prerelease
-                } else {
-                    VersionReqMatchMode::Default
-                };
-                req.matches(c, mode)
-            })
+            && req.matches(current, mode)
         {
-            req.precise_to(&requested);
+            req.precise_to(requested);
         }
 
         let mut called = false;
@@ -755,20 +743,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
             .query_inner(dep.package_name(), &req, &*self.ops, &mut |s| {
                 let matched = match kind {
                     QueryKind::Exact | QueryKind::RejectedVersions => {
-                        let s = match &s {
-                            IndexSummary::Candidate(s)
-                            | IndexSummary::Unavailable(s)
-                            | IndexSummary::Yanked(s)
-                            | IndexSummary::Offline(s)
-                            | IndexSummary::Unsupported(s, _)
-                            | IndexSummary::Invalid(s) => s,
-                        };
-                        let mode = if req.is_precise() && self.gctx.cli_unstable().prerelease {
-                            VersionReqMatchMode::Prerelease
-                        } else {
-                            VersionReqMatchMode::Default
-                        };
-                        dep.matches(&s, mode)
+                        dep.matches_id(s.package_id(), mode)
                     }
                     QueryKind::AlternativeNames => true,
                     QueryKind::Normalized => true,
