@@ -141,6 +141,7 @@ pub fn into_resolve(
 ) -> CargoResult<Resolve> {
     let path_deps: HashMap<String, HashMap<semver::Version, SourceId>> = build_path_deps(ws)?;
     let mut checksums = HashMap::default();
+    let mut overlay_versions = HashMap::default();
 
     let mut version = match resolve.version {
         Some(n @ 5) if ws.gctx().nightly_features_allowed => {
@@ -209,6 +210,10 @@ pub fn into_resolve(
             if let Some(cksum) = &pkg.checksum {
                 version = version.max(ResolveVersion::V2);
                 checksums.insert(id, Some(cksum.clone()));
+            }
+
+            if let Some(primary) = &pkg.overlay_of {
+                overlay_versions.insert(id, SourceId::from_url(&primary.source_str())?);
             }
 
             assert!(live_pkgs.insert(enc_id, (id, pkg)).is_none())
@@ -399,7 +404,7 @@ pub fn into_resolve(
         replacements,
         HashMap::default(),
         checksums,
-        HashMap::default(),
+        overlay_versions,
         metadata,
         unused_patches,
         version,

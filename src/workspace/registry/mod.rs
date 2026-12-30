@@ -131,6 +131,9 @@ pub struct PackageRegistry<'gctx> {
     /// This is constructed during calls to [`PackageRegistry::patch`],
     /// along with the `patches` field, thoough these entries never get locked.
     patches_available: HashMap<CanonicalUrl, Vec<PackageId>>,
+    /// Overlay versions kept from the previous lockfile, by the registry and name they were
+    /// requested from.
+    locked_overlay_versions: HashMap<(SourceId, InternedString), Vec<PackageId>>,
 }
 
 /// A map of all "locked packages" which is filled in when parsing a lock file
@@ -208,6 +211,7 @@ impl<'gctx> PackageRegistry<'gctx> {
             patches: HashMap::default(),
             patches_locked: false,
             patches_available: HashMap::default(),
+            locked_overlay_versions: HashMap::default(),
         })
     }
 
@@ -756,6 +760,12 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                         summary.map_summary(|summary| lock(locked, all_patches, summary, mode));
                     f(summary)
                 };
+                // A matching `[patch]` replaces a locked overlay version, so it isn't checked.
+                let locked_overlay_versions = if patches.is_empty() {
+                    self.locked_overlay_versions_for(dep)?
+                } else {
+                    Vec::new()
+                };
                 // Locked dependencies keep their version, a `[patch]` takes precedence, and
                 // `--precise` doesn't currently support overlay versions.
                 if kind == QueryKind::Exact
@@ -768,7 +778,13 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                     && let Some(overlay) = self.source_config.overlay_for(dep.source_id())
                 {
                     return self
-                        .query_with_overlay(overlay, dep, &*source, callback)
+                        .query_with_overlay(
+                            overlay,
+                            dep,
+                            &locked_overlay_versions,
+                            &*source,
+                            callback,
+                        )
                         .await;
                 }
                 return query_with_context(&*source, dep, kind, callback).await;
