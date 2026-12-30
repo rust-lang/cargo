@@ -345,6 +345,7 @@ fn overlay_version_can_replace_a_yanked_base() {
 [UPDATING] `dummy-registry` index
 [UPDATING] `acme` index
 [LOCKING] 1 package to highest compatible version
+[ADDING] foo v1.2.4-0.acme.1 (registry `acme`) (overlay version)
 
 "#]])
         .run();
@@ -377,6 +378,7 @@ fn overlay_version_can_replace_an_unavailable_base() {
 [UPDATING] `dummy-registry` index
 [UPDATING] `acme` index
 [LOCKING] 1 package to highest compatible version
+[ADDING] foo v1.2.4-0.acme.1 (registry `acme`) (overlay version)
 
 "#]])
         .run();
@@ -495,7 +497,7 @@ fn exact_pin_selects_an_overlay_version() {
 [UPDATING] `dummy-registry` index
 [UPDATING] `acme` index
 [LOCKING] 1 package to highest compatible version
-[ADDING] foo v1.2.4-0.acme.1 (registry `acme`) (available: v1.2.4-0.acme.2)
+[ADDING] foo v1.2.4-0.acme.1 (registry `acme`) (overlay version) (available: v1.2.4-0.acme.2)
 
 "#]])
         .run();
@@ -1066,14 +1068,13 @@ fn update_picks_an_overlay_version_over_a_locked_upstream_version() {
     Package::new("foo", "1.2.4-0.acme.1")
         .alternative(true)
         .publish();
-    // Cargo doesn't label overlay versions yet.
     p.cargo("update -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] `acme` index
 [LOCKING] 1 package to highest compatible version
-[ADDING] foo v1.2.4-0.acme.1 (registry `acme`)
+[ADDING] foo v1.2.4-0.acme.1 (registry `acme`) (overlay version)
 [REMOVING] foo v1.2.3
 
 "#]])
@@ -1095,14 +1096,13 @@ fn exact_pin_downgrades_to_an_older_overlay_version() {
         &p.read_file("Cargo.toml")
             .replace(r#"foo = "1.2.3""#, r#"foo = "=1.2.4-0.acme.1""#),
     );
-    // Cargo doesn't label overlay versions yet.
     p.cargo("check -Zregistry-overlay")
         .masquerade_as_nightly_cargo(&["registry-overlay"])
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
 [UPDATING] `acme` index
 [LOCKING] 1 package to highest compatible version
-[DOWNGRADING] foo v1.2.4-0.acme.2 (registry `acme`) -> v1.2.4-0.acme.1 (available: v1.2.4-0.acme.2)
+[DOWNGRADING] foo v1.2.4-0.acme.2 (registry `acme`) -> v1.2.4-0.acme.1 (overlay version) (available: v1.2.4-0.acme.2)
 ...
 "#]])
         .run();

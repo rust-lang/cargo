@@ -251,6 +251,7 @@ fn print_lockfile_generation(
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
                 let note = required_rust_version.or(too_new).or(latest);
+                let note = change.with_overlay_label(resolve, note);
 
                 if let Some(note) = note {
                     ws.gctx().shell().status_with_color(
@@ -308,10 +309,8 @@ fn print_lockfile_sync(
                 let required_rust_version = report_required_rust_version(resolve, change);
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
-                let note = required_rust_version
-                    .or(too_new)
-                    .or(latest)
-                    .unwrap_or_default();
+                let note = required_rust_version.or(too_new).or(latest);
+                let note = change.with_overlay_label(resolve, note).unwrap_or_default();
 
                 ws.gctx().shell().status_with_color(
                     change.kind.status(),
@@ -361,10 +360,8 @@ fn print_lockfile_updates(
                 let required_rust_version = report_required_rust_version(resolve, change);
                 let too_new = report_too_new(resolve, change, publish_age.as_ref());
                 let latest = report_latest(&possibilities, change, publish_age.as_ref());
-                let note = required_rust_version
-                    .or(too_new)
-                    .or(latest)
-                    .unwrap_or_default();
+                let note = required_rust_version.or(too_new).or(latest);
+                let note = change.with_overlay_label(resolve, note).unwrap_or_default();
 
                 ws.gctx().shell().status_with_color(
                     change.kind.status(),
@@ -827,6 +824,14 @@ impl PackageChange {
         }
 
         changes
+    }
+
+    /// Prefix `note` with a label if the package is an overlay version.
+    fn with_overlay_label(&self, resolve: &Resolve, note: Option<String>) -> Option<String> {
+        if !resolve.overlay_versions().contains_key(&self.package_id) {
+            return note;
+        }
+        Some(format!(" (overlay version){}", note.unwrap_or_default()))
     }
 
     /// For querying [`PackageRegistry`] for alternative versions to report to the user
