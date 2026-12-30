@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cargo_platform::Platform;
-use semver::VersionReq;
+use semver::{Version, VersionReq};
 use serde::Serialize;
 use serde::ser;
 use tracing::trace;
@@ -198,6 +198,23 @@ impl Dependency {
 
     pub fn version_req(&self) -> &OptVersionReq {
         &self.inner.req
+    }
+
+    pub fn locked_version(&self) -> Option<&Version> {
+        self.inner.req.locked_version()
+    }
+
+    pub fn matches_version(&self, version: &Version, mode: VersionReqMatchMode) -> bool {
+        self.inner.req.matches(version, mode)
+    }
+
+    pub fn is_exact(&self) -> bool {
+        self.inner.req.is_exact()
+    }
+
+    /// Return the effective version requirement, including any lock.
+    pub(crate) fn effective_version_req(&self) -> OptVersionReq {
+        self.inner.req.clone()
     }
 
     /// This is the name of this `Dependency` as listed in `Cargo.toml`.
@@ -403,7 +420,7 @@ impl Dependency {
     /// Returns `true` if this is a "locked" dependency. Basically a locked
     /// dependency has an exact version req, but not vice versa.
     pub fn is_locked(&self) -> bool {
-        self.inner.req.is_locked()
+        self.locked_version().is_some()
     }
 
     /// Returns `false` if the dependency is only used to build the local package.
@@ -438,14 +455,14 @@ impl Dependency {
 
     /// Returns `true` if the package (`id`) can fulfill this dependency request.
     pub fn matches_ignoring_source(&self, id: PackageId, mode: VersionReqMatchMode) -> bool {
-        self.package_name() == id.name() && self.version_req().matches(id.version(), mode)
+        self.package_name() == id.name() && self.matches_version(id.version(), mode)
     }
 
     /// Returns `true` if the package (`id`) can fulfill this dependency request.
     pub fn matches_id(&self, id: PackageId, mode: VersionReqMatchMode) -> bool {
         self.inner.name == id.name()
             && (self.inner.only_match_name
-                || (self.inner.req.matches(id.version(), mode)
+                || (self.matches_version(id.version(), mode)
                     && self.inner.source_id == id.source_id()))
     }
 

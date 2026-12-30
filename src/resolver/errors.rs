@@ -109,7 +109,7 @@ pub(super) fn activation_error(
         msg.push_str(&dep.version_req().to_string());
         msg.push_str("` ");
 
-        if let Some(v) = dep.version_req().locked_version() {
+        if let Some(v) = dep.locked_version() {
             msg.push_str("(locked to ");
             msg.push_str(&v.to_string());
             msg.push_str(") ");
@@ -247,7 +247,6 @@ pub(super) fn activation_error(
         };
 
         let locked_version = dep
-            .version_req()
             .locked_version()
             .map(|v| format!(" (locked to {})", v))
             .unwrap_or_default();
@@ -343,7 +342,7 @@ pub(super) fn activation_error(
         // - The locked version is unavailable
         // - The root is a local package (otherwise the lockfile came from a remote package,
         // for instance via `cargo install`, and the user can't update it)
-        if let Some(v) = dep.version_req().locked_version()
+        if let Some(v) = dep.locked_version()
             && version_candidates
                 .iter()
                 .any(|s| s.is_unavailable() && s.package_id().version() == v)
@@ -380,7 +379,6 @@ pub(super) fn activation_error(
         };
 
         let locked_version = dep
-            .version_req()
             .locked_version()
             .map(|v| format!(" (locked to {})", v))
             .unwrap_or_default();
@@ -414,7 +412,7 @@ pub(super) fn activation_error(
         // If we have a path dependency with a locked version, then this may
         // indicate that we updated a sub-package and forgot to run `cargo
         // update`. In this case try to print a helpful error!
-        if dep.source_id().is_path() && dep.version_req().is_locked() {
+        if dep.source_id().is_path() && dep.is_locked() {
             let _ = write!(
                 &mut hints,
                 "\nhelp: to update a path dependency's locked version, run `cargo update`",
@@ -707,7 +705,6 @@ pub(crate) fn describe_path<'a>(
                 dep.name_in_toml().to_string()
             };
             let locked_version = dep
-                .version_req()
                 .locked_version()
                 .map(|v| format!("(locked to {}) ", v))
                 .unwrap_or_default();

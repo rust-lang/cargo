@@ -573,9 +573,7 @@ fn get_public_dependency(
             .package_ids()
             .filter(|package_id| {
                 package_id.name() == dep.package_name()
-                    && dep
-                        .version_req()
-                        .matches(package_id.version(), VersionReqMatchMode::Default)
+                    && dep.matches_version(package_id.version(), VersionReqMatchMode::Default)
             })
             .max_by_key(|x| x.version())
         else {
@@ -596,7 +594,7 @@ fn get_public_dependency(
 
             for (pkg_id, got_dep) in got_deps {
                 if got_dep.package_name() == dependency.name.as_str() {
-                    pkg_ids_and_reqs.push((pkg_id, got_dep.version_req().clone()));
+                    pkg_ids_and_reqs.push((pkg_id, got_dep.effective_version_req()));
                 }
 
                 if examined.insert(pkg_id.clone()) {

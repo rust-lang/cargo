@@ -682,7 +682,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
         kind: QueryKind,
         f: &mut dyn FnMut(IndexSummary),
     ) -> CargoResult<()> {
-        let mut req = dep.version_req().clone();
+        let mut req = dep.effective_version_req();
         let mode = self.gctx.version_req_match_mode();
 
         // Handle `cargo update --precise` here.
