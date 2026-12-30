@@ -1055,3 +1055,55 @@ consumer v0.0.0 ([ROOT]/foo)
 "#]])
         .run();
 }
+
+#[cargo_test]
+fn update_picks_an_overlay_version_over_a_locked_upstream_version() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    // Cargo doesn't label overlay versions yet.
+    p.cargo("update -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] `acme` index
+[LOCKING] 1 package to highest compatible version
+[ADDING] foo v1.2.4-0.acme.1 (registry `acme`)
+[REMOVING] foo v1.2.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn exact_pin_downgrades_to_an_older_overlay_version() {
+    let p = consumer();
+    Package::new("foo", "1.2.3").publish();
+    for version in ["1.2.4-0.acme.1", "1.2.4-0.acme.2"] {
+        Package::new("foo", version).alternative(true).publish();
+    }
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    p.change_file(
+        "Cargo.toml",
+        &p.read_file("Cargo.toml")
+            .replace(r#"foo = "1.2.3""#, r#"foo = "=1.2.4-0.acme.1""#),
+    );
+    // Cargo doesn't label overlay versions yet.
+    p.cargo("check -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] `acme` index
+[LOCKING] 1 package to highest compatible version
+[DOWNGRADING] foo v1.2.4-0.acme.2 (registry `acme`) -> v1.2.4-0.acme.1 (available: v1.2.4-0.acme.2)
+...
+"#]])
+        .run();
+}
