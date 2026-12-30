@@ -1,5 +1,8 @@
 //! Tests for `-Zregistry-overlay`, which selects overlay versions from a separate registry.
 
+use std::fs::File;
+
+use cargo_test_support::publish::validate_crate_contents;
 use cargo_test_support::registry::{self, Dependency, Package, RegistryBuilder, TestRegistry};
 use cargo_test_support::{Project, basic_manifest, project, str};
 
@@ -1104,6 +1107,73 @@ fn exact_pin_downgrades_to_an_older_overlay_version() {
 [LOCKING] 1 package to highest compatible version
 [DOWNGRADING] foo v1.2.4-0.acme.2 (registry `acme`) -> v1.2.4-0.acme.1 (overlay version) (available: v1.2.4-0.acme.2)
 ...
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn package_replaces_overlay_versions_with_upstream() {
+    let p = locked_consumer();
+    p.cargo("package -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    let f = File::open(p.root().join("target/package/consumer-0.0.0.crate")).unwrap();
+    // Cargo doesn't strip overlay versions yet, so the packaged lockfile names the overlay
+    // registry.
+    validate_crate_contents(
+        f,
+        "consumer-0.0.0.crate",
+        &["Cargo.lock", "Cargo.toml", "Cargo.toml.orig", "src/lib.rs"],
+        [(
+            "Cargo.lock",
+            str![[r##"
+...
+name = "foo"
+version = "1.2.4-0.acme.1"
+source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "[..]"
+
+"##]],
+        )],
+    );
+    p.assert_file(
+        "Cargo.lock",
+        str![[r##"
+...
+name = "foo"
+version = "1.2.4-0.acme.1"
+source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "[..]"
+
+"##]],
+    );
+}
+
+#[cargo_test]
+fn package_fails_without_a_resolvable_upstream_version() {
+    let p = consumer();
+    // Only the yanked `1.2.3` matches upstream.
+    Package::new("foo", "1.2.3").yanked(true).publish();
+    Package::new("foo", "1.2.4-0.acme.1")
+        .alternative(true)
+        .publish();
+    p.cargo("generate-lockfile -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .run();
+    // Cargo doesn't strip overlay versions yet, so it packages the overlay version.
+    p.cargo("package --no-verify -Zregistry-overlay")
+        .masquerade_as_nightly_cargo(&["registry-overlay"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] `acme` index
+[WARNING] manifest has no description, license, license-file, documentation, homepage or repository
+ |
+ = [NOTE] see https://doc.rust-lang.org/cargo/reference/manifest.html#package-metadata for more info
+[PACKAGING] consumer v0.0.0 ([ROOT]/foo)
+[PACKAGED] 4 files, [FILE_SIZE]B ([FILE_SIZE]B compressed)
+
 "#]])
         .run();
 }
