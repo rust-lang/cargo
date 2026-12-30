@@ -71,6 +71,9 @@ pub struct TomlLockfileDependency {
     ///
     /// Cargo does not serialize path dependencies.
     pub source: Option<TomlLockfileSourceId>,
+    /// For an overlay version, the registry that it was requested from instead of `source`.
+    #[serde(rename = "overlay-of")]
+    pub overlay_of: Option<TomlLockfileSourceId>,
     /// The checksum of the dependency.
     ///
     /// In older lockfiles, checksums were not stored here and instead on a separate `[metadata]`

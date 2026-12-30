@@ -10,7 +10,9 @@ use crate::util::Graph;
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
 use crate::workspace::dependency::DepKind;
-use crate::workspace::{Dependency, PackageId, PackageIdSpec, PackageIdSpecQuery, Summary, Target};
+use crate::workspace::{
+    Dependency, PackageId, PackageIdSpec, PackageIdSpecQuery, SourceId, Summary, Target,
+};
 
 /// Represents a fully-resolved package dependency graph. Each node in the graph
 /// is a package and edges represent dependencies between packages.
@@ -32,6 +34,8 @@ pub struct Resolve {
     /// validate the correct crate file is used. This is `None` for sources
     /// that do not use `.crate` files, like path or git dependencies.
     checksums: HashMap<PackageId, Option<String>>,
+    /// The registry each overlay version was requested from, written as `overlay-of`.
+    overlay_versions: HashMap<PackageId, SourceId>,
     /// "Unknown" metadata. This is a collection of extra, unrecognized data
     /// found in the `[metadata]` section of `Cargo.lock`, preserved for
     /// forwards compatibility.
@@ -157,6 +161,7 @@ impl Resolve {
         replacements: HashMap<PackageId, PackageId>,
         features: HashMap<PackageId, Vec<InternedString>>,
         checksums: HashMap<PackageId, Option<String>>,
+        overlay_versions: HashMap<PackageId, SourceId>,
         metadata: TomlLockfileMetadata,
         unused_patches: Vec<PackageId>,
         version: ResolveVersion,
@@ -185,6 +190,7 @@ impl Resolve {
             reverse_replacements,
             features,
             checksums,
+            overlay_versions,
             metadata,
             unused_patches,
             public_dependencies,
@@ -399,6 +405,14 @@ unable to verify that `{0}` is the same as when the lockfile was generated
         &self.checksums
     }
 
+    pub(crate) fn overlay_versions(&self) -> &HashMap<PackageId, SourceId> {
+        &self.overlay_versions
+    }
+
+    pub(crate) fn set_overlay_versions(&mut self, overlay_versions: HashMap<PackageId, SourceId>) {
+        self.overlay_versions = overlay_versions;
+    }
+
     pub fn set_checksum(&mut self, pkg_id: PackageId, checksum: String) {
         self.checksums.insert(pkg_id, Some(checksum));
     }
@@ -485,7 +499,7 @@ impl PartialEq for Resolve {
         compare! {
             // fields to compare
             graph replacements reverse_replacements features
-            checksums metadata unused_patches public_dependencies summaries
+            checksums overlay_versions metadata unused_patches public_dependencies summaries
             |
             // fields to ignore
             version

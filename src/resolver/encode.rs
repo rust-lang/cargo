@@ -399,6 +399,7 @@ pub fn into_resolve(
         replacements,
         HashMap::default(),
         checksums,
+        HashMap::default(),
         metadata,
         unused_patches,
         version,
@@ -544,6 +545,7 @@ impl ser::Serialize for Resolve {
                 name: id.name().to_string(),
                 version: id.version().to_string(),
                 source: encodable_source_id(id.source_id(), self.version()),
+                overlay_of: None,
                 dependencies: None,
                 replace: None,
                 checksum: if self.version() >= ResolveVersion::V2 {
@@ -619,6 +621,10 @@ fn encodable_resolve_node(
         name: id.name().to_string(),
         version: id.version().to_string(),
         source: encodable_source_id(id.source_id(), resolve.version()),
+        overlay_of: resolve
+            .overlay_versions()
+            .get(&id)
+            .and_then(|&primary| encodable_source_id(primary, resolve.version())),
         dependencies: deps,
         replace,
         checksum: if resolve.version() >= ResolveVersion::V2 {

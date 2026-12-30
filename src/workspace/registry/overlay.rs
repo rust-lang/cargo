@@ -2,6 +2,9 @@
 
 use tracing::debug;
 
+use cargo_util::collections::HashMap;
+
+use crate::resolver::Resolve;
 use crate::sources::IndexSummary;
 use crate::sources::source::{QueryKind, Source};
 use crate::util::{CargoResult, VersionExt, base_version};
@@ -10,6 +13,36 @@ use crate::workspace::{Dependency, SourceId};
 use super::{Kind, PackageRegistry, query_with_context};
 
 impl PackageRegistry<'_> {
+    /// Record the registry each overlay version in `resolved` was requested from, for
+    /// `overlay-of` in `Cargo.lock`.
+    pub(crate) fn record_overlay_versions(&self, resolved: &mut Resolve) {
+        if !self.source_config.has_overlay() {
+            return;
+        }
+        let mut overlay_versions = HashMap::default();
+        for (id, deps) in resolved
+            .iter()
+            .flat_map(|pkg| resolved.deps_not_replaced(pkg))
+        {
+            for dep in deps {
+                let primary = dep.source_id();
+                if self.source_config.overlay_for(primary) != Some(id.source_id()) {
+                    continue;
+                }
+                // A `[patch]` can name a package in the overlay registry directly.
+                if self
+                    .patches_available
+                    .get(primary.canonical_url())
+                    .is_some_and(|ids| ids.contains(&id))
+                {
+                    continue;
+                }
+                overlay_versions.insert(id, primary);
+            }
+        }
+        resolved.set_overlay_versions(overlay_versions);
+    }
+
     /// Query `primary` for `dep`, then add eligible overlay versions, if any.
     pub(super) async fn query_with_overlay(
         &self,

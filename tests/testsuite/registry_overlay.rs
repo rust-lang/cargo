@@ -221,6 +221,7 @@ fn overlay_with_accepts_a_vendored_mirror() {
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/foo/absent"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -265,6 +266,7 @@ fn overlay_with_accepts_a_sparse_index() {
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "sparse+http://127.0.0.1:[..]/index/"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -353,6 +355,7 @@ fn overlay_version_can_replace_a_yanked_base() {
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -384,6 +387,7 @@ fn overlay_version_can_replace_an_unavailable_base() {
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -426,10 +430,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 name = "baz"
 version = "1.0.1-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -470,6 +476,7 @@ source = "sparse+https://index.crates.io/"
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -516,6 +523,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -591,6 +599,7 @@ fn offline_overlay_version_needs_no_downloaded_base() {
 name = "foo"
 version = "1.2.5-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 ...
 "#]],
     );
@@ -675,6 +684,7 @@ fn direct_and_transitive_dependents_share_an_overlay_version() {
 name = "foo"
 version = "1.2.4-0.acme.1"
 source = "registry+[ROOTURL]/alternative-registry"
+overlay-of = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "[..]"
 
 "#]],

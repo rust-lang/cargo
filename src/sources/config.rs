@@ -143,6 +143,11 @@ impl<'gctx> SourceConfigMap<'gctx> {
         Ok(overlay_id)
     }
 
+    /// Whether any source sets `overlay-with`.
+    pub(crate) fn has_overlay(&self) -> bool {
+        self.overlay.is_some()
+    }
+
     /// Return the overlay registry that serves overlay versions for the `primary` source, if any.
     pub(crate) fn overlay_for(&self, primary: SourceId) -> Option<SourceId> {
         let (name, overlay) = self.overlay.as_ref()?;

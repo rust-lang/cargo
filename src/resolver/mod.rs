@@ -175,6 +175,7 @@ pub fn resolve(
         replacements,
         features,
         cksums,
+        HashMap::default(),
         BTreeMap::new(),
         Vec::new(),
         resolve_version,
