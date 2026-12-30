@@ -248,6 +248,9 @@ fn emit_package(dep: &toml::Table, out: &mut String) {
     if dep.contains_key("source") {
         out.push_str(&format!("source = {}\n", &dep["source"]));
     }
+    if let Some(primary) = dep.get("overlay-of") {
+        out.push_str(&format!("overlay-of = {primary}\n"));
+    }
     if dep.contains_key("checksum") {
         out.push_str(&format!("checksum = {}\n", &dep["checksum"]));
     }
