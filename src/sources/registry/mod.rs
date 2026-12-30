@@ -751,11 +751,6 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                             | IndexSummary::Unsupported(s, _)
                             | IndexSummary::Invalid(s) => s,
                         };
-                        let mode = if req.is_precise() && self.gctx.cli_unstable().prerelease {
-                            VersionReqMatchMode::Prerelease
-                        } else {
-                            VersionReqMatchMode::Default
-                        };
                         dep.matches(&s, mode)
                     }
                     QueryKind::AlternativeNames => true,
