@@ -141,6 +141,7 @@ pub fn into_resolve(
 ) -> CargoResult<Resolve> {
     let path_deps: HashMap<String, HashMap<semver::Version, SourceId>> = build_path_deps(ws)?;
     let mut checksums = HashMap::default();
+    let mut overlay_versions = HashMap::default();
 
     let mut version = match resolve.version {
         Some(n @ 5) if ws.gctx().nightly_features_allowed => {
@@ -209,6 +210,10 @@ pub fn into_resolve(
             if let Some(cksum) = &pkg.checksum {
                 version = version.max(ResolveVersion::V2);
                 checksums.insert(id, Some(cksum.clone()));
+            }
+
+            if let Some(primary) = &pkg.overlay_of {
+                overlay_versions.insert(id, SourceId::from_url(&primary.source_str())?);
             }
 
             assert!(live_pkgs.insert(enc_id, (id, pkg)).is_none())
@@ -399,6 +404,7 @@ pub fn into_resolve(
         replacements,
         HashMap::default(),
         checksums,
+        overlay_versions,
         metadata,
         unused_patches,
         version,
@@ -544,6 +550,7 @@ impl ser::Serialize for Resolve {
                 name: id.name().to_string(),
                 version: id.version().to_string(),
                 source: encodable_source_id(id.source_id(), self.version()),
+                overlay_of: None,
                 dependencies: None,
                 replace: None,
                 checksum: if self.version() >= ResolveVersion::V2 {
@@ -619,6 +626,10 @@ fn encodable_resolve_node(
         name: id.name().to_string(),
         version: id.version().to_string(),
         source: encodable_source_id(id.source_id(), resolve.version()),
+        overlay_of: resolve
+            .overlay_versions()
+            .get(&id)
+            .and_then(|&primary| encodable_source_id(primary, resolve.version())),
         dependencies: deps,
         replace,
         checksum: if resolve.version() >= ResolveVersion::V2 {

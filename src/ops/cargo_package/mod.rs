@@ -786,13 +786,24 @@ fn build_lock(
     }
     let mut tmp_reg = tmp_ws.package_registry()?;
 
+    // Whoever builds the published package likely won't be using the overlay registry.
+    let strip_overlay_versions = gctx.cli_unstable().registry_overlay;
+    if strip_overlay_versions {
+        tmp_reg.disable_overlay_registry();
+    }
+    let keep = |id: &PackageId| {
+        orig_resolve
+            .as_ref()
+            .is_none_or(|resolve| !resolve.overlay_versions().contains_key(id))
+    };
+
     let mut new_resolve = ops::resolve_with_previous(
         &mut tmp_reg,
         &tmp_ws,
         &CliFeatures::new_all(true),
         HasDevUnits::Yes,
         orig_resolve.as_ref(),
-        None,
+        strip_overlay_versions.then_some(&keep),
         &[],
         true,
     )?;

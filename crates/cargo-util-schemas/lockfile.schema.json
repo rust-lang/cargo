@@ -73,6 +73,17 @@
             }
           ]
         },
+        "overlay-of": {
+          "description": "For an overlay version, the registry that it was requested from instead of `source`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TomlLockfileSourceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "checksum": {
           "description": "The checksum of the dependency.\n\nIn older lockfiles, checksums were not stored here and instead on a separate `[metadata]`\ntable (see [`TomlLockfileMetadata`]).",
           "type": [

@@ -477,6 +477,7 @@ pub fn resolve_with_previous<'gctx>(
         // want to lock as many packages as possible to the previous version
         // without disturbing the graph structure.
         register_previous_locks(ws, registry, r, &keep, dev_deps);
+        registry.register_locked_overlay_versions(r, &keep);
 
         // Prefer to use anything in the previous lock file, aka we want to have conservative updates.
         let _span = tracing::span!(tracing::Level::TRACE, "prefer_package_id").entered();
@@ -533,6 +534,7 @@ pub fn resolve_with_previous<'gctx>(
     if let Some(previous) = previous {
         resolved.merge_from(previous)?;
     }
+    registry.record_overlay_versions(&mut resolved);
     let gctx = ws.gctx();
     let mut deferred = gctx.deferred_global_last_use()?;
     deferred.save_no_error(gctx);

@@ -29,6 +29,8 @@ pub struct SourceConfigMap<'gctx> {
     id2name: HashMap<SourceId, String>,
     /// Mapping of sources to local registries that will be overlaid on them.
     local_overlays: HashMap<SourceId, SourceId>,
+    /// The source name with `overlay-with` set, and the overlay registry it names.
+    overlay: Option<(String, SourceId)>,
     gctx: &'gctx GlobalContext,
 }
 
@@ -60,12 +62,88 @@ impl<'gctx> SourceConfigMap<'gctx> {
         let mut base = SourceConfigMap::empty(gctx)?;
         let sources: Option<HashMap<String, SourceConfigDef>> = gctx.get(["source"])?;
         if let Some(sources) = sources {
-            for (key, value) in sources.into_iter() {
+            let mut overlays = Vec::new();
+            for (key, mut value) in sources.into_iter() {
+                if let Some(overlay) = value.overlay_with.take() {
+                    if gctx.cli_unstable().registry_overlay {
+                        overlays.push((key.clone(), overlay));
+                    } else {
+                        gctx.shell().warn(format!(
+                            "ignoring `source.{key}.overlay-with` without `-Zregistry-overlay`"
+                        ))?;
+                    }
+                }
                 base.add_config(key, value)?;
+            }
+            overlays.sort();
+            match overlays.as_slice() {
+                [] => {}
+                [(primary, overlay)] => {
+                    let overlay_id = base.validate_overlay(primary, overlay)?;
+                    base.overlay = Some((primary.clone(), overlay_id));
+                }
+                _ => {
+                    let keys = overlays
+                        .iter()
+                        .map(|(primary, _)| format!("`source.{primary}.overlay-with`"))
+                        .collect::<Vec<_>>();
+                    bail!(
+                        "only one source can set `overlay-with`, found {}",
+                        keys.join(", ")
+                    )
+                }
             }
         }
 
         Ok(base)
+    }
+
+    /// Check that `primary` can be overlaid with `overlay`, and return the overlay registry.
+    fn validate_overlay(&self, primary: &str, overlay: &str) -> CargoResult<SourceId> {
+        // Like `replace-with`, `overlay-with` can name a `[source]` table or a `[registries]` entry.
+        let (overlay_key, overlay_id) = if let Some(cfg) = self.cfgs.get(overlay) {
+            (format!("source.{overlay}"), cfg.id)
+        } else if let Ok(id) = SourceId::alt_registry(self.gctx, overlay) {
+            (format!("registries.{overlay}"), id)
+        } else {
+            bail!(
+                "`source.{primary}.overlay-with` refers to unknown source or registry `{overlay}`"
+            );
+        };
+        let primary_id = self.cfgs[primary].id;
+        // crates.io has separate Git and sparse source IDs.
+        let same_registry =
+            |a: SourceId, b: SourceId| a == b || (a.is_crates_io() && b.is_crates_io());
+        if !primary_id.is_remote_registry() {
+            bail!("`source.{primary}.overlay-with` is only supported on registries");
+        }
+        if !overlay_id.is_remote_registry() || same_registry(primary_id, overlay_id) {
+            bail!("`source.{primary}.overlay-with` must refer to a separate registry");
+        }
+        let (_, primary_end) = self.resolve_replacement(primary)?;
+        let (_, overlay_end) = self.resolve_replacement(overlay)?;
+        if same_registry(primary_end, overlay_end) {
+            bail!(
+                "`source.{primary}` and its overlay `{overlay_key}` are replaced by the same source"
+            );
+        }
+        Ok(overlay_id)
+    }
+
+    /// Whether any source sets `overlay-with`.
+    pub(crate) fn has_overlay(&self) -> bool {
+        self.overlay.is_some()
+    }
+
+    /// Ignore the configured `overlay-with`.
+    pub(crate) fn disable_overlay_registry(&mut self) {
+        self.overlay = None;
+    }
+
+    /// Return the overlay registry that serves overlay versions for the `primary` source, if any.
+    pub(crate) fn overlay_for(&self, primary: SourceId) -> Option<SourceId> {
+        let (name, overlay) = self.overlay.as_ref()?;
+        (self.id2name.get(&primary)? == name).then_some(*overlay)
     }
 
     /// Like [`SourceConfigMap::new`] but includes sources from source
@@ -86,6 +164,7 @@ impl<'gctx> SourceConfigMap<'gctx> {
             cfgs: HashMap::default(),
             id2name: HashMap::default(),
             local_overlays: HashMap::default(),
+            overlay: None,
             gctx,
         };
         base.add(
@@ -121,21 +200,17 @@ impl<'gctx> SourceConfigMap<'gctx> {
         self.gctx
     }
 
-    /// Gets the [`Source`] for a given [`SourceId`].
-    pub fn load(&self, id: SourceId) -> CargoResult<Box<dyn Source + 'gctx>> {
-        debug!("loading: {}", id);
-
-        let Some(mut name) = self.id2name.get(&id) else {
-            return self.load_with_local_overlay(id);
-        };
+    /// Follow `replace-with` from `orig_name` to the final source name and ID without loading
+    /// the source.
+    fn resolve_replacement<'a>(&'a self, orig_name: &'a str) -> CargoResult<(&'a str, SourceId)> {
+        let mut name = orig_name;
         let mut cfg_loc = "";
-        let orig_name = name;
-        let new_id = loop {
+        loop {
             let Some(cfg) = self.cfgs.get(name) else {
                 // Attempt to interpret the source name as an alt registry name
                 if let Ok(alt_id) = SourceId::alt_registry(self.gctx, name) {
                     debug!("following pointer to registry {}", name);
-                    break alt_id.with_precise_from(id);
+                    return Ok((name, alt_id));
                 }
                 bail!(
                     "could not find a configured source with the \
@@ -151,10 +226,7 @@ impl<'gctx> SourceConfigMap<'gctx> {
                     name = s;
                     cfg_loc = c;
                 }
-                None if id == cfg.id => return self.load_with_local_overlay(id),
-                None => {
-                    break cfg.id.with_precise_from(id);
-                }
+                None => return Ok((name, cfg.id)),
             }
             debug!("following pointer to {}", name);
             if name == orig_name {
@@ -166,8 +238,23 @@ impl<'gctx> SourceConfigMap<'gctx> {
                     cfg_loc
                 )
             }
-        };
+        }
+    }
 
+    /// Gets the [`Source`] for a given [`SourceId`].
+    pub fn load(&self, id: SourceId) -> CargoResult<Box<dyn Source + 'gctx>> {
+        debug!("loading: {}", id);
+
+        let Some(orig_name) = self.id2name.get(&id) else {
+            return self.load_with_local_overlay(id);
+        };
+        let (name, new_id) = self.resolve_replacement(orig_name)?;
+        // Nothing to replace if the chain ends at `id`'s own `[source]` table. A `[registries]`
+        // name is still wrapped in `ReplacedSource`, even if it resolves to `id`.
+        if new_id == id && self.cfgs.contains_key(name) {
+            return self.load_with_local_overlay(id);
+        }
+        let new_id = new_id.with_precise_from(id);
         let new_src = self.load_with_local_overlay(new_id)?;
         let old_src = id.load(self.gctx)?;
         if !new_src.supports_checksums() && old_src.supports_checksums() {
