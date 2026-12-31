@@ -61,6 +61,7 @@ commit-hash: [..]
 commit-date: [..]
 host: [HOST_TARGET]
 libgit2: [..] (sys:[..] [..])
+libssh2: [..]
 libcurl: [..] (sys:[..] [..])
 ...
 os: [..]

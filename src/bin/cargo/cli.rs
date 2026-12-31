@@ -6,6 +6,7 @@ use cargo::{CargoResult, drop_print, drop_println};
 use cargo_util_terminal::report::Level;
 use clap::builder::UnknownArgumentValueParser;
 use itertools::Itertools;
+use std::ffi::CStr;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fmt::Write;
@@ -215,11 +216,30 @@ pub fn get_version_string(is_verbose: bool) -> String {
         }
         writeln!(version_string, "host: {}", env!("RUST_HOST_TARGET")).unwrap();
         add_libgit2(&mut version_string);
+        add_libssh2(&mut version_string);
         add_curl(&mut version_string);
         add_ssl(&mut version_string);
         writeln!(version_string, "os: {}", os_info::get()).unwrap();
     }
     version_string
+}
+
+fn add_libssh2(version_string: &mut String) {
+    // libssh2-sys links libssh2 but does not expose this C API binding.
+    // Query the linked native library directly; this reports the actual vendored
+    // or system libssh2 version, not the libssh2-sys crate version.
+    unsafe extern "C" {
+        fn libssh2_version(required_version: libc::c_int) -> *const libc::c_char;
+    }
+    let version = unsafe {
+        let ptr = libssh2_version(0);
+        if ptr.is_null() {
+            "unknown".to_string()
+        } else {
+            CStr::from_ptr(ptr).to_string_lossy().into_owned()
+        }
+    };
+    writeln!(version_string, "libssh2: {version}").unwrap();
 }
 
 fn add_libgit2(version_string: &mut String) {
