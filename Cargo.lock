@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-util-schemas"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "divan",
  "jiff 1.0.0",
