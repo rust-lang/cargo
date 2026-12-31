@@ -14,6 +14,7 @@ use tracing::info;
 use url::Url;
 
 use crate::sources::git::utils::GitDatabase;
+use crate::sources::git::utils::gix_to_git2_oid;
 use crate::sources::git::utils::note_github_pull_request;
 use crate::sources::git::utils::reinitialize;
 use crate::sources::git::utils::set_checkout_config;
@@ -402,6 +403,33 @@ pub(crate) fn resolve_ref_with_libgit2(
         }
     };
     git2_to_gix_oid(id)
+}
+
+/// Checks if `repo` contains the object with this `oid`.
+pub(crate) fn contains_with_libgit2(repo: &git2::Repository, oid: gix::ObjectId) -> bool {
+    repo.revparse_single(&oid.to_string()).is_ok()
+}
+
+pub(crate) fn short_id_with_libgit2(
+    repo: &git2::Repository,
+    rev: gix::ObjectId,
+) -> CargoResult<String> {
+    let rev = gix_to_git2_oid(rev)?;
+    const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
+    let odb = repo.odb()?;
+    let mut len = MIN_ABBREV_LEN;
+    let mut hex = rev.to_string();
+    // quasi- re-implementation of
+    // https://github.com/libgit2/libgit2/blob/26055f5af74ab/src/libgit2/object.c#L523-L573
+    while len < hex.len() {
+        match odb.exists_prefix(rev, len) {
+            Ok(_) => break,
+            Err(err) if err.code() == git2::ErrorCode::Ambiguous => len += 1,
+            Err(err) => return Err(err.into()),
+        }
+    }
+    hex.truncate(len);
+    Ok(hex)
 }
 
 /// `git reset --hard` to the given `obj` for the `repo`.

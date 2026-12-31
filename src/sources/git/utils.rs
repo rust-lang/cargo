@@ -13,15 +13,19 @@ use tracing::debug;
 use url::Url;
 
 use crate::sources::git::cli::checkout_with_cli;
+use crate::sources::git::cli::contains_with_cli;
 use crate::sources::git::cli::fetch_with_cli;
 use crate::sources::git::cli::git_version;
 use crate::sources::git::cli::resolve_ref_with_cli;
+use crate::sources::git::cli::short_id_with_cli;
 use crate::sources::git::cli::should_checkout_with_cli;
 use crate::sources::git::cli::should_resolve_ref_with_cli;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::libgit2::checkout_with_libgit2;
+use crate::sources::git::libgit2::contains_with_libgit2;
 use crate::sources::git::libgit2::fetch_with_libgit2;
 use crate::sources::git::libgit2::resolve_ref_with_libgit2;
+use crate::sources::git::libgit2::short_id_with_libgit2;
 use crate::sources::git::oxide::fetch_with_gitoxide;
 use crate::sources::git::source::GitSource;
 use crate::sources::source::Source as _;
@@ -209,28 +213,21 @@ impl GitDatabase {
     ///
     /// Like [`git2::Object::short_id`]
     /// but ignores the user's `core.abbrev` git config.
-    pub fn to_short_id(&self, rev: gix::ObjectId) -> CargoResult<String> {
-        let rev = gix_to_git2_oid(rev)?;
-        const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
-        let odb = self.repo.odb()?;
-        let mut len = MIN_ABBREV_LEN;
-        let mut hex = rev.to_string();
-        // quasi- re-implementation of
-        // https://github.com/libgit2/libgit2/blob/26055f5af74ab/src/libgit2/object.c#L523-L573
-        while len < hex.len() {
-            match odb.exists_prefix(rev, len) {
-                Ok(_) => break,
-                Err(err) if err.code() == git2::ErrorCode::Ambiguous => len += 1,
-                Err(err) => return Err(err.into()),
-            }
+    pub fn to_short_id(&self, rev: gix::ObjectId, gctx: &GlobalContext) -> CargoResult<String> {
+        if should_resolve_ref_with_cli(gctx) {
+            short_id_with_cli(self.repo.path(), rev)
+        } else {
+            short_id_with_libgit2(&self.repo, rev)
         }
-        hex.truncate(len);
-        Ok(hex)
     }
 
     /// Checks if the database contains the object of this `oid`..
-    pub fn contains(&self, oid: gix::ObjectId) -> bool {
-        self.repo.revparse_single(&oid.to_string()).is_ok()
+    pub fn contains(&self, oid: gix::ObjectId, gctx: &GlobalContext) -> bool {
+        if should_resolve_ref_with_cli(gctx) {
+            contains_with_cli(self.repo.path(), oid)
+        } else {
+            contains_with_libgit2(&self.repo, oid)
+        }
     }
 
     /// [`resolve_ref`]s this reference with this database.
@@ -1397,6 +1394,62 @@ mod tests {
             assert_eq!(resolve(&f, r.clone()), expected, "{r:?}");
         }
     }
+
+    /// `contains` via libgit2, checked against the git CLI if installed.
+    fn contains(f: &ResolveFixture, oid: gix::ObjectId) -> bool {
+        let libgit2 = contains_with_libgit2(&f.repo, oid);
+        if git_version().is_some() {
+            let cli = contains_with_cli(f.repo.path(), oid);
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {oid}");
+        }
+        libgit2
+    }
+
+    /// `short_id` via libgit2, checked against the git CLI if installed.
+    fn short_id(f: &ResolveFixture, oid: gix::ObjectId) -> String {
+        let libgit2 = short_id_with_libgit2(&f.repo, oid).unwrap();
+        if git_version().is_some() {
+            let cli = short_id_with_cli(f.repo.path(), oid).unwrap();
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {oid}");
+        }
+        libgit2
+    }
+
+    #[test]
+    fn contains_cases() {
+        let f = resolve_fixture();
+        let tag = gix::ObjectId::try_from(f.annotated_tag.as_bytes()).unwrap();
+        let missing = rev_to_oid(FULL_SHA1).unwrap();
+        let cases = [
+            (f.first, true),
+            (f.second, true),
+            (tag, true),
+            (missing, false),
+        ];
+        for (oid, expected) in cases {
+            assert_eq!(contains(&f, oid), expected, "{oid}");
+        }
+    }
+
+    #[test]
+    fn short_id_cases() {
+        let f = resolve_fixture();
+        for oid in [f.first, f.second] {
+            assert_eq!(short_id(&f, oid), oid.to_string()[..7], "{oid}");
+        }
+    }
+
+    #[test]
+    fn short_id_ambiguous_prefix() {
+        let f = resolve_fixture();
+        // Both blob ids start with `6a9bdd0`.
+        let a = f.repo.blob(b"cargo-5063").unwrap();
+        let b = f.repo.blob(b"cargo-8732").unwrap();
+        for id in [a, b] {
+            let oid = gix::ObjectId::try_from(id.as_bytes()).unwrap();
+            assert_eq!(short_id(&f, oid), oid.to_string()[..8], "{oid}");
+        }
+    }
 }
 
 /// Parses a full hex object ID
@@ -1415,6 +1468,6 @@ pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
 /// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
 ///
 /// Temporary while migrating off libgit2; see #17824.
-fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+pub(crate) fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
     Ok(git2::Oid::from_bytes(id.as_slice())?)
 }

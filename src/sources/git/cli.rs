@@ -390,6 +390,31 @@ pub(crate) fn resolve_ref_with_cli(
         .ok_or_else(|| anyhow::format_err!("unexpected `git rev-parse` output: `{stdout}`"))
 }
 
+/// Like [`contains_with_libgit2`] but with the `git` CLI.
+///
+/// [`contains_with_libgit2`]: super::libgit2::contains_with_libgit2
+pub(crate) fn contains_with_cli(git_dir: &Path, oid: gix::ObjectId) -> bool {
+    let mut cmd = local_git_cmd(git_dir, git_version());
+    cmd.env("GIT_DIR", git_dir)
+        .cwd(git_dir)
+        .args(&["cat-file", "-e"])
+        .arg(oid.to_string());
+    cmd.output().is_ok_and(|out| out.status.success())
+}
+
+/// Like [`short_id_with_libgit2`] but with the `git` CLI.
+///
+/// [`short_id_with_libgit2`]: super::libgit2::short_id_with_libgit2
+pub(crate) fn short_id_with_cli(git_dir: &Path, rev: gix::ObjectId) -> CargoResult<String> {
+    let mut cmd = local_git_cmd(git_dir, git_version());
+    cmd.env("GIT_DIR", git_dir)
+        .cwd(git_dir)
+        .args(&["rev-parse", "--short=7"])
+        .arg(rev.to_string());
+    let output = cmd.exec_with_output()?;
+    Ok(std::str::from_utf8(&output.stdout)?.trim().to_string())
+}
+
 /// The error for a reference that doesn't exist, worded as libgit2 words it.
 fn not_found(gitref: &GitReference) -> anyhow::Error {
     match gitref {
