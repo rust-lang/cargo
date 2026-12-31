@@ -2,10 +2,11 @@
 //!
 //! Tests for message caching can be found in `cache_messages`.
 
-use crate::prelude::*;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::{Project, process, project};
 use cargo_util::ProcessError;
+
+use crate::prelude::*;
 
 /// Captures the actual diagnostics displayed by rustc. This is done to avoid
 /// relying on the exact message formatting in rustc.
@@ -73,7 +74,7 @@ fn deduplicate_messages_basic() {
         "{}\
 [WARNING] `foo` (lib) generated 1 warning[..]
 [WARNING] `foo` (lib test) generated 1 warning (1 duplicate)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/lib.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 ",
         rustc_message
@@ -122,7 +123,7 @@ fn deduplicate_messages_mismatched_warnings() {
 [WARNING] `foo` (lib) generated 1 warning[..]
 {}\
 [WARNING] `foo` (lib test) generated 2 warnings (1 duplicate)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] unittests src/lib.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 ",
         lib_output, lib_test_output

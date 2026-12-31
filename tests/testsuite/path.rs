@@ -2,12 +2,12 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
-use cargo_test_support::{basic_lib_manifest, basic_manifest, main_file, project};
-use cargo_test_support::{sleep_ms, t};
+use cargo_test_support::{basic_lib_manifest, basic_manifest, main_file, project, t};
+
+use crate::prelude::*;
 
 #[cargo_test]
 // I have no idea why this is failing spuriously on Windows;
@@ -79,7 +79,7 @@ fn cargo_compile_with_nested_deps_shorthand() {
 [COMPILING] baz v0.5.0 ([ROOT]/foo/bar/baz)
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -105,7 +105,7 @@ test passed
     p.cargo("build -p baz")
         .with_stderr_data(str![[r#"
 [COMPILING] baz v0.5.0 ([ROOT]/foo/bar/baz)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -114,7 +114,7 @@ test passed
         .with_stderr_data(str![[r#"
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -210,7 +210,7 @@ fn cargo_compile_with_root_dev_deps_with_testing() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] unittests src/main.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 
 "#]])
@@ -279,7 +279,7 @@ fn cargo_compile_with_transitive_dev_deps() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -321,12 +321,11 @@ fn no_rebuild_dependency() {
 [LOCKING] 1 package to highest compatible version
 [CHECKING] bar v0.5.0 ([ROOT]/foo/bar)
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
 
-    sleep_ms(1000);
     p.change_file(
         "src/main.rs",
         r#"
@@ -334,11 +333,12 @@ fn no_rebuild_dependency() {
             fn main() { bar::bar(); }
         "#,
     );
+    p.root().join("src/main.rs").move_into_the_future();
     // Don't compile bar, but do recompile foo.
     p.cargo("check")
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -391,36 +391,32 @@ fn deep_dependencies_trigger_rebuild() {
 [CHECKING] baz v0.5.0 ([ROOT]/foo/baz)
 [CHECKING] bar v0.5.0 ([ROOT]/foo/bar)
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
     p.cargo("check")
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
 
     // Make sure an update to baz triggers a rebuild of bar
-    //
-    // We base recompilation off mtime, so sleep for at least a second to ensure
-    // that this write will change the mtime.
-    sleep_ms(1000);
+    p.root().move_into_the_past();
+    p.build_dir().move_into_the_past();
     p.change_file("baz/src/baz.rs", r#"pub fn baz() { println!("hello!"); }"#);
-    sleep_ms(1000);
     p.cargo("check")
         .with_stderr_data(str![[r#"
 [CHECKING] baz v0.5.0 ([ROOT]/foo/baz)
 [CHECKING] bar v0.5.0 ([ROOT]/foo/bar)
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
 
     // Make sure an update to bar doesn't trigger baz
-    sleep_ms(1000);
     p.change_file(
         "bar/src/bar.rs",
         r#"
@@ -428,12 +424,12 @@ fn deep_dependencies_trigger_rebuild() {
             pub fn bar() { println!("hello!"); baz::baz(); }
         "#,
     );
-    sleep_ms(1000);
+    p.root().join("bar/src/bar.rs").move_into_the_future();
     p.cargo("check")
         .with_stderr_data(str![[r#"
 [CHECKING] bar v0.5.0 ([ROOT]/foo/bar)
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -485,14 +481,14 @@ fn no_rebuild_two_deps() {
 [COMPILING] baz v0.5.0 ([ROOT]/foo/baz)
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
     assert!(p.bin("foo").is_file());
     p.cargo("build")
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -531,19 +527,19 @@ fn nested_deps_recompile() {
 [LOCKING] 1 package to highest compatible version
 [CHECKING] bar v0.5.0 ([ROOT]/foo/src/bar)
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
-    sleep_ms(1000);
 
     p.change_file("src/main.rs", r#"fn main() {}"#);
+    p.root().join("src/main.rs").move_into_the_future();
 
     // This shouldn't recompile `bar`
     p.cargo("check")
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -619,9 +615,8 @@ fn path_bases_not_stable() {
 
     p.cargo("build")
         .with_status(101)
-        .with_stderr_data(
-            "\
-[ERROR] failed to parse manifest at `[..]/foo/Cargo.toml`
+        .with_stderr_data(str![[r#"
+[ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
   resolving path dependency bar
@@ -632,8 +627,8 @@ Caused by:
   The package requires the Cargo feature called `path-bases`, but that feature is not stabilized in this version of Cargo ([..]).
   Consider trying a newer version of Cargo (this may require the nightly release).
   See https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#path-bases for more information about the status of this feature.
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -922,8 +917,7 @@ fn workspace_builtin_base_not_a_workspace() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
@@ -931,8 +925,8 @@ Caused by:
 
 Caused by:
   failed to find a workspace root
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1013,17 +1007,16 @@ fn unknown_base() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
-[ERROR] failed to parse manifest at `[..]/foo/Cargo.toml`
+        .with_stderr_data(str![[r#"
+[ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
   resolving path dependency bar
 
 Caused by:
   path base `test` is undefined. You must add an entry for `test` in the Cargo configuration [path-bases] table.
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1050,17 +1043,16 @@ fn base_without_path() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
-[ERROR] failed to parse manifest at `[..]/foo/Cargo.toml`
+        .with_stderr_data(str![[r#"
+[ERROR] failed to parse manifest at `[ROOT]/foo/Cargo.toml`
 
 Caused by:
   resolving path dependency bar
 
 Caused by:
   `base` can only be used with path dependencies
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1087,17 +1079,14 @@ fn invalid_base() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] invalid character `^` in path base name: `^^not-valid^^`, the first character must be a Unicode XID start character (most letters or `_`)
-       
-       
-  --> Cargo.toml:10:23
+  --> Cargo.toml:10:32
    |
 10 |                 bar = { base = '^^not-valid^^', path = 'bar' }
-   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-",
-        )
+   |                                ^^^^^^^^^^^^^^^
+
+"#]])
         .run();
 }
 
@@ -1172,13 +1161,12 @@ fn self_dependency_using_base() {
     p.cargo("build")
         .masquerade_as_nightly_cargo(&["path-bases"])
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] cyclic package dependency: package `foo v0.1.0 ([ROOT]/foo)` depends on itself. Cycle:
 package `foo v0.1.0 ([ROOT]/foo)`
     ... which satisfies path dependency `foo` of package `foo v0.1.0 ([ROOT]/foo)`
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1369,7 +1357,7 @@ fn path_dep_build_cmd() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1390,7 +1378,7 @@ fn path_dep_build_cmd() {
         .with_stderr_data(str![[r#"
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1438,7 +1426,7 @@ fn dev_deps_no_rebuild_lib() {
         .with_stderr_data(str![[r#"
 [LOCKING] 1 package to highest compatible version
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1447,7 +1435,7 @@ fn dev_deps_no_rebuild_lib() {
         .with_stderr_data(str![[r#"
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] unittests src/lib.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 
 "#]])
@@ -1506,7 +1494,7 @@ fn custom_target_no_rebuild() {
         .with_stderr_data(str![[r#"
 [CHECKING] a v0.5.0 ([ROOT]/foo/a)
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1519,7 +1507,7 @@ fn custom_target_no_rebuild() {
         .env("CARGO_TARGET_DIR", "target_moved")
         .with_stderr_data(str![[r#"
 [CHECKING] b v0.5.0 ([ROOT]/foo/b)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1573,7 +1561,7 @@ fn override_and_depend() {
 [CHECKING] a2 v0.5.0 ([ROOT]/foo/a)
 [CHECKING] a1 v0.5.0 ([ROOT]/foo/a)
 [CHECKING] b v0.5.0 ([ROOT]/foo/b)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1698,7 +1686,7 @@ fn workspace_produces_rlib() {
 
     p.cargo("build").run();
 
-    assert!(p.root().join("target/debug/libtop.rlib").is_file());
+    assert!(!p.root().join("target/debug/libtop.rlib").is_file());
     assert!(!p.root().join("target/debug/libfoo.rlib").is_file());
 }
 
@@ -1932,14 +1920,13 @@ fn path_dep_wrong_package_name() {
 
     p.cargo("check")
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] no matching package named `definitely_not_bar` found
 location searched: [ROOT]/foo/bar
 required by package `foo v0.1.0 ([ROOT]/foo)`
 [HELP] package `bar` exists at `[ROOT]/foo/bar`
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -1972,14 +1959,13 @@ fn path_dep_package_in_subdirectory() {
 
     p.cargo("check")
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] no matching package named `definitely_not_bar` found
 location searched: [ROOT]/foo/bar
 required by package `foo v0.1.0 ([ROOT]/foo)`
 [HELP] package `definitely_not_bar` exists at `[ROOT]/foo/bar/definitely_not_bar`
-",
-        )
+
+"#]])
         .run();
 }
 
@@ -2022,14 +2008,13 @@ fn path_dep_other_packages_nearby() {
 
     p.cargo("check")
         .with_status(101)
-        .with_stderr_data(
-            "\
+        .with_stderr_data(str![[r#"
 [ERROR] no matching package named `definitely_not_bar` found
 location searched: [ROOT]/foo/bar
 required by package `foo v0.1.0 ([ROOT]/foo)`
 [HELP] package `alice` exists at `[ROOT]/foo/bar/alice`
 [HELP] package `bob` exists at `[ROOT]/foo/bar/bob`
-",
-        )
+
+"#]])
         .run();
 }

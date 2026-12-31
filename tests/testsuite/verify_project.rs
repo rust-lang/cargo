@@ -1,7 +1,8 @@
 //! Tests for the `cargo verify-project` command.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_bin_manifest, main_file, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn cargo_verify_project_path_to_cargo_toml_relative() {

@@ -1,7 +1,8 @@
-use crate::command_prelude::*;
 use anyhow::bail;
 use cargo::{CargoResult, drop_println};
 use serde::Serialize;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("locate-project")

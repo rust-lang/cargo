@@ -1,9 +1,6 @@
 use cargo::util::GlobalContext;
 use cargo::workspace::Dependency;
 use cargo::workspace::dependency::DepKind;
-use snapbox::assert_data_eq;
-use snapbox::str;
-
 use resolver_tests::{
     helpers::{
         ToDep, ToPkgId, assert_contains, assert_same, dep, dep_kind, dep_loc, dep_req, loc_names,
@@ -11,6 +8,8 @@ use resolver_tests::{
     },
     pkg, resolve, resolve_with_global_context,
 };
+use snapbox::assert_data_eq;
+use snapbox::str;
 
 #[test]
 #[should_panic(expected = "assertion failed: !name.is_empty()")]

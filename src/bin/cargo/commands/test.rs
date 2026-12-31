@@ -1,5 +1,6 @@
-use crate::command_prelude::*;
 use cargo::ops;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("test")
@@ -53,6 +54,7 @@ pub fn cli() -> Command {
         .arg_features()
         .arg_jobs()
         .arg_unsupported_keep_going()
+        .arg_debug("Build artifacts in debug mode instead of test mode")
         .arg_release("Build artifacts in release mode, with optimizations")
         .arg_profile("Build artifacts with the specified profile")
         .arg_target_tuple("Build for the target tuple")

@@ -1,15 +1,17 @@
-use crate::cli;
-use crate::command_prelude::*;
-use crate::util::data_structures::HashSet;
+use std::str::FromStr;
+
 use anyhow::{bail, format_err};
 use cargo::ops::Packages;
 use cargo::ops::cargo_tree::{self, DisplayDepth, EdgeKind};
 use cargo::util::CargoResult;
 use cargo::util::print_available_packages;
 use cargo::workspace::dependency::DepKind;
+use cargo_util::collections::HashSet;
 use cargo_util_terminal::report::Level;
 use clap_complete::ArgValueCandidates;
-use std::str::FromStr;
+
+use crate::cli;
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("tree")

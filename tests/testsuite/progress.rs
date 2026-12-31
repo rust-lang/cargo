@@ -1,9 +1,10 @@
 //! Tests for progress bar.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn bad_progress_config_unknown_when() {
@@ -106,7 +107,7 @@ fn always_shows_progress() {
         .with_stderr_data(
             str![[r#"
 [BUILDING] [..] [..]/4: [..]
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 ...
 "#]]
             .unordered(),

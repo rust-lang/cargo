@@ -1,12 +1,13 @@
 //! Tests for `cargo-features = ["different-binary-name"]`.
 
-use crate::prelude::*;
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::install::assert_has_not_installed_exe;
 use cargo_test_support::is_nightly;
 use cargo_test_support::paths;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn gated() {
@@ -112,7 +113,7 @@ fn binary_name1() {
         .masquerade_as_nightly_cargo(&["different-binary-name"])
         .with_stderr_data(str![[r#"
 [FRESH] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -194,7 +195,7 @@ fn binary_name2() {
         .masquerade_as_nightly_cargo(&["different-binary-name"])
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 [RUNNING] unittests src/main.rs (target/debug/build/foo/[HASH]/out/foo-[..][EXE])
 
 "#]])

@@ -1,4 +1,3 @@
-use crate::util::data_structures::HashMap;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -8,15 +7,18 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use anyhow::Context as _;
-use cargo_util_schemas::manifest::RustVersion;
+use cargo_util::collections::HashMap;
+use cargo_util_schemas::core::CrateType;
 use cargo_util_schemas::manifest::{Hints, TomlManifest, TomlProfiles};
+use cargo_util_schemas::manifest::{InheritableField, RustVersion, TomlPackage, VecStringOrBool};
 use semver::Version;
 use serde::Serialize;
 use serde::ser;
 use url::Url;
 
+use crate::compiler::CompileKind;
+use crate::compiler::CrateTypeExt as _;
 use crate::compiler::rustdoc::RustdocScrapeExamples;
-use crate::compiler::{CompileKind, CrateType};
 use crate::resolver::ResolveBehavior;
 use crate::util::errors::*;
 use crate::util::interning::InternedString;
@@ -533,10 +535,98 @@ impl Manifest {
             normalized_toml,
             summary,
 
+            targets,
+            default_kind,
+            forced_kind,
+            links,
+            warnings: Warnings::new(),
+            exclude,
+            include,
+            metadata,
+            custom_metadata,
+            publish,
+            replace,
+            patch,
+            workspace,
+            unstable_features,
+            edition,
+            rust_version,
+            im_a_teapot,
+            default_run,
+            metabuild,
+            resolve_behavior,
+            lint_rustflags,
+            hints,
+            embedded,
+        }
+    }
+
+    /// Creates a synthetic Manifest to represent a builtin package
+    ///
+    /// This allows the resolver to complete when `rust-src` is not present. The package is
+    /// discarded at unit generation.
+    pub fn synthetic_builtin(id: PackageId) -> CargoResult<Self> {
+        assert!(id.source_id().is_builtin());
+        let contents = None;
+        let document = None;
+        let original_toml = None;
+        let normalized_toml = Rc::new(TomlManifest {
+            package: Some(Box::new(TomlPackage {
+                name: Some(id.name().as_str().parse()?),
+                version: Some(InheritableField::Value(id.version().clone())),
+                edition: Some(InheritableField::Value("2024".to_string())),
+                publish: Some(InheritableField::Value(VecStringOrBool::Bool(false))),
+                ..Default::default()
+            })),
+            ..Default::default()
+        });
+        let summary = Summary::new(id, Vec::new(), &BTreeMap::new(), None::<String>, None)?;
+        let default_kind = None;
+        let forced_kind = None;
+        // Packages without any Targets are automatically skipped during unit generation
+        let targets = vec![];
+        let exclude = vec![];
+        let include = vec![];
+        let links = None;
+        let metadata = ManifestMetadata {
+            authors: Vec::new(),
+            keywords: Vec::new(),
+            categories: Vec::new(),
+            license: None,
+            license_file: None,
+            description: None,
+            readme: None,
+            homepage: None,
+            repository: None,
+            documentation: None,
+            badges: BTreeMap::new(),
+            links: None,
+            rust_version: None,
+        };
+        let custom_metadata = None;
+        let publish = None;
+        let replace = vec![];
+        let patch = HashMap::default();
+        let workspace = WorkspaceConfig::Member { root: None };
+        let unstable_features = Features::default();
+        let edition = Edition::Edition2024;
+        let rust_version = None;
+        let im_a_teapot = None;
+        let default_run = None;
+        let metabuild = None;
+        let resolve_behavior = None;
+        let lint_rustflags = vec![];
+        let hints = None;
+        let embedded = false;
+        Ok(Manifest::new(
+            contents,
+            document,
+            original_toml,
+            normalized_toml,
+            summary,
             default_kind,
             forced_kind,
             targets,
-            warnings: Warnings::new(),
             exclude,
             include,
             links,
@@ -556,7 +646,7 @@ impl Manifest {
             lint_rustflags,
             hints,
             embedded,
-        }
+        ))
     }
 
     /// The raw contents of the original TOML
@@ -838,15 +928,15 @@ impl Target {
                 bin_name: None,
                 src_path,
                 required_features: None,
+                tested: true,
+                benched: true,
                 doc: false,
                 doctest: false,
                 harness: true,
                 for_host: false,
                 proc_macro: false,
-                doc_scrape_examples: RustdocScrapeExamples::Unset,
                 edition,
-                tested: true,
-                benched: true,
+                doc_scrape_examples: RustdocScrapeExamples::Unset,
             }),
         }
     }

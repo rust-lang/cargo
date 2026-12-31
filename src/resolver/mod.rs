@@ -58,24 +58,25 @@
 //! that we're implementing something that probably shouldn't be allocating all
 //! over the place.
 
-use crate::util::data_structures::{HashMap, HashSet};
-use rustc_hash::FxBuildHasher;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use tracing::{debug, trace};
 
-use crate::context::GlobalContext;
-use crate::util::errors::CargoResult;
-use crate::util::network::PollExt;
-use crate::workspace::PackageIdSpec;
-use crate::workspace::{Dependency, PackageId, Registry, Summary};
+use cargo_util::collections::{HashMap, HashSet};
+use itertools::Itertools;
+use rustc_hash::FxBuildHasher;
+use tracing::{debug, trace};
 
 use self::context::ResolverContext;
 use self::dep_cache::RegistryQueryer;
 use self::features::RequestedFeatures;
 use self::types::{ConflictMap, ConflictReason, DepsFrame};
 use self::types::{FeaturesSet, RcVecIter, RemainingDeps, ResolverProgress};
+use crate::context::GlobalContext;
+use crate::util::errors::CargoResult;
+use crate::util::network::PollExt;
+use crate::workspace::PackageIdSpec;
+use crate::workspace::{Dependency, PackageId, Registry, Summary};
 
 pub use self::errors::{ActivateError, ActivateResult, ResolveError};
 pub use self::features::{CliFeatures, ForceAllTargets, HasDevUnits};
@@ -981,7 +982,7 @@ fn find_candidate(
             trace!(
                 "{} = \"{}\" skip as not solving {}: {:?}",
                 frame.dep.package_name(),
-                frame.dep.version_req(),
+                frame.dep.version_req_display(),
                 parent.package_id(),
                 conflicting_activations
             );
@@ -1063,6 +1064,16 @@ fn check_cycles(resolve: &Resolve) -> CargoResult<()> {
 /// particular, we don't store paths of path dependencies. That means that
 /// *different* packages may collide in the lock file, hence this check.
 fn check_duplicate_pkgs_in_lockfile(resolve: &Resolve) -> CargoResult<()> {
+    // Fast path for the common case, where we don't have the same name/version from multiple
+    // sources that would require the source to disambiguate.
+    if resolve
+        .iter()
+        .tuple_windows()
+        .all(|(a, b)| a.name() != b.name() || a.version() != b.version())
+    {
+        return Ok(());
+    }
+
     let mut unique_pkg_ids = HashMap::default();
     let state = encode::EncodeState::new(resolve);
     for pkg_id in resolve.iter() {

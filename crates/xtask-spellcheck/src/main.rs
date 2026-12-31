@@ -2,15 +2,16 @@
 #![allow(clippy::print_stderr)]
 #![allow(clippy::print_stdout)]
 
-use anyhow::Result;
-use cargo_metadata::{Metadata, MetadataCommand};
-use clap::{Arg, ArgAction};
-use semver::Version;
 use std::{
     env, io,
     path::{Path, PathBuf},
     process::Command,
 };
+
+use anyhow::Result;
+use cargo_metadata::{Metadata, MetadataCommand};
+use clap::{Arg, ArgAction};
+use semver::Version;
 
 const BIN_NAME: &str = "typos";
 const PKG_NAME: &str = "typos-cli";

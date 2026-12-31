@@ -2,10 +2,11 @@
 
 use std::env;
 
-use crate::prelude::*;
-use crate::utils::tools::echo_subcommand;
 use cargo_test_support::str;
 use cargo_test_support::{basic_bin_manifest, project};
+
+use crate::prelude::*;
+use crate::utils::tools::echo_subcommand;
 
 #[cargo_test]
 fn alias_incorrect_config_type() {
@@ -25,7 +26,7 @@ fn alias_incorrect_config_type() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [ERROR] invalid configuration for key `alias.b-cargo-test`
-expected a list, but found a integer for `alias.b-cargo-test` in [ROOT]/foo/.cargo/config.toml
+expected a string or array of strings, but found a integer for `alias.b-cargo-test` in [ROOT]/foo/.cargo/config.toml
 
 "#]])
         .run();
@@ -81,10 +82,7 @@ fn alias_malformed_config_list() {
     p.cargo("b-cargo-test -v")
         .with_status(101)
         .with_stderr_data(str![[r#"
-[ERROR] error in [ROOT]/foo/.cargo/config.toml: failed to parse config at `alias.b-cargo-test[0]`
-
-Caused by:
-  invalid type: integer `1`, expected a string
+[ERROR] error in [ROOT]/foo/.cargo/config.toml: `alias.b-cargo-test` expected string, but found a integer
 
 "#]])
         .run();
@@ -108,7 +106,7 @@ fn alias_config() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -133,7 +131,7 @@ fn dependent_alias() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -155,7 +153,7 @@ fn builtin_alias_shadowing_external_subcommand() {
         .env("PATH", &path)
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] unittests src/main.rs (target/debug/build/foo/[HASH]/out/foo-[HASH][EXE])
 
 "#]])
@@ -185,10 +183,10 @@ fn alias_shadowing_external_subcommand() {
         .env("PATH", &path)
         .with_stderr_data(str![[r#"
 [WARNING] user-defined alias `echo` is shadowing an external subcommand found at `[ROOT]/cargo-echo/target/debug/cargo-echo[EXE]`
-  |
-  = [NOTE] this was previously accepted but will become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/10049>
+ |
+ = [NOTE] this was previously accepted but will become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/10049>
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -220,8 +218,8 @@ fn default_args_alias() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [WARNING] user-defined alias `echo` is shadowing an external subcommand found at `[ROOT]/cargo-echo/target/debug/cargo-echo[EXE]`
-  |
-  = [NOTE] this was previously accepted but will become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/10049>
+ |
+ = [NOTE] this was previously accepted but will become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/10049>
 [ERROR] alias echo has unresolvable recursive definition: echo -> echo
 
 "#]])
@@ -232,8 +230,8 @@ fn default_args_alias() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [WARNING] user-defined alias `echo` is shadowing an external subcommand found at `[ROOT]/cargo-echo/target/debug/cargo-echo[EXE]`
-  |
-  = [NOTE] this was previously accepted but will become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/10049>
+ |
+ = [NOTE] this was previously accepted but will become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/10049>
 [ERROR] alias test-1 has unresolvable recursive definition: test-1 -> echo -> echo
 
 "#]])
@@ -244,7 +242,7 @@ fn default_args_alias() {
         .with_stderr_data(str![[r#"
 [WARNING] user-defined alias `build` is ignored, because it is shadowed by a built-in command
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -349,7 +347,7 @@ fn alias_cannot_shadow_builtin_command() {
         .with_stderr_data(str![[r#"
 [WARNING] user-defined alias `build` is ignored, because it is shadowed by a built-in command
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -372,7 +370,7 @@ fn alias_override_builtin_alias() {
     p.cargo("b")
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] `target/debug/foo[EXE]`
 
 "#]])
@@ -407,7 +405,7 @@ fn global_options_with_alias() {
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo --edition=2015 src/lib.rs [..]
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -481,6 +479,196 @@ fn alias_no_subcommand() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [ERROR] subcommand is required, add a subcommand to the command alias `alias.a`
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn layered_string_alias() {
+    let echo = echo_subcommand();
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [alias]
+                zza = "echo demarcation"
+                zzb = "echo in parent"
+            "#,
+        )
+        .file(
+            "child/.cargo/config.toml",
+            r#"
+                [alias]
+                zzb = "echo in child"
+            "#,
+        )
+        .build();
+
+    let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    paths.push(echo.target_debug_dir());
+    let path = env::join_paths(paths).unwrap();
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+echo in child
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in child
+
+"#]])
+        .run();
+
+    let var_key = "CARGO_ALIAS_ZZB";
+    let var_value = "echo in env";
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+echo in env
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in child
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn layered_list_alias() {
+    let echo = echo_subcommand();
+    let p = project()
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [alias]
+                zza = "echo demarcation"
+                zzb = ["echo", "in", "parent"]
+            "#,
+        )
+        .file(
+            "child/.cargo/config.toml",
+            r#"
+                [alias]
+                zzb = ["echo", "in", "child"]
+            "#,
+        )
+        .build();
+
+    let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    paths.push(echo.target_debug_dir());
+    let path = env::join_paths(paths).unwrap();
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+echo in child
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in child
+
+"#]])
+        .run();
+
+    let var_key = "CARGO_ALIAS_ZZB";
+    let var_value = "echo in env";
+
+    p.cargo("zzb")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+echo in env
+
+"#]])
+        .run();
+
+    p.cargo("--list")
+        .cwd("child")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
+    zzb                  alias: echo in child
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn env_alias() {
+    let echo = echo_subcommand();
+    let p = project()
+        .file("Cargo.toml", &basic_bin_manifest("foo"))
+        .file("src/main.rs", "fn main() {}")
+        .file(
+            ".cargo/config.toml",
+            r#"
+                [alias]
+                zza = "echo demarcation"
+            "#,
+        )
+        .build();
+
+    let mut paths: Vec<_> = env::split_paths(&env::var_os("PATH").unwrap_or_default()).collect();
+    paths.push(echo.target_debug_dir());
+    let path = env::join_paths(paths).unwrap();
+
+    let var_key = "CARGO_ALIAS_ZZB";
+    let var_value = "echo in env";
+
+    p.cargo("zzb")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+echo in env
+
+"#]])
+        .run();
+
+    // Known issue in config that we can't enumerate env-only tables
+    p.cargo("--list")
+        .env("PATH", &path)
+        .env(var_key, var_value)
+        .with_stdout_data(str![[r#"
+Installed Commands:
+...
+    zza                  alias: echo demarcation
 
 "#]])
         .run();

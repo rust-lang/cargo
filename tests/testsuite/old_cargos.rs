@@ -12,13 +12,14 @@
 
 use std::fs;
 
-use crate::prelude::*;
-use crate::utils::cargo_exe;
 use cargo::CargoResult;
 use cargo_test_support::registry::{self, Dependency, Package};
 use cargo_test_support::{execs, paths, process, project, rustc_host, str};
 use cargo_util::{ProcessBuilder, ProcessError};
 use semver::Version;
+
+use crate::prelude::*;
+use crate::utils::cargo_exe;
 
 fn tc_process(cmd: &str, toolchain: &str) -> ProcessBuilder {
     let mut p = if toolchain == "this" {
@@ -662,7 +663,7 @@ fn index_cache_rebuild() {
 [DOWNLOADED] bar v1.0.1 (registry `dummy-registry`)
 [CHECKING] bar v1.0.1
 [CHECKING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -724,7 +725,7 @@ fn avoids_split_debuginfo_collision() {
         .with_stderr_data(str![[r#"
 [WARNING] no edition set: defaulting to the 2015 edition while the latest is [..]
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

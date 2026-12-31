@@ -3,11 +3,12 @@
 //! Note that these tests will generally require setting `CARGO_CONTAINER_TESTS`
 //! or `CARGO_PUBLIC_NETWORK_TESTS`.
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::containers::Container;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test(container_test)]
 fn self_signed_should_fail() {

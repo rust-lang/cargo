@@ -2,12 +2,12 @@
 
 use std::thread::JoinHandle;
 
-use crate::prelude::*;
 use cargo::util::cache_lock::{CacheLockMode, CacheLocker};
 use cargo_test_support::paths;
 use cargo_test_support::{retry, thread_wait_timeout, threaded_timeout};
 
 use crate::config::GlobalContextBuilder;
+use crate::prelude::*;
 
 /// Helper to verify that it is OK to acquire the given lock (it shouldn't block).
 fn verify_lock_is_ok(mode: CacheLockMode) {
@@ -319,7 +319,7 @@ fn mutate_err_is_atomic() {
     // succeeds, but the second one fails, that the first lock is released.
     let gctx = GlobalContextBuilder::new().build();
     let locker = CacheLocker::new();
-    let cargo_home = gctx.home().as_path_unlocked();
+    let cargo_home = gctx.cargo_home().as_path_unlocked();
     let cache_path = cargo_home.join(".package-cache");
     // This is a hacky way to force an error acquiring the download lock. By
     // making it a directory, it is unable to open it.

@@ -3,11 +3,12 @@
 use std::cmp;
 use std::time::{Duration, Instant};
 
-use crate::context::ProgressWhen;
-use crate::util::{CargoResult, GlobalContext};
 use anstyle_progress::TermProgress;
 use cargo_util_terminal::Shell;
 use unicode_width::UnicodeWidthChar;
+
+use crate::context::ProgressWhen;
+use crate::util::{CargoResult, GlobalContext};
 
 /// CLI progress bar.
 ///
@@ -288,12 +289,8 @@ impl State {
         // Only update if the line has changed.
         if shell.is_cleared() || self.last_line.as_ref() != Some(&line) {
             shell.set_needs_clear(false);
-            shell.transient_status(&self.name)?;
-            if let Some(tb) = report {
-                write!(shell.err(), "{line}{tb}\r")?;
-            } else {
-                write!(shell.err(), "{line}\r")?;
-            }
+            let tb = report.unwrap_or(StatusValue::None);
+            shell.transient_status(&self.name, format_args!("{line}{tb}\r"))?;
             self.last_line = Some(line);
             shell.set_needs_clear(true);
         }
@@ -559,8 +556,8 @@ impl std::fmt::Display for StatusValue {
 fn test_progress_status() {
     let format = Format {
         style: ProgressStyle::Ratio,
-        max_print: 40,
         max_width: 60,
+        max_print: 40,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };
@@ -634,8 +631,8 @@ fn test_progress_status() {
 fn test_progress_status_percentage() {
     let format = Format {
         style: ProgressStyle::Percentage,
-        max_print: 40,
         max_width: 60,
+        max_print: 40,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };
@@ -661,8 +658,8 @@ fn test_progress_status_percentage() {
 fn test_progress_status_too_short() {
     let format = Format {
         style: ProgressStyle::Percentage,
-        max_print: 25,
         max_width: 25,
+        max_print: 25,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };
@@ -673,8 +670,8 @@ fn test_progress_status_too_short() {
 
     let format = Format {
         style: ProgressStyle::Percentage,
-        max_print: 24,
         max_width: 24,
+        max_print: 24,
         term_integration: TerminalIntegration::new(false),
         unicode: true,
     };

@@ -1,7 +1,7 @@
 [package]
 name = "cargo-util"
-version = "0.3.0"
-rust-version = "1.99"  # MSRV:1
+version = "0.4.0"
+rust-version = "1.100"  # MSRV:1
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -12,8 +12,10 @@ anyhow.workspace = true
 filetime.workspace = true
 hex.workspace = true
 ignore.workspace = true
+indexmap.workspace = true
 portable-atomic.workspace = true
 jobserver.workspace = true
+rustc-hash.workspace = true
 same-file.workspace = true
 sha2.workspace = true
 shell-escape.workspace = true

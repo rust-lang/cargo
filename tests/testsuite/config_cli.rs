@@ -1,16 +1,16 @@
 //! Tests for the --config CLI option.
 
-use cargo::util::data_structures::HashMap;
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths;
 use cargo_test_support::str;
+use cargo_util::collections::HashMap;
 
 use super::config::{
     GlobalContextBuilder, assert_error, read_output, write_config_at, write_config_toml,
 };
+use crate::prelude::*;
 
 #[cargo_test]
 fn basic() {
@@ -481,6 +481,28 @@ fn no_comments() {
 a.b = "c"` includes non-whitespace decoration
 "#]],
     );
+
+    let gctx = GlobalContextBuilder::new()
+        .config_arg("a.b = \"c\"\n# exactly")
+        .build_err();
+    assert_error(
+        gctx.unwrap_err(),
+        str![[r#"
+--config argument `a.b = "c"
+# exactly` includes non-whitespace decoration
+"#]],
+    );
+
+    let gctx = GlobalContextBuilder::new()
+        .config_arg("a.b = [\"c\", # exactly\n]")
+        .build_err();
+    assert_error(
+        gctx.unwrap_err(),
+        str![[r#"
+--config argument `a.b = ["c", # exactly
+]` includes non-whitespace decoration
+"#]],
+    );
 }
 
 #[cargo_test]
@@ -520,7 +542,7 @@ Caused by:
   failed to merge key `foo` between --config cli option and --config cli option
 
 Caused by:
-  failed to merge config value from `--config cli option` into `--config cli option`: expected string, but found array
+  failed to merge config value from `--config cli option` into `--config cli option`: expected array, but found string
 "#]],
     );
 }

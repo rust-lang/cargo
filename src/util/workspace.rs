@@ -1,14 +1,16 @@
+use std::fmt::Write;
+use std::path::Path;
+use std::path::PathBuf;
+
+use anyhow::bail;
+use cargo_util::ProcessBuilder;
+use cargo_util::paths::normalize_path;
+
 use crate::compiler::Unit;
 use crate::ops::CompileOptions;
 use crate::util::CargoResult;
 use crate::workspace::manifest::TargetSourcePath;
 use crate::workspace::{Target, Workspace};
-use anyhow::bail;
-use cargo_util::ProcessBuilder;
-use cargo_util::paths::normalize_path;
-use std::fmt::Write;
-use std::path::Path;
-use std::path::PathBuf;
 
 const ITEM_INDENT: &str = "    ";
 

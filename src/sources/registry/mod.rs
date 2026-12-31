@@ -182,7 +182,6 @@
 //! ```
 //!
 
-use crate::util::data_structures::HashSet;
 use std::cell::RefCell;
 use std::fs;
 use std::fs::{File, OpenOptions};
@@ -192,6 +191,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use cargo_util::collections::HashSet;
 use cargo_util::paths;
 use cargo_util_terminal::report::Level;
 use flate2::read::GzDecoder;
@@ -207,9 +207,9 @@ use crate::sources::source::QueryKind;
 use crate::sources::source::Source;
 use crate::util::VersionReqMatchMode;
 use crate::util::cache_lock::CacheLockMode;
+use crate::util::hex;
 use crate::util::interning::InternedString;
 use crate::util::{CargoResult, Filesystem, GlobalContext, LimitErrorReader, restricted_names};
-use crate::util::{VersionExt, hex};
 use crate::workspace::dependency::Dependency;
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{Package, PackageId, SourceId};
@@ -486,13 +486,14 @@ impl<'gctx> RegistrySource<'gctx> {
         let _ = registry_base.create_dir();
         cargo_util::paths::exclude_from_backups_and_indexing(&registry_base.into_path_unlocked());
 
+        let index = index::RegistryIndex::new(source_id, ops.index_path(), gctx);
         RegistrySource {
             name: name.into(),
+            source_id,
             src_path: gctx.registry_source_path().join(name),
             gctx,
-            source_id,
-            index: index::RegistryIndex::new(source_id, ops.index_path(), gctx),
             ops,
+            index,
             selected_precise_yanked: RefCell::new(HashSet::default()),
         }
     }
@@ -681,28 +682,16 @@ impl<'gctx> Source for RegistrySource<'gctx> {
         kind: QueryKind,
         f: &mut dyn FnMut(IndexSummary),
     ) -> CargoResult<()> {
-        let mut req = dep.version_req().clone();
+        let mut req = dep.effective_version_req();
+        let mode = self.gctx.version_req_match_mode();
 
         // Handle `cargo update --precise` here.
-        if let Some((_, requested)) = self
+        if let Some((current, requested)) = self
             .source_id
             .precise_registry_version(dep.package_name().as_str())
-            .filter(|(c, to)| {
-                // We use prerelease match mode for `--precise` when either
-                // "update to" or locked version is pre-release.
-                // Otherwise the entire `--precise` will be ignored
-                // because default mode doesn't match the locked prerelease version.
-                let mode = if (c.is_prerelease() || to.is_prerelease())
-                    && self.gctx.cli_unstable().prerelease
-                {
-                    VersionReqMatchMode::Prerelease
-                } else {
-                    VersionReqMatchMode::Default
-                };
-                req.matches(c, mode)
-            })
+            && req.matches(current, mode)
         {
-            req.precise_to(&requested);
+            req.precise_to(requested);
         }
 
         let mut called = false;
@@ -725,6 +714,11 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                         {
                             // We are looking for a package from a lock file so we do not care about yank
                             callback(is)
+                        }
+                        IndexSummary::Unavailable(s)
+                            if dep.matches(&s, VersionReqMatchMode::Default) =>
+                        {
+                            debug!("cached index entry shows unavailable");
                         }
                         _ => {}
                     }
@@ -749,19 +743,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
             .query_inner(dep.package_name(), &req, &*self.ops, &mut |s| {
                 let matched = match kind {
                     QueryKind::Exact | QueryKind::RejectedVersions => {
-                        let s = match &s {
-                            IndexSummary::Candidate(s)
-                            | IndexSummary::Yanked(s)
-                            | IndexSummary::Offline(s)
-                            | IndexSummary::Unsupported(s, _)
-                            | IndexSummary::Invalid(s) => s,
-                        };
-                        let mode = if req.is_precise() && self.gctx.cli_unstable().prerelease {
-                            VersionReqMatchMode::Prerelease
-                        } else {
-                            VersionReqMatchMode::Default
-                        };
-                        dep.matches(&s, mode)
+                        dep.matches_id(s.package_id(), mode)
                     }
                     QueryKind::AlternativeNames => true,
                     QueryKind::Normalized => true,
@@ -772,6 +754,7 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                 match s {
                     s @ _ if kind == QueryKind::RejectedVersions => callback(s),
                     s @ IndexSummary::Candidate(_) => callback(s),
+
                     s @ IndexSummary::Yanked(_) => {
                         // HACK: While source knows nothing about yank policy,
                         // We still detect `cargo update --precise <yanked>`
@@ -782,6 +765,9 @@ impl<'gctx> Source for RegistrySource<'gctx> {
                             precise_yanked_in_use = true;
                         }
                         callback(s);
+                    }
+                    IndexSummary::Unavailable(summary) => {
+                        tracing::debug!("unavailable ({} {})", summary.name(), summary.version());
                     }
                     IndexSummary::Unsupported(summary, v) => {
                         tracing::debug!(

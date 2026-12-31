@@ -3,7 +3,6 @@
 //! Requests are executed in parallel using cURL [`Multi`] on
 //! a worker thread that is owned by the Client.
 
-use crate::util::data_structures::HashMap;
 use std::io::Cursor;
 use std::io::Read;
 use std::str::FromStr;
@@ -16,6 +15,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use std::time::Instant;
 
+use cargo_util::collections::HashMap;
 use curl::easy::Easy2;
 use curl::easy::Handler;
 use curl::easy::InfoType;
@@ -128,6 +128,8 @@ impl Client {
         collector.debug = self.handle_config.verbose;
         let mut handle = curl::easy::Easy2::new(collector);
         self.handle_config.configure2(&mut handle)?;
+        // Enable HTTP/2 if possible.
+        crate::try_old_curl_http2_pipewait!(self.handle_config.multiplexing, handle);
 
         handle.url(&url)?;
         handle.follow_location(true)?;

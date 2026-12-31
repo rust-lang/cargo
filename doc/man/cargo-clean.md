@@ -52,6 +52,10 @@ This option will cause `cargo clean` to remove only the `doc` directory in
 the target directory.
 {{/option}}
 
+{{#option "`--debug`" }}
+Remove artifacts only in the `debug` directory.
+{{/option}}
+
 {{#option "`--release`" }}
 Remove artifacts only in the `release` directory.
 {{/option}}

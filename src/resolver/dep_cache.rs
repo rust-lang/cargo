@@ -9,6 +9,16 @@
 //!
 //! This module impl that cache in all the gory details
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::fmt::Write;
+use std::rc::Rc;
+use std::task::Poll;
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use tracing::debug;
+
 use crate::resolver::context::ResolverContext;
 use crate::resolver::errors::describe_path_in_context;
 use crate::resolver::types::{ConflictReason, DepInfo, FeaturesSet};
@@ -25,15 +35,6 @@ use crate::util::interning::{INTERNED_DEFAULT, InternedString};
 use crate::workspace::{
     Dependency, FeatureValue, PackageId, PackageIdSpec, PackageIdSpecQuery, Registry, Summary,
 };
-
-use crate::util::data_structures::{HashMap, HashSet};
-use anyhow::Context as _;
-use std::cell::RefCell;
-use std::collections::BTreeSet;
-use std::fmt::Write;
-use std::rc::Rc;
-use std::task::Poll;
-use tracing::debug;
 
 pub struct RegistryQueryerAsync<'a, T: Registry> {
     pub registry: &'a T,
@@ -73,16 +74,16 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
             .query(dep, QueryKind::Exact, &mut |s| match s {
                 IndexSummary::Candidate(summary) => {
                     // Filter out versions that are too new,
-                    // unless pinned by a lock file or a `[patch]` entry.
+                    // unless allowed by a lock file or a `[patch]` entry.
                     //
                     // Unlike yanked, `cargo update --precise` does not opt in here
                     // unless `resolver.incompatible-publish-age = "allow"` is set.
                     let too_new = self.version_prefs.too_new(&summary).is_some();
-                    if !too_new || self.version_prefs.should_prefer(&summary.package_id()) {
+                    if !too_new || self.version_prefs.should_allow(&summary.package_id()) {
                         summaries.push(summary);
                     }
                 }
-                // Prefer yanked only when
+                // Filter out yanked versions, unless
                 //
                 // * it is recorded in lock file or a `[patch]` entry
                 // * it is specified in `cargo update --precise`
@@ -92,11 +93,14 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
                         .source_id()
                         .precise_registry_version(pkg_id.name().as_str())
                         .is_some_and(|(_, to)| to == pkg_id.version());
-                    if allow_precise || self.version_prefs.should_prefer(&pkg_id) {
+                    if allow_precise || self.version_prefs.should_allow(&pkg_id) {
                         summaries.push(summary);
                     }
                 }
-                _ => {}
+                IndexSummary::Unavailable(_)
+                | IndexSummary::Offline(_)
+                | IndexSummary::Unsupported(_, _)
+                | IndexSummary::Invalid(_) => {}
             })
             .await?;
 
@@ -112,7 +116,7 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
             debug!(
                 "found an override for {} {}",
                 dep.package_name(),
-                dep.version_req()
+                dep.version_req_display()
             );
 
             let mut summaries = self
@@ -131,7 +135,7 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
                      version required: {}",
                     spec,
                     dep.source_id(),
-                    dep.version_req()
+                    dep.version_req_display()
                 )
             })?;
             let summaries = summaries.collect::<Vec<_>>();
@@ -184,7 +188,7 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
             }
 
             for dep in summary.dependencies() {
-                debug!("\t{} => {}", dep.package_name(), dep.version_req());
+                debug!("\t{} => {}", dep.package_name(), dep.version_req_display());
             }
             if let Some(r) = replace {
                 self.used_replacements

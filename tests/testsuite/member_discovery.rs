@@ -1,12 +1,13 @@
 //! Tests for workspace member discovery.
 
-use crate::prelude::*;
 use cargo::context::GlobalContext;
 use cargo::workspace::Workspace;
 use cargo_test_support::paths;
 use cargo_test_support::project;
 use cargo_test_support::registry;
 use cargo_util_terminal::Shell;
+
+use crate::prelude::*;
 
 /// Tests exclusion of non-directory files from workspace member discovery using glob `*`.
 #[cargo_test]

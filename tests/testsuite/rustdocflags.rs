@@ -1,10 +1,11 @@
 //! Tests for setting custom rustdoc flags.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::rustc_host;
 use cargo_test_support::rustc_host_env;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn parses_env() {
@@ -65,7 +66,7 @@ fn rerun() {
     p.cargo("doc")
         .env("RUSTDOCFLAGS", "--cfg=foo")
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -74,7 +75,7 @@ fn rerun() {
         .env("RUSTDOCFLAGS", "--cfg=bar")
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 
 "#]])
@@ -116,8 +117,8 @@ fn rustdocflags_misspelled() {
         .env("RUSTDOC_FLAGS", "foo")
         .with_stderr_data(str![[r#"
 [WARNING] ignoring environment variable `RUSTDOC_FLAGS`
-  |
-  = [HELP] rustdoc flags are passed via `RUSTDOCFLAGS`
+ |
+ = [HELP] rustdoc flags are passed via `RUSTDOCFLAGS`
 ...
 "#]])
         .run();

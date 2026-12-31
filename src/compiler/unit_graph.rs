@@ -2,6 +2,7 @@
 //!
 //! [`--unit-graph`]: https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#unit-graph
 
+use cargo_util::collections::HashMap;
 use cargo_util_schemas::core::PackageIdSpec;
 
 use crate::GlobalContext;
@@ -9,7 +10,6 @@ use crate::compiler::Unit;
 use crate::compiler::{CompileKind, CompileMode};
 use crate::util::CargoResult;
 use crate::util::Unhashed;
-use crate::util::data_structures::HashMap;
 use crate::util::interning::InternedString;
 use crate::workspace::Target;
 use crate::workspace::dependency::Dependency;

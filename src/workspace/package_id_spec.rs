@@ -1,6 +1,5 @@
-use crate::util::data_structures::HashMap;
-
 use anyhow::{Context as _, bail};
+use cargo_util::collections::HashMap;
 
 use crate::util::edit_distance;
 use crate::util::errors::CargoResult;
@@ -141,10 +140,11 @@ help: re-run this command with one of the following specifications",
 
 #[cfg(test)]
 mod tests {
+    use url::Url;
+
     use super::PackageIdSpec;
     use super::PackageIdSpecQuery;
     use crate::workspace::{PackageId, SourceId};
-    use url::Url;
 
     #[test]
     fn matching() {

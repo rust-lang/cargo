@@ -1,9 +1,10 @@
 //! Deprecated.
 
-use crate::command_prelude::*;
-
-use crate::util::data_structures::HashMap;
 use std::process;
+
+use cargo_util::collections::HashMap;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("verify-project")

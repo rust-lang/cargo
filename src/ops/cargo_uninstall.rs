@@ -1,3 +1,8 @@
+use std::collections::BTreeSet;
+use std::env;
+
+use anyhow::bail;
+
 use crate::ops::common_for_install_and_uninstall::*;
 use crate::sources::PathSource;
 use crate::util::Filesystem;
@@ -5,12 +10,9 @@ use crate::util::GlobalContext;
 use crate::util::errors::CargoResult;
 use crate::workspace::PackageId;
 use crate::workspace::{PackageIdSpec, PackageIdSpecQuery, SourceId};
-use anyhow::bail;
-use std::collections::BTreeSet;
-use std::env;
 
 pub fn uninstall(
-    root: Option<&str>,
+    root: &Filesystem,
     specs: Vec<&str>,
     bins: &[String],
     gctx: &GlobalContext,
@@ -21,19 +23,17 @@ pub fn uninstall(
         );
     }
 
-    let root = resolve_root(root, gctx)?;
     let scheduled_error = if specs.len() == 1 {
-        uninstall_one(&root, specs[0], bins, gctx)?;
+        uninstall_one(root, specs[0], bins, gctx)?;
         false
     } else if specs.is_empty() {
-        uninstall_cwd(&root, bins, gctx)?;
+        uninstall_cwd(root, bins, gctx)?;
         false
     } else {
         let mut succeeded = vec![];
         let mut failed = vec![];
         for spec in specs {
-            let root = root.clone();
-            match uninstall_one(&root, spec, bins, gctx) {
+            match uninstall_one(root, spec, bins, gctx) {
                 Ok(()) => succeeded.push(spec),
                 Err(e) => {
                     crate::display_error(&e, &mut gctx.shell());

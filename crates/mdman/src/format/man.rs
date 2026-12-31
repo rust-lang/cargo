@@ -1,11 +1,13 @@
 //! Man-page formatter.
 
-use crate::EventIter;
-use crate::util::{header_text, parse_name_and_section};
+use std::fmt::Write;
+
 use anyhow::{Error, bail};
 use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Tag, TagEnd};
-use std::fmt::Write;
 use url::Url;
+
+use crate::EventIter;
+use crate::util::{header_text, parse_name_and_section};
 
 pub struct ManFormatter {
     url: Option<Url>,
@@ -91,8 +93,8 @@ impl<'e> ManRenderer<'e> {
         let parser = crate::md_parser(input, url);
         let output = String::with_capacity(input.len() * 3 / 2);
         let mut mr = ManRenderer {
-            parser,
             output,
+            parser,
             font_stack: Vec::new(),
         };
         mr.push_man()?;

@@ -3,10 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::prelude::*;
 use cargo_test_support::paths;
 use cargo_test_support::{basic_manifest, git, project};
 use cargo_util::paths as cargopaths;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn deleting_database_files() {
@@ -62,7 +63,7 @@ fn deleting_database_files() {
             continue;
         }
         println!("truncating {}", file.display());
-        make_writable(&file);
+        cargopaths::set_not_readonly(&file).unwrap();
         fs::OpenOptions::new()
             .write(true)
             .open(&file)
@@ -145,7 +146,7 @@ fn deleting_checkout_files() {
             continue;
         }
         println!("truncating {}", file.display());
-        make_writable(&file);
+        cargopaths::set_not_readonly(&file).unwrap();
         fs::OpenOptions::new()
             .write(true)
             .open(&file)
@@ -154,12 +155,6 @@ fn deleting_checkout_files() {
             .unwrap();
         project.cargo("check -v").env("CARGO_LOG", log).run();
     }
-}
-
-fn make_writable(path: &Path) {
-    let mut p = path.metadata().unwrap().permissions();
-    p.set_readonly(false);
-    fs::set_permissions(path, p).unwrap();
 }
 
 fn find_files(path: &Path, dst: &mut Vec<PathBuf>) {

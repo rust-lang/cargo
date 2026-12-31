@@ -6,8 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo::workspace::SourceId;
 use cargo_test_support::assert_deterministic_mtime;
 use cargo_test_support::paths::{self, ReadOnly};
@@ -17,6 +15,9 @@ use cargo_test_support::registry::{
 use cargo_test_support::{basic_manifest, project, str};
 use cargo_test_support::{git, t};
 use cargo_util::paths::remove_dir_all;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn setup_http() -> TestRegistry {
     RegistryBuilder::new().http_index().build()
@@ -39,13 +40,13 @@ fn simple_http() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -61,13 +62,13 @@ fn simple_git() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -118,7 +119,7 @@ fn deps_http() {
 [CHECKING] baz v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -134,7 +135,7 @@ fn deps_git() {
 [CHECKING] baz v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -292,6 +293,98 @@ fn nonexistent(expected: impl IntoData) {
         .build();
 
     p.cargo("check")
+        .with_status(101)
+        .with_stderr_data(expected)
+        .run();
+}
+
+#[cargo_test]
+fn download_failure_shows_body_404() {
+    download_failure_shows_body(
+        404,
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[ERROR] failed to download from `http://[..]/dl/bar/0.0.1/download`
+
+Caused by:
+  failed to get successful HTTP response from `http://[..]/dl/bar/0.0.1/download` (127.0.0.1), got 404
+  body:
+  a custom body
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn download_failure_shows_body_410() {
+    download_failure_shows_body(
+        410,
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[ERROR] failed to download from `http://[..]/dl/bar/0.0.1/download`
+
+Caused by:
+  failed to get successful HTTP response from `http://[..]/dl/bar/0.0.1/download` (127.0.0.1), got 410
+  body:
+  a custom body
+
+"#]],
+    );
+}
+
+#[cargo_test]
+fn download_failure_shows_body_451() {
+    download_failure_shows_body(
+        451,
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNLOADING] crates ...
+[ERROR] failed to download from `http://[..]/dl/bar/0.0.1/download`
+
+Caused by:
+  failed to get successful HTTP response from `http://[..]/dl/bar/0.0.1/download` (127.0.0.1), got 451
+  body:
+  a custom body
+
+"#]],
+    );
+}
+
+fn download_failure_shows_body(code: u32, expected: impl IntoData) {
+    let _registry = RegistryBuilder::new()
+        .http_index()
+        .add_responder("/dl/bar/0.0.1/download", move |_req, _server| Response {
+            code,
+            headers: vec![],
+            body: b"a custom body".to_vec(),
+        })
+        .build();
+
+    Package::new("bar", "0.0.1").publish();
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "0.0.1"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    p.cargo("fetch")
         .with_status(101)
         .with_stderr_data(expected)
         .run();
@@ -569,7 +662,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
 [DOWNLOADED] notyet v0.0.1 (registry `dummy-registry`)
 [CHECKING] notyet v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -592,7 +685,7 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
 [DOWNLOADED] notyet v0.0.1 (registry `dummy-registry`)
 [CHECKING] notyet v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -657,7 +750,7 @@ Caused by:
 [DOWNLOADED] notyet v0.0.1 (registry `dummy-registry`)
 [COMPILING] notyet v0.0.1
 [COMPILING] foo v0.0.1 ([ROOT]/foo/target/package/foo-0.0.1)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -686,7 +779,7 @@ Caused by:
 [DOWNLOADED] notyet v0.0.1 (registry `dummy-registry`)
 [COMPILING] notyet v0.0.1
 [COMPILING] foo v0.0.1 ([ROOT]/foo/target/package/foo-0.0.1)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -747,11 +840,11 @@ fn lockfile_locks_http() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -767,11 +860,11 @@ fn lockfile_locks_git() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -825,11 +918,11 @@ fn lockfile_locks_transitively_http() {
 [CHECKING] baz v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -847,11 +940,11 @@ fn lockfile_locks_transitively_git() {
 [CHECKING] baz v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -909,7 +1002,7 @@ fn yanks_are_not_used_http() {
 [CHECKING] baz v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -925,7 +1018,7 @@ fn yanks_are_not_used_git() {
 [CHECKING] baz v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1022,15 +1115,13 @@ fn yanks_in_lockfiles_are_ok_http() {
     let _server = setup_http();
     yanks_in_lockfiles_are_ok(
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1040,15 +1131,13 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
 fn yanks_in_lockfiles_are_ok_git() {
     yanks_in_lockfiles_are_ok(
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1085,10 +1174,7 @@ fn yanks_in_lockfiles_are_ok(expected_check: impl IntoData, expected_update: imp
 
     p.cargo("check").with_stderr_data(expected_check).run();
 
-    p.cargo("update")
-        .with_status(101)
-        .with_stderr_data(expected_update)
-        .run();
+    p.cargo("update").with_stderr_data(expected_update).run();
 }
 
 #[cargo_test]
@@ -1096,21 +1182,20 @@ fn yanks_in_lockfiles_are_ok_for_other_update_http() {
     let _server = setup_http();
     yanks_in_lockfiles_are_ok_for_other_update(
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
-
-"#]],
-        str![[r#"
-[UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] baz v0.0.1 -> v0.0.2
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
+
+"#]],
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1120,21 +1205,20 @@ required by package `foo v0.0.1 ([ROOT]/foo)`
 fn yanks_in_lockfiles_are_ok_for_other_update_git() {
     yanks_in_lockfiles_are_ok_for_other_update(
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
-
-"#]],
-        str![[r#"
-[UPDATING] `dummy-registry` index
-[ERROR] failed to select a version for the requirement `bar = "*"`
-  version 0.0.1 is yanked
-location searched: `dummy-registry` index (which is replacing registry `crates-io`)
-required by package `foo v0.0.1 ([ROOT]/foo)`
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
 [UPDATING] `dummy-registry` index
 [LOCKING] 1 package to highest compatible version
 [UPDATING] baz v0.0.1 -> v0.0.2
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
+
+"#]],
+        str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 0 packages to highest compatible versions
+[NOTE] pass `--verbose` to see 1 unchanged dependency yanked
 
 "#]],
     );
@@ -1180,10 +1264,7 @@ fn yanks_in_lockfiles_are_ok_for_other_update(
 
     Package::new("baz", "0.0.2").publish();
 
-    p.cargo("update")
-        .with_status(101)
-        .with_stderr_data(expected_update)
-        .run();
+    p.cargo("update").with_stderr_data(expected_update).run();
 
     p.cargo("update baz")
         .with_stderr_data(expected_other_update)
@@ -1201,7 +1282,7 @@ fn yanks_in_lockfiles_are_ok_with_new_dep_http() {
 [DOWNLOADED] baz v0.0.1 (registry `dummy-registry`)
 [CHECKING] baz v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1216,7 +1297,7 @@ fn yanks_in_lockfiles_are_ok_with_new_dep_git() {
 [DOWNLOADED] baz v0.0.1 (registry `dummy-registry`)
 [CHECKING] baz v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1273,13 +1354,803 @@ fn yanks_in_lockfiles_are_ok_with_new_dep(expected: impl IntoData) {
 }
 
 #[cargo_test]
+fn unavailable_are_not_used_http() {
+    let _server = setup_http();
+    unavailable_are_not_used();
+}
+
+#[cargo_test]
+fn unavailable_are_not_used_git() {
+    unavailable_are_not_used();
+}
+
+fn unavailable_are_not_used() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("baz", "0.0.2")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.1").dep("baz", "*").publish();
+    Package::new("bar", "0.0.2")
+        .dep("baz", "*")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn unknown_availability_is_not_used_http() {
+    let _server = setup_http();
+    unknown_availability_is_not_used();
+}
+
+#[cargo_test]
+fn unknown_availability_is_not_used_git() {
+    unknown_availability_is_not_used();
+}
+
+fn unknown_availability_is_not_used() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("baz", "0.0.2").availability("123").publish();
+    Package::new("bar", "0.0.1").dep("baz", "*").publish();
+    Package::new("bar", "0.0.2")
+        .dep("baz", "*")
+        .availability("123")
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn non_string_availability_is_not_used_http() {
+    let _server = setup_http();
+    non_string_availability_is_not_used();
+}
+
+#[cargo_test]
+fn non_string_availability_is_not_used_git() {
+    non_string_availability_is_not_used();
+}
+
+fn non_string_availability_is_not_used() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("baz", "0.0.2").availability(123).publish();
+    Package::new("bar", "0.0.1").dep("baz", "*").publish();
+    Package::new("bar", "0.0.2")
+        .dep("baz", "*")
+        .availability(123)
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn explicit_available_is_used_http() {
+    let _server = setup_http();
+    explicit_available_is_used();
+}
+
+#[cargo_test]
+fn explicit_available_is_used_git() {
+    explicit_available_is_used();
+}
+
+fn explicit_available_is_used() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("baz", "0.0.2")
+        .availability(Package::AVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.1").dep("baz", "*").publish();
+    Package::new("bar", "0.0.2")
+        .dep("baz", "*")
+        .availability(Package::AVAILABLE)
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.2 (registry `dummy-registry`)
+[CHECKING] baz v0.0.2
+[CHECKING] bar v0.0.2
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn unavailable_takes_precedence_over_yanked_when_not_used_http() {
+    let _server = setup_http();
+    unavailable_takes_precedence_over_yanked_when_not_used();
+}
+
+#[cargo_test]
+fn unavailable_takes_precedence_over_yanked_when_not_used_git() {
+    unavailable_takes_precedence_over_yanked_when_not_used();
+}
+
+fn unavailable_takes_precedence_over_yanked_when_not_used() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("baz", "0.0.2")
+        .yanked(true)
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.1").dep("baz", "*").publish();
+    Package::new("bar", "0.0.2")
+        .dep("baz", "*")
+        .yanked(true)
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 2 packages to highest compatible versions
+[DOWNLOADING] crates ...
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[DOWNLOADED] ba[..] v0.0.1 (registry `dummy-registry`)
+[CHECKING] baz v0.0.1
+[CHECKING] bar v0.0.1
+[CHECKING] foo v0.0.1 ([ROOT]/foo)
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn relying_on_unavailable_is_bad_http() {
+    let _server = setup_http();
+    relying_on_unavailable_is_bad();
+}
+
+#[cargo_test]
+fn relying_on_unavailable_is_bad_git() {
+    relying_on_unavailable_is_bad();
+}
+
+fn relying_on_unavailable_is_bad() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("baz", "0.0.2")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.1").dep("baz", "=0.0.2").publish();
+
+    p.cargo("generate-lockfile")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `baz = "=0.0.2"`
+  version 0.0.2 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `bar v0.0.1`
+    ... which satisfies dependency `bar = "*"` of package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about baz 0.0.2, visit https://crates.io/crates/baz/0.0.2
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn multiple_unavailable_versions_are_bad_http() {
+    let _server = setup_http();
+    multiple_unavailable_versions_are_bad();
+}
+
+#[cargo_test]
+fn multiple_unavailable_versions_are_bad_git() {
+    multiple_unavailable_versions_are_bad();
+}
+
+fn multiple_unavailable_versions_are_bad() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.3")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "0.0.2")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("generate-lockfile")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+  version 0.0.2 is unavailable
+  version 0.0.3 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.3, visit https://crates.io/crates/bar/0.0.3
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn using_unavailable_without_z_flag_is_ok_http() {
+    let _server = setup_http();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("generate-lockfile")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn using_unavailable_without_z_flag_is_ok_git() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("generate-lockfile")
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn unavailable_in_lockfiles_are_bad_http() {
+    let _server = setup_http();
+    unavailable_in_lockfiles_are_bad();
+}
+
+#[cargo_test]
+fn unavailable_in_lockfiles_are_bad_git() {
+    unavailable_in_lockfiles_are_bad();
+}
+
+fn unavailable_in_lockfiles_are_bad() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1").publish();
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    registry_path().join("3/b/bar").rm_rf();
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    // Force the next check to see the change to the locked version.
+    paths::cargo_home().join("registry/index").rm_rf();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"` (locked to 0.0.1)
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
+
+"#]])
+        .run();
+
+    p.cargo("update")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles_http() {
+    let _server = setup_http();
+    unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles();
+}
+
+#[cargo_test]
+fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles_git() {
+    unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles();
+}
+
+fn unavailable_take_precedence_over_yanked_and_is_bad_in_lockfiles() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1").publish();
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    registry_path().join("3/b/bar").rm_rf();
+    Package::new("bar", "0.0.1")
+        .yanked(true)
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    // Force the next check to see the change to the locked version.
+    paths::cargo_home().join("registry/index").rm_rf();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"` (locked to 0.0.1)
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
+
+"#]])
+        .run();
+
+    p.cargo("update")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn unavailable_in_lockfiles_are_ok_for_other_update_http() {
+    let _server = setup_http();
+    unavailable_in_lockfiles_are_ok_for_other_update();
+}
+
+#[cargo_test]
+fn unavailable_in_lockfiles_are_ok_for_other_update_git() {
+    unavailable_in_lockfiles_are_ok_for_other_update();
+}
+
+fn unavailable_in_lockfiles_are_ok_for_other_update() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+                baz = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("baz", "0.0.1").publish();
+    Package::new("bar", "0.0.1").publish();
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    registry_path().join("3/b/bar").rm_rf();
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_stderr_data(str![[r#"
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+
+    Package::new("baz", "0.0.2").publish();
+    p.cargo("update")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+
+"#]])
+        .run();
+
+    p.cargo("update baz")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"` (locked to 0.0.1)
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+[HELP] to select a different version, run `cargo update bar@0.0.1`
+[HELP] alternatively, change the requirement in Cargo.toml
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn unavailable_in_lockfiles_is_not_ok_despite_new_dep_http() {
+    let _server = setup_http();
+    unavailable_in_lockfiles_is_not_ok_despite_new_dep();
+}
+
+#[cargo_test]
+fn unavailable_in_lockfiles_is_not_ok_despite_new_dep_git() {
+    unavailable_in_lockfiles_is_not_ok_despite_new_dep();
+}
+
+fn unavailable_in_lockfiles_is_not_ok_despite_new_dep() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.0.1"
+                edition = "2015"
+                authors = []
+
+                [dependencies]
+                bar = "*"
+                # baz = "*"
+
+                [lints.cargo]
+                default = "allow"
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .build();
+
+    Package::new("bar", "0.0.1").publish();
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    registry_path().join("3/b/bar").rm_rf();
+    Package::new("bar", "0.0.1")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+
+    Package::new("baz", "0.0.1").publish();
+    p.uncomment_root_manifest();
+
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[ERROR] failed to select a version for the requirement `bar = "*"`
+  version 0.0.1 is unavailable
+location searched: `dummy-registry` index (which is replacing registry `crates-io`)
+required by package `foo v0.0.1 ([ROOT]/foo)`
+[NOTE] for more information about bar 0.0.1, visit https://crates.io/crates/bar/0.0.1
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
 fn update_with_lockfile_if_packages_missing_http() {
     let _server = setup_http();
     update_with_lockfile_if_packages_missing(str![[r#"
 [UPDATING] `dummy-registry` index
 [DOWNLOADING] crates ...
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1290,7 +2161,7 @@ fn update_with_lockfile_if_packages_missing_git() {
 [UPDATING] `dummy-registry` index
 [DOWNLOADING] crates ...
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1338,7 +2209,7 @@ fn update_lockfile_http() {
 [DOWNLOADED] bar v0.0.2 (registry `dummy-registry`)
 [CHECKING] bar v0.0.2
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
@@ -1352,7 +2223,7 @@ fn update_lockfile_http() {
 [DOWNLOADED] bar v0.0.3 (registry `dummy-registry`)
 [CHECKING] bar v0.0.3
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
@@ -1385,7 +2256,7 @@ fn update_lockfile_git() {
 [DOWNLOADED] bar v0.0.2 (registry `dummy-registry`)
 [CHECKING] bar v0.0.2
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
@@ -1399,7 +2270,7 @@ fn update_lockfile_git() {
 [DOWNLOADED] bar v0.0.3 (registry `dummy-registry`)
 [CHECKING] bar v0.0.3
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
@@ -1496,7 +2367,7 @@ fn dev_dependency_not_used_http() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1510,7 +2381,7 @@ fn dev_dependency_not_used_git() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1605,7 +2476,7 @@ fn updating_a_dep_http() {
 [CHECKING] bar v0.0.1
 [CHECKING] a v0.0.1 ([ROOT]/foo/a)
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
@@ -1617,7 +2488,7 @@ fn updating_a_dep_http() {
 [CHECKING] bar v0.1.0
 [CHECKING] a v0.0.1 ([ROOT]/foo/a)
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -1634,7 +2505,7 @@ fn updating_a_dep_git() {
 [CHECKING] bar v0.0.1
 [CHECKING] a v0.0.1 ([ROOT]/foo/a)
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
@@ -1646,7 +2517,7 @@ fn updating_a_dep_git() {
 [CHECKING] bar v0.1.0
 [CHECKING] a v0.0.1 ([ROOT]/foo/a)
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -1743,11 +2614,11 @@ fn git_and_registry_dep_http() {
 [CHECKING] a v0.0.1
 [CHECKING] b v0.0.1 ([ROOTURL]/b#[..])
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -1765,11 +2636,11 @@ fn git_and_registry_dep_git() {
 [CHECKING] a v0.0.1
 [CHECKING] b v0.0.1 ([ROOTURL]/b#[..])
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -1840,7 +2711,7 @@ fn update_publish_then_update_http() {
 [DOWNLOADED] a v0.1.1 (registry `dummy-registry`)
 [COMPILING] a v0.1.1
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1853,7 +2724,7 @@ fn update_publish_then_update_git() {
 [DOWNLOADED] a v0.1.1 (registry `dummy-registry`)
 [COMPILING] a v0.1.1
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -1988,7 +2859,7 @@ fn update_transitive_dependency_http() {
 [CHECKING] b v0.1.1
 [CHECKING] a v0.1.0
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -2009,7 +2880,7 @@ fn update_transitive_dependency_git() {
 [CHECKING] b v0.1.1
 [CHECKING] a v0.1.0
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -2121,7 +2992,7 @@ fn update_multiple_packages_http() {
 [LOCKING] 2 packages to highest compatible versions
 [UPDATING] a v0.1.0 -> v0.1.1
 [UPDATING] b v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]],
         str![[r#"
@@ -2139,7 +3010,7 @@ fn update_multiple_packages_http() {
 [CHECKING] c v0.1.1
 [CHECKING] b v0.1.1
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -2153,7 +3024,7 @@ fn update_multiple_packages_git() {
 [LOCKING] 2 packages to highest compatible versions
 [UPDATING] a v0.1.0 -> v0.1.1
 [UPDATING] b v0.1.0 -> v0.1.1
-[NOTE] pass `--verbose` to see 1 unchanged dependencies behind latest
+[NOTE] pass `--verbose` to see 1 unchanged dependency behind latest
 
 "#]],
         str![[r#"
@@ -2171,7 +3042,7 @@ fn update_multiple_packages_git() {
 [CHECKING] a v0.1.1
 [CHECKING] c v0.1.1
 [CHECKING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
     );
@@ -2432,7 +3303,7 @@ fn only_download_relevant_http() {
 [DOWNLOADED] baz v0.1.0 (registry `dummy-registry`)
 [CHECKING] baz v0.1.0
 [CHECKING] bar v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -2446,7 +3317,7 @@ fn only_download_relevant_git() {
 [DOWNLOADED] baz v0.1.0 (registry `dummy-registry`)
 [CHECKING] baz v0.1.0
 [CHECKING] bar v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -2635,7 +3506,7 @@ fn add_dep_dont_update_registry_http() {
     let _server = setup_http();
     add_dep_dont_update_registry(str![[r#"
 [CHECKING] bar v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -2644,7 +3515,7 @@ fn add_dep_dont_update_registry_http() {
 fn add_dep_dont_update_registry_git() {
     add_dep_dont_update_registry(str![[r#"
 [CHECKING] bar v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -2717,7 +3588,7 @@ fn bump_version_dont_update_registry_http() {
     let _server = setup_http();
     bump_version_dont_update_registry(str![[r#"
 [CHECKING] bar v0.6.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -2726,7 +3597,7 @@ fn bump_version_dont_update_registry_http() {
 fn bump_version_dont_update_registry_git() {
     bump_version_dont_update_registry(str![[r#"
 [CHECKING] bar v0.6.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]);
 }
@@ -3284,7 +4155,7 @@ fn inaccessible_registry_cache_still_works() {
 [COMPILING] fo[..] v0.1.0
 [COMPILING] fo[..] v0.1.0
 [COMPILING] a v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -3685,7 +4556,7 @@ Caused by:
         .with_stderr_data(str![[r#"
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -3736,23 +4607,23 @@ fn sparse_blocking_count() {
         .env("CARGO_LOG", "cargo::resolver::restarting=debug,network::fetch=debug")
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-   [..] DEBUG network::fetch: url="[..]/index/config.json"
-   [..] DEBUG network::fetch: url="[..]/index/3/b/bar"
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/config.json"
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/3/b/bar"
 [WARNING] spurious network error (3 tries remaining): failed to get successful HTTP response from `[..]/index/3/b/bar` ([..]), got 500
 body:
 internal server error
-   [..] DEBUG network::fetch: url="[..]/index/3/b/bar"
-   [..] DEBUG cargo::resolver::restarting: pending=[..]
-   [..] DEBUG network::fetch: url="[..]/index/[..]"
-   [..] DEBUG network::fetch: url="[..]/index/[..]"
-   [..] DEBUG cargo::resolver::restarting: pending=[..]
-   [..] DEBUG cargo::resolver::restarting: pending=0
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/3/b/bar"
+[ELAPSED]s DEBUG cargo::resolver::restarting: pending=[..]
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/[..]"
+[ELAPSED]s DEBUG network::fetch: url="[..]/index/[..]"
+[ELAPSED]s DEBUG cargo::resolver::restarting: pending=[..]
+[ELAPSED]s DEBUG cargo::resolver::restarting: pending=0
 [LOCKING] 3 packages to highest compatible versions
 ...
 [DOWNLOADING] crates ...
-   [..] DEBUG network::fetch: url="[..]/dl/bar/0.0.1/download"
-   [..] DEBUG network::fetch: url="[..]/dl/dep1/0.0.1/download"
-   [..] DEBUG network::fetch: url="[..]/dl/dep2/0.0.1/download"
+[ELAPSED]s DEBUG network::fetch: url="[..]/dl/bar/0.0.1/download"
+[ELAPSED]s DEBUG network::fetch: url="[..]/dl/dep1/0.0.1/download"
+[ELAPSED]s DEBUG network::fetch: url="[..]/dl/dep2/0.0.1/download"
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [DOWNLOADED] dep1 v0.0.1 (registry `dummy-registry`)
 [DOWNLOADED] dep2 v0.0.1 (registry `dummy-registry`)
@@ -3760,7 +4631,7 @@ internal server error
 [CHECKING] dep1 v0.0.1
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered()).run();
 }
@@ -3816,7 +4687,7 @@ internal server error
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]).run();
 }
@@ -4112,7 +4983,7 @@ too many requests, try again in 1 seconds
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [CHECKING] bar v0.0.1
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]).run();
 }
@@ -4705,7 +5576,7 @@ fn differ_only_by_metadata() {
 [DOWNLOADED] baz v0.0.1+b (registry `dummy-registry`)
 [CHECKING] baz v0.0.1+b
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -4717,7 +5588,7 @@ fn differ_only_by_metadata() {
         .with_stderr_data(str![[r#"
 [CHECKING] baz v0.0.1+b
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -4763,7 +5634,7 @@ fn differ_only_by_metadata_with_lockfile() {
 [DOWNLOADED] baz v0.0.1+b (registry `dummy-registry`)
 [CHECKING] baz v0.0.1+b
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

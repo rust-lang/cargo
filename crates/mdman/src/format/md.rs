@@ -1,9 +1,11 @@
 //! Markdown formatter.
 
+use std::fmt::Write;
+
+use anyhow::{Error, bail, format_err};
+
 use crate::ManMap;
 use crate::util::unwrap;
-use anyhow::{Error, bail, format_err};
-use std::fmt::Write;
 
 pub struct MdFormatter {
     man_map: ManMap,

@@ -8,12 +8,13 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::paths::{cargo_home, home, root};
 use cargo_test_support::registry::Package;
 use cargo_test_support::{execs, process, project, str};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 /// Helper to generate an executable.
 fn make_exe(dest: &Path, name: &str, contents: &str, env: &[(&str, PathBuf)]) -> PathBuf {
@@ -233,7 +234,7 @@ fn typical_rustup() {
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 real rustc running
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -250,7 +251,7 @@ real rustc running
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 real rustc running
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -280,7 +281,7 @@ fn absolute_toolchain_path_bypasses_proxy() {
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 custom toolchain rustc running
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -316,7 +317,7 @@ fn relative_toolchain_path_uses_proxy() {
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 `[..]rustc[EXE]` proxy running
 real rustc running
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -342,7 +343,7 @@ fn missing_absolute_toolchain_uses_proxy() {
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 `[..]rustc[EXE]` proxy running
 real rustc running
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -412,7 +413,7 @@ fn custom_calls_other_cargo() {
 custom command running
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 custom toolchain rustc running
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -491,9 +492,9 @@ fn cargo_install_with_toolchain_source_env() {
 [DOWNLOADED] foo v0.0.1 (registry `dummy-registry`)
 [INSTALLING] foo v0.0.1
 [WARNING] default toolchain implicitly overridden with `test-toolchain` by environment variable
-  |
-  = [HELP] use `cargo +stable install` if you meant to use the stable toolchain
-  = [NOTE] rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+ |
+ = [HELP] use `cargo +stable install` if you meant to use the stable toolchain
+ = [NOTE] rustup selects the toolchain based on the parent environment and not the environment of the package being installed
 [COMPILING] foo v0.0.1
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
 [INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
@@ -515,9 +516,9 @@ fn cargo_install_with_toolchain_source_path_override() {
 [DOWNLOADED] foo v0.0.1 (registry `dummy-registry`)
 [INSTALLING] foo v0.0.1
 [WARNING] default toolchain implicitly overridden with `test-toolchain` by rustup directory override
-  |
-  = [HELP] use `cargo +stable install` if you meant to use the stable toolchain
-  = [NOTE] rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+ |
+ = [HELP] use `cargo +stable install` if you meant to use the stable toolchain
+ = [NOTE] rustup selects the toolchain based on the parent environment and not the environment of the package being installed
 [COMPILING] foo v0.0.1
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
 [INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]
@@ -539,9 +540,9 @@ fn cargo_install_with_toolchain_source_toolchain_file() {
 [DOWNLOADED] foo v0.0.1 (registry `dummy-registry`)
 [INSTALLING] foo v0.0.1
 [WARNING] default toolchain implicitly overridden with `test-toolchain` by rustup toolchain file
-  |
-  = [HELP] use `cargo +stable install` if you meant to use the stable toolchain
-  = [NOTE] rustup selects the toolchain based on the parent environment and not the environment of the package being installed
+ |
+ = [HELP] use `cargo +stable install` if you meant to use the stable toolchain
+ = [NOTE] rustup selects the toolchain based on the parent environment and not the environment of the package being installed
 [COMPILING] foo v0.0.1
 [FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
 [INSTALLING] [ROOT]/home/.cargo/bin/foo[EXE]

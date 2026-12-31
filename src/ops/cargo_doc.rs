@@ -1,16 +1,16 @@
-use crate::compiler::{Compilation, CompileKind};
-use crate::ops;
-use crate::util;
-use crate::util::CargoResult;
-use crate::workspace::Workspace;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::str::FromStr;
 
 use anyhow::{Error, bail};
 use cargo_util::ProcessBuilder;
 use cargo_util_terminal::Verbosity;
 
-use std::ffi::OsString;
-use std::path::PathBuf;
-use std::str::FromStr;
+use crate::compiler::{Compilation, CompileKind};
+use crate::ops;
+use crate::util;
+use crate::util::CargoResult;
+use crate::workspace::Workspace;
 
 /// Format of rustdoc [`--output-format`][1].
 ///

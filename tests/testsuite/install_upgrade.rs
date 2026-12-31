@@ -6,14 +6,15 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
-use crate::utils::cross_compile::disabled as cross_compile_disabled;
 use cargo::workspace::PackageId;
 use cargo_test_support::install::exe;
 use cargo_test_support::paths;
 use cargo_test_support::registry::{self, Package};
 use cargo_test_support::{Execs, basic_manifest, cross_compile, execs, git, process, project, str};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
+use crate::utils::cross_compile::disabled as cross_compile_disabled;
 
 fn pkg_maybe_yanked(name: &str, vers: &str, yanked: bool) {
     Package::new(name, vers)
@@ -932,7 +933,8 @@ fn already_installed_updates_yank_status_on_upgrade() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [UPDATING] `dummy-registry` index
-[ERROR] cannot install package `foo`, it has been yanked from registry `crates-io`
+[ERROR] failed to install `foo` from registry `crates-io`, no version could satisfy the requirement `"=1.0.1"`
+         yanked v1.0.1
 
 "#]])
         .run();

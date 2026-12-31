@@ -454,6 +454,12 @@ used. When the resolver is building the graph, it will ignore all yanked
 releases unless they already exist in the `Cargo.lock` file or are explicitly
 requested by the [`--precise`] flag of `cargo update`.
 
+When [`cargo update`] updates a package whose release in `Cargo.lock` is yanked,
+it selects a newer release that is not yanked if one is available,
+and keeps the yanked release otherwise.
+It does not move back to an older release.
+To select an older release, use the [`--precise`] flag.
+
 [yank]: publishing.md#cargo-yank
 [`--precise`]: ../commands/cargo-update.md#option-cargo-update---precise
 
@@ -708,9 +714,15 @@ $ env CARGO_LOG=cargo::resolver=trace cargo update
 
 Sometimes a project may inadvertently publish a point release with a
 SemVer-breaking change. When users update with `cargo update`, they will pick
-up this new release, and then their build may break. In this situation, it is
-recommended that the project should [yank] the release, and either remove the
-SemVer-breaking change, or publish it as a new SemVer-major version increase.
+up this new release, and then their build may break.
+In this situation, it is recommended that the project should
+publish a new point release without the SemVer-breaking change
+and then [yank] the broken release.
+The SemVer-breaking change can be published again
+as a new SemVer-major version increase.
+A yank alone is not enough:
+projects with the broken release in `Cargo.lock` stay on it after `cargo update`
+until a newer compatible release is available.
 
 If the change happened in a third-party project, if possible try to
 (politely!) work with the project to resolve the issue.

@@ -1,9 +1,10 @@
 //! Tests for selecting pre-release versions with `update --precise`.
 
-use crate::prelude::*;
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn requires_nightly_cargo() {
@@ -485,7 +486,7 @@ fn pin_prerelease_and_check() {
 [DOWNLOADED] my-dependency v0.1.2-pre.0 (registry `dummy-registry`)
 [CHECKING] my-dependency v0.1.2-pre.0
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -494,7 +495,7 @@ fn pin_prerelease_and_check() {
         .arg("-Zprerelease")
         .masquerade_as_nightly_cargo(&["prerelease"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -575,7 +576,7 @@ fn pin_prerelease_and_check_without_zflag() {
 [DOWNLOADED] my-dependency v0.1.1 (registry `dummy-registry`)
 [CHECKING] my-dependency v0.1.1
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -685,7 +686,7 @@ dependencies = [
 [CHECKING] my-dependency v0.1.2-pre.0
 [CHECKING] bar v1.0.0
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -813,7 +814,7 @@ dependencies = [
 [CHECKING] my-dependency v0.1.2-pre.0
 [CHECKING] bar v1.0.0 ([ROOT]/foo/bar)
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -944,7 +945,7 @@ dependencies = [
 [CHECKING] my-dependency v0.1.2-pre.0
 [CHECKING] bar v1.0.0
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1186,6 +1187,53 @@ dependencies = [
     );
 }
 
+/// Like [`pin_prerelease_and_update`] but followed by `cargo update` without `--precise`.
+#[cargo_test]
+fn pin_prerelease_and_update_without_precise() {
+    cargo_test_support::registry::init();
+
+    for version in ["0.1.1", "0.1.2-pre.0"] {
+        cargo_test_support::registry::Package::new("my-dependency", version).publish();
+    }
+
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+            [package]
+            name = "package"
+            edition = "2018"
+            [dependencies]
+            my-dependency = "0.1.1"
+            "#,
+        )
+        .file("src/lib.rs", "use my_dependency as _;")
+        .build();
+
+    p.cargo("update my-dependency --precise 0.1.2-pre.0")
+        .arg("-Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[UPDATING] my-dependency v0.1.1 -> v0.1.2-pre.0
+
+"#]])
+        .run();
+
+    // Only `--precise` selects a pre-release, so an ordinary update returns to the newest
+    // stable version.
+    p.cargo("update")
+        .arg("-Zprerelease")
+        .masquerade_as_nightly_cargo(&["prerelease"])
+        .with_stderr_data(str![[r#"
+[UPDATING] `dummy-registry` index
+[LOCKING] 1 package to highest compatible version
+[DOWNGRADING] my-dependency v0.1.2-pre.0 -> v0.1.1
+
+"#]])
+        .run();
+}
+
 /// A `[patch]` at a pre-release version that the version requirement doesn't match.
 #[cargo_test]
 fn prerelease_patch() {
@@ -1221,7 +1269,7 @@ fn prerelease_patch() {
 [LOCKING] 1 package to highest compatible version
 [CHECKING] my-dependency v0.1.2-pre.0 ([ROOT]/foo/my-dependency)
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1252,7 +1300,7 @@ dependencies = [
         .arg("-Zprerelease")
         .masquerade_as_nightly_cargo(&["prerelease"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1298,7 +1346,7 @@ fn prerelease_patch_without_zflag() {
 [DOWNLOADED] my-dependency v0.1.1 (registry `dummy-registry`)
 [CHECKING] my-dependency v0.1.1
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1374,7 +1422,7 @@ fn prerelease_patch_out_of_range() {
 [DOWNLOADED] my-dependency v0.1.1 (registry `dummy-registry`)
 [CHECKING] my-dependency v0.1.1
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1512,7 +1560,7 @@ fn prerelease_patch_transitive() {
 [CHECKING] my-dependency v0.1.2-pre.0 ([ROOT]/foo/my-dependency)
 [CHECKING] bar v0.1.0
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1552,7 +1600,7 @@ dependencies = [
         .arg("-Zprerelease")
         .masquerade_as_nightly_cargo(&["prerelease"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1601,7 +1649,7 @@ fn prerelease_patch_below_release() {
 [DOWNLOADED] my-dependency v1.0.0 (registry `dummy-registry`)
 [CHECKING] my-dependency v1.0.0
 [CHECKING] package v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

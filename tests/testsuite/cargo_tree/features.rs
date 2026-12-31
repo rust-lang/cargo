@@ -1,9 +1,10 @@
 //! Tests for the `cargo tree` command with -e features option.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::registry::{Dependency, Package};
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn dep_feature_various() {

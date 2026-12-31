@@ -1,11 +1,11 @@
 //! Tests for targets with `rust-version`.
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
-
 use cargo_test_support::install::assert_has_installed_exe;
 use cargo_test_support::paths;
 use cargo_test_support::{project, registry::Package, str};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test]
 fn rust_version_satisfied() {
@@ -849,7 +849,7 @@ fn check_msrv_resolve() {
 [CHECKING] only-newer v1.6.0
 [CHECKING] newer-and-older v1.6.0
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -876,7 +876,7 @@ foo v0.0.1 ([ROOT]/foo)
 [DOWNLOADED] newer-and-older v1.5.0 (registry `dummy-registry`)
 [CHECKING] newer-and-older v1.5.0
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

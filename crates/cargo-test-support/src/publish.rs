@@ -34,16 +34,18 @@
 //! );
 //! ```
 
-use crate::compare::InMemoryDir;
-use crate::registry::{self, FeatureMap, alt_api_path};
-use flate2::read::GzDecoder;
-use snapbox::prelude::*;
 use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::io::{self, SeekFrom, prelude::*};
 use std::path::Path;
+
+use flate2::read::GzDecoder;
+use snapbox::prelude::*;
 use tar::Archive;
+
+use crate::compare::InMemoryDir;
+use crate::registry::{self, FeatureMap, alt_api_path};
 
 fn read_le_u32<R>(mut reader: R) -> io::Result<u32>
 where
@@ -226,6 +228,7 @@ pub(crate) fn create_index_line(
     cksum: &str,
     features: crate::registry::FeatureMap,
     yanked: bool,
+    availability: Option<serde_json::Value>,
     links: Option<String>,
     rust_version: Option<&str>,
     pubtime: Option<&str>,
@@ -240,6 +243,7 @@ pub(crate) fn create_index_line(
         "cksum": cksum,
         "features": features,
         "yanked": yanked,
+        "availability": availability,
         "links": links,
     });
     if let Some(f2) = &features2 {

@@ -1,7 +1,7 @@
-use crate::command_prelude::*;
+use cargo::ops;
 use cargo::workspace::Workspace;
 
-use cargo::ops;
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("fix")
@@ -48,6 +48,7 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
+        .arg_debug("Fix artifacts in debug mode instead of dev mode")
         .arg_release("Fix artifacts in release mode, with optimizations")
         .arg_profile("Build artifacts with the specified profile")
         .arg_target_tuple("Fix for the target tuple")

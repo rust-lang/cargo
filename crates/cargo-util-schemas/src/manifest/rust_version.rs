@@ -145,9 +145,10 @@ enum RustVersionErrorKind {
 
 #[cfg(test)]
 mod test {
-    use super::*;
     use snapbox::prelude::*;
     use snapbox::str;
+
+    use super::*;
 
     #[test]
     fn is_compatible_with_rustc() {

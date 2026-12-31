@@ -74,10 +74,11 @@ cargo build --release
 ## Adding new subcommands to Cargo
 
 Cargo is designed to be extensible with new subcommands without having to modify
-Cargo itself. See [the Wiki page][third-party-subcommands] for more details and
-a list of known community-developed subcommands.
+Cargo itself. See [Custom subcommands] for more details and the [Cargo Plugins
+category] on crates.io for a list of community-developed subcommands.
 
-[third-party-subcommands]: https://github.com/rust-lang/cargo/wiki/Third-party-cargo-subcommands
+[Custom subcommands]: https://doc.rust-lang.org/cargo/reference/external-tools.html#custom-subcommands
+[Cargo Plugins category]: https://crates.io/categories/development-tools::cargo-plugins
 
 
 ## Releases

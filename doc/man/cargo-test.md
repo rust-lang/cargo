@@ -140,6 +140,8 @@ target options.
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{> options-profile }}

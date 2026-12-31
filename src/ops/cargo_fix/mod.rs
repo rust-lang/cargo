@@ -36,7 +36,6 @@
 //!   break anything. The change will be backed out if it fails (unless
 //!   `--broken-code` is used).
 
-use crate::util::data_structures::{HashMap, HashSet};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::io::Write;
@@ -45,6 +44,7 @@ use std::process::{self, ExitStatus, Output};
 use std::{env, fs, str};
 
 use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::{ProcessBuilder, exit_status_to_string, is_simple_exit_code, paths};
 use cargo_util_schemas::manifest::TomlManifest;
 use rustfix::CodeFix;
@@ -52,7 +52,6 @@ use rustfix::diagnostics::Diagnostic;
 use semver::Version;
 use tracing::{debug, trace, warn};
 
-pub use self::fix_edition::fix_edition;
 use crate::compiler::CompileKind;
 use crate::compiler::RustcTargetData;
 use crate::ops::resolve::WorkspaceResolve;
@@ -67,6 +66,8 @@ use crate::workspace::PackageIdSpecQuery as _;
 use crate::workspace::editor::manifest::LocalManifest;
 use crate::workspace::{Edition, MaybePackage, Package, PackageId, Workspace};
 use crate::{drop_eprint, drop_eprintln};
+
+pub use self::fix_edition::fix_edition;
 
 mod fix_edition;
 
@@ -224,7 +225,7 @@ fn check_version_control(gctx: &GlobalContext, opts: &FixOptions) -> CargoResult
     if opts.allow_no_vcs {
         return Ok(());
     }
-    if !existing_vcs_repo(gctx.cwd(), gctx.cwd()) {
+    if !existing_vcs_repo(gctx.cwd(), gctx.cwd(), gctx) {
         bail!(
             "no VCS found for this package and `cargo fix` can potentially \
              perform destructive changes; if you'd like to suppress this \
@@ -236,33 +237,12 @@ fn check_version_control(gctx: &GlobalContext, opts: &FixOptions) -> CargoResult
         return Ok(());
     }
 
-    let mut dirty_files = Vec::new();
-    let mut staged_files = Vec::new();
-    if let Ok(repo) = git2::Repository::discover(gctx.cwd()) {
-        let mut repo_opts = git2::StatusOptions::new();
-        repo_opts.include_ignored(false);
-        repo_opts.include_untracked(true);
-        for status in repo.statuses(Some(&mut repo_opts))?.iter() {
-            if let Ok(path) = status.path() {
-                match status.status() {
-                    git2::Status::CURRENT => (),
-                    git2::Status::INDEX_NEW
-                    | git2::Status::INDEX_MODIFIED
-                    | git2::Status::INDEX_DELETED
-                    | git2::Status::INDEX_RENAMED
-                    | git2::Status::INDEX_TYPECHANGE => {
-                        if !opts.allow_staged {
-                            staged_files.push(path.to_string())
-                        }
-                    }
-                    _ => {
-                        if !opts.allow_dirty {
-                            dirty_files.push(path.to_string())
-                        }
-                    }
-                };
-            }
-        }
+    let (mut dirty_files, mut staged_files) = git_dirty_and_staged_files(gctx.cwd())?;
+    if opts.allow_dirty {
+        dirty_files.clear();
+    }
+    if opts.allow_staged {
+        staged_files.clear();
     }
 
     if dirty_files.is_empty() && staged_files.is_empty() {
@@ -293,6 +273,52 @@ fn check_version_control(gctx: &GlobalContext, opts: &FixOptions) -> CargoResult
     );
 }
 
+/// Returns dirty and staged files of the whole git repository containing `path`.
+fn git_dirty_and_staged_files(path: &Path) -> CargoResult<(Vec<String>, Vec<String>)> {
+    use gix::dir::entry::Kind;
+    use gix::status::Item;
+    use gix::status::index_worktree;
+
+    let Ok(repo) = gix::discover(path) else {
+        return Ok(Default::default());
+    };
+
+    let dirwalk = repo
+        .dirwalk_options()?
+        .emit_untracked(gix::dir::walk::EmissionMode::CollapseDirectory)
+        .emit_ignored(None)
+        .emit_empty_directories(false)
+        // report a nested repo as a single untracked `dir/` entry
+        .recurse_repositories(false);
+    let statuses = repo
+        .status(gix::progress::Discard)?
+        .index_worktree_options_mut(|opts| opts.dirwalk_options = Some(dirwalk))
+        .tree_index_track_renames(gix::status::tree_index::TrackRenames::Disabled)
+        .into_iter(None)?;
+
+    let mut dirty = BTreeSet::new();
+    let mut staged = BTreeSet::new();
+    for item in statuses {
+        let item = item?;
+        let mut path = item.location().to_owned();
+        let files = match &item {
+            Item::TreeIndex(_) => &mut staged,
+            Item::IndexWorktree(index_worktree::Item::DirectoryContents { entry, .. }) => {
+                if matches!(entry.disk_kind, Some(Kind::Directory | Kind::Repository)) {
+                    path.push(b'/');
+                }
+                &mut dirty
+            }
+            Item::IndexWorktree(_) => &mut dirty,
+        };
+        let path = String::from_utf8_lossy(&path).into();
+        files.insert(path);
+    }
+    staged.retain(|path| !dirty.contains(path));
+
+    Ok((dirty.into_iter().collect(), staged.into_iter().collect()))
+}
+
 fn fix_manifests(ws: &Workspace<'_>, pkgs: &[&Package]) -> CargoResult<()> {
     for pkg in pkgs {
         let mut manifest_mut = LocalManifest::try_new(pkg.manifest_path())?;
@@ -304,7 +330,7 @@ fn fix_manifests(ws: &Workspace<'_>, pkgs: &[&Package]) -> CargoResult<()> {
 
         if 0 < fixes {
             let file = pkg.manifest_path();
-            let file = file.strip_prefix(ws.root()).unwrap_or(file);
+            let file = file.trim_prefix(ws.root());
             let file = file.display();
             let verb = if fixes == 1 { "fix" } else { "fixes" };
             let msg = format!("{file} ({fixes} {verb})");
@@ -359,7 +385,7 @@ fn migrate_manifests(
                 // HACK: As workspace migration is a special case, only report it if something
                 // happened
                 let file = ws.root_manifest();
-                let file = file.strip_prefix(ws.root()).unwrap_or(file);
+                let file = file.trim_prefix(ws.root());
                 let file = file.display();
                 ws.gctx().shell().status(
                     "Migrating",
@@ -384,7 +410,7 @@ fn migrate_manifests(
             continue;
         }
         let file = pkg.manifest_path();
-        let file = file.strip_prefix(ws.root()).unwrap_or(file);
+        let file = file.trim_prefix(ws.root());
         let file = file.display();
         ws.gctx().shell().status(
             "Migrating",
@@ -1029,7 +1055,7 @@ fn rustfix_and_fix(
     let mut file_map = HashMap::default();
     let mut num_suggestion = 0;
     // It's safe since we won't read any content under home dir.
-    let home_path = gctx.home().as_path_unlocked();
+    let cargo_home = gctx.cargo_home().as_path_unlocked();
     for suggestion in suggestions {
         trace!("suggestion");
         // Make sure we've got a file associated with this suggestion and all
@@ -1050,7 +1076,7 @@ fn rustfix_and_fix(
 
         let file_path = Path::new(&file_name);
         // Do not write into registry cache. See rust-lang/cargo#9857.
-        if file_path.starts_with(home_path) {
+        if file_path.starts_with(cargo_home) {
             continue;
         }
         // Do not write into standard library source. See rust-lang/cargo#9857.
@@ -1391,10 +1417,11 @@ impl FixArgs {
 
 #[cfg(test)]
 mod tests {
-    use super::FixArgs;
     use std::ffi::OsString;
     use std::io::Write as _;
     use std::path::PathBuf;
+
+    use super::FixArgs;
 
     #[test]
     fn get_fix_args_from_argfile() {

@@ -214,7 +214,7 @@ impl<T: HttpClient> Registry<T> {
     /// ## Example
     ///
     /// ```rust
-    /// use crates_io::{Registry, HttpClient};
+    /// use crates_io::{HttpClient, Registry};
     /// use http::{Request, Response};
     ///
     /// struct Client {}

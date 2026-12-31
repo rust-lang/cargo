@@ -1,19 +1,18 @@
 //! Render HTML report from timing tracking data.
 
-use crate::util::data_structures::HashMap;
-use crate::util::data_structures::HashSet;
 use std::borrow::Cow;
 use std::io::Write;
 
-use crate::util::data_structures::IndexMap;
+use cargo_util::collections::HashMap;
+use cargo_util::collections::HashSet;
+use cargo_util::collections::IndexMap;
 use itertools::Itertools as _;
-
-use crate::CargoResult;
-use crate::compiler::UnitIndex;
-use crate::util::HumanBytes;
 
 use super::CompilationSection;
 use super::UnitData;
+use crate::CargoResult;
+use crate::compiler::UnitIndex;
+use crate::util::HumanBytes;
 
 /// Name of an individual compilation section.
 #[derive(Clone, Hash, Eq, PartialEq)]
@@ -318,9 +317,9 @@ fn write_unit_table(ctx: &RenderContext<'_>, f: &mut impl Write) -> CargoResult<
             name,
             version,
             target,
+            features,
             duration,
             peak_memory,
-            features,
             ..
         } = unit;
 

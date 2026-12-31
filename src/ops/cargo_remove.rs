@@ -49,8 +49,8 @@ pub fn remove(options: &RemoveOptions<'_>) -> CargoResult<()> {
             |MissingDependencyError {
                  expected_name,
                  expected_path,
-                 alt_name,
                  alt_path,
+                 alt_name,
              }| {
                 use std::fmt::Write as _;
 

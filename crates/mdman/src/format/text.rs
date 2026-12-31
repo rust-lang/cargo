@@ -1,12 +1,14 @@
 //! Text formatter.
 
-use crate::EventIter;
-use crate::util::{header_text, unwrap};
-use anyhow::{Error, bail};
-use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Tag, TagEnd};
 use std::fmt::Write;
 use std::mem;
+
+use anyhow::{Error, bail};
+use pulldown_cmark::{Alignment, Event, HeadingLevel, LinkType, Tag, TagEnd};
 use url::Url;
+
+use crate::EventIter;
+use crate::util::{header_text, unwrap};
 
 pub struct TextFormatter {
     url: Option<Url>,

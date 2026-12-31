@@ -1,5 +1,6 @@
-use crate::command_prelude::*;
 use cargo::ops::{self, TestOptions};
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("bench")

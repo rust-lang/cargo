@@ -1,17 +1,19 @@
-use cargo_platform::Platform;
-use semver::VersionReq;
-use serde::Serialize;
-use serde::ser;
 use std::borrow::Cow;
 use std::fmt;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use cargo_platform::Platform;
+use semver::{Version, VersionReq};
+use serde::Serialize;
+use serde::ser;
 use tracing::trace;
 
 use crate::compiler::{CompileKind, CompileTarget};
 use crate::context::Definition;
 use crate::util::OptVersionReq;
+use crate::util::VersionReqExt;
 use crate::util::VersionReqMatchMode;
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
@@ -22,13 +24,15 @@ use crate::workspace::{CliUnstable, Feature, Features, PackageId, SourceId, Summ
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
 pub struct Dependency {
     inner: Arc<Inner>,
+    // Interned reference, cheap to copy. Kept here so it can be changed without copying `Inner`.
+    source_id: SourceId,
+    locked_version: Option<&'static Version>,
 }
 
 /// The data underlying a `Dependency`.
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
 struct Inner {
     name: InternedString,
-    source_id: SourceId,
     /// Source ID for the registry as specified in the manifest.
     ///
     /// This will be None if it is not specified (crates.io dependency).
@@ -36,7 +40,7 @@ struct Inner {
     /// `registry` is specified. Or in the case of a crates.io dependency,
     /// `source_id` will be crates.io and this will be None.
     registry_id: Option<SourceId>,
-    req: OptVersionReq,
+    req: Option<VersionReq>,
     specified_req: bool,
     kind: DepKind,
     only_match_name: bool,
@@ -124,7 +128,7 @@ impl Dependency {
         let name = name.into();
         let (specified_req, version_req) = match version {
             Some(v) => match VersionReq::parse(v) {
-                Ok(req) => (true, OptVersionReq::Req(req)),
+                Ok(req) => (true, Some(req)),
                 Err(err) => {
                     return Err(anyhow::Error::new(err).context(format!(
                         "failed to parse the version requirement `{}` for dependency `{}`",
@@ -132,7 +136,7 @@ impl Dependency {
                     )));
                 }
             },
-            None => (false, OptVersionReq::Any),
+            None => (false, None),
         };
 
         let mut ret = Dependency::new_override(name, source_id);
@@ -150,20 +154,21 @@ impl Dependency {
         Dependency {
             inner: Arc::new(Inner {
                 name,
-                source_id,
                 registry_id: None,
-                req: OptVersionReq::Any,
+                req: None,
+                specified_req: false,
                 kind: DepKind::Normal,
                 only_match_name: true,
+                explicit_name_in_toml: None,
                 optional: false,
                 public: false,
-                features: Vec::new(),
                 default_features: true,
-                specified_req: false,
-                platform: None,
-                explicit_name_in_toml: None,
+                features: Vec::new(),
                 artifact: None,
+                platform: None,
             }),
+            source_id,
+            locked_version: None,
         }
     }
 
@@ -175,16 +180,16 @@ impl Dependency {
         SerializedDependency {
             name: self.package_name(),
             source: self.source_id(),
-            req: self.version_req().to_string(),
+            req: self.version_req_display().to_string(),
             kind: self.kind(),
+            rename: self.explicit_name_in_toml(),
             optional: self.is_optional(),
             uses_default_features: self.uses_default_features(),
             features: self.features().to_vec(),
+            artifact: self.inner.artifact.clone(),
             target: self.inner.platform.clone(),
-            rename: self.explicit_name_in_toml(),
             registry: self.registry_id().as_ref().map(|sid| sid.url().to_string()),
             path: self.source_id().local_path(),
-            artifact: self.inner.artifact.clone(),
             public: if unstable_flags.public_dependency
                 || features.is_enabled(Feature::public_dependency())
             {
@@ -195,8 +200,55 @@ impl Dependency {
         }
     }
 
-    pub fn version_req(&self) -> &OptVersionReq {
-        &self.inner.req
+    /// For display only. If missing, treated as `*`.
+    ///
+    /// Use `matches_version` for matching.
+    pub fn version_req_display(&self) -> impl Display {
+        self.inner
+            .req
+            .as_ref()
+            .unwrap_or(const { &VersionReq::STAR })
+    }
+
+    pub(crate) fn pretty_version_req(&self) -> String {
+        let Some(req) = &self.inner.req else {
+            return "*".to_string();
+        };
+        let mut rendered = req.to_string();
+        if req.comparators.len() == 1 && rendered.starts_with('^') {
+            rendered.remove(0);
+        }
+        rendered
+    }
+
+    pub fn locked_version(&self) -> Option<&'static Version> {
+        self.locked_version
+    }
+
+    pub fn matches_version(&self, version: &Version, mode: VersionReqMatchMode) -> bool {
+        if let Some(locked) = self.locked_version {
+            locked == version
+        } else {
+            self.inner
+                .req
+                .as_ref()
+                .is_none_or(|req| req.matches_with_mode(version, mode))
+        }
+    }
+
+    pub fn is_exact(&self) -> bool {
+        self.is_locked() || self.inner.req.as_ref().is_some_and(|req| req.is_exact())
+    }
+
+    /// Return the effective version requirement, including any lock.
+    pub(crate) fn effective_version_req(&self) -> OptVersionReq {
+        match (self.inner.req.clone(), self.locked_version) {
+            (None, None) => OptVersionReq::Any,
+            (Some(req), None) => OptVersionReq::Req(req),
+            (req, Some(version)) => {
+                OptVersionReq::Locked(version.clone(), req.unwrap_or(VersionReq::STAR))
+            }
+        }
     }
 
     /// This is the name of this `Dependency` as listed in `Cargo.toml`.
@@ -246,7 +298,7 @@ impl Dependency {
     }
 
     pub fn source_id(&self) -> SourceId {
-        self.inner.source_id
+        self.source_id
     }
 
     pub fn registry_id(&self) -> Option<SourceId> {
@@ -338,13 +390,14 @@ impl Dependency {
 
     /// Sets the source ID for this dependency.
     pub fn set_source_id(&mut self, id: SourceId) -> &mut Dependency {
-        Arc::make_mut(&mut self.inner).source_id = id;
+        self.source_id = id;
         self
     }
 
     /// Sets the version requirement for this dependency.
-    pub fn set_version_req(&mut self, req: OptVersionReq) -> &mut Dependency {
+    pub fn set_version_req(&mut self, req: Option<VersionReq>) -> &mut Dependency {
         Arc::make_mut(&mut self.inner).req = req;
+        self.locked_version = None;
         self
     }
 
@@ -363,21 +416,20 @@ impl Dependency {
 
     /// Locks this dependency to depending on the specified package ID.
     pub fn lock_to(&mut self, id: PackageId, mode: VersionReqMatchMode) -> &mut Dependency {
-        assert_eq!(self.inner.source_id, id.source_id());
+        assert_eq!(self.source_id, id.source_id());
         trace!(
             "locking dep from `{}` with `{}` at {} to {}",
             self.package_name(),
-            self.version_req(),
+            self.version_req_display(),
             self.source_id(),
             id
         );
-        let me = Arc::make_mut(&mut self.inner);
-        me.req.lock_to(id.version(), mode);
+        self.lock_version(id.version(), mode);
 
         // Only update the `precise` of this source to preserve other
         // information about dependency's source which may not otherwise be
         // tested during equality/hashing.
-        me.source_id = me.source_id.with_precise_from(id.source_id());
+        self.source_id = self.source_id.with_precise_from(id.source_id());
         self
     }
 
@@ -387,18 +439,23 @@ impl Dependency {
     /// doesn't need to lock the entire dependency to a specific [`PackageId`].
     pub fn lock_version(
         &mut self,
-        version: &semver::Version,
+        version: &'static semver::Version,
         mode: VersionReqMatchMode,
     ) -> &mut Dependency {
-        let me = Arc::make_mut(&mut self.inner);
-        me.req.lock_to(version, mode);
+        // Already checked when selecting this version.
+        debug_assert!(
+            self.matches_version(version, mode),
+            "cannot lock {} to {version}",
+            self.version_req_display(),
+        );
+        self.locked_version = Some(version);
         self
     }
 
     /// Returns `true` if this is a "locked" dependency. Basically a locked
     /// dependency has an exact version req, but not vice versa.
     pub fn is_locked(&self) -> bool {
-        self.inner.req.is_locked()
+        self.locked_version().is_some()
     }
 
     /// Returns `false` if the dependency is only used to build the local package.
@@ -433,15 +490,14 @@ impl Dependency {
 
     /// Returns `true` if the package (`id`) can fulfill this dependency request.
     pub fn matches_ignoring_source(&self, id: PackageId, mode: VersionReqMatchMode) -> bool {
-        self.package_name() == id.name() && self.version_req().matches(id.version(), mode)
+        self.package_name() == id.name() && self.matches_version(id.version(), mode)
     }
 
     /// Returns `true` if the package (`id`) can fulfill this dependency request.
     pub fn matches_id(&self, id: PackageId, mode: VersionReqMatchMode) -> bool {
         self.inner.name == id.name()
             && (self.inner.only_match_name
-                || (self.inner.req.matches(id.version(), mode)
-                    && self.inner.source_id == id.source_id()))
+                || (self.matches_version(id.version(), mode) && self.source_id == id.source_id()))
     }
 
     pub fn map_source(mut self, to_replace: SourceId, replace_with: SourceId) -> Dependency {

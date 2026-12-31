@@ -1,8 +1,9 @@
-use crate::prelude::*;
 use cargo_test_support::Project;
 use cargo_test_support::current_dir;
 use cargo_test_support::file;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn case() {

@@ -2,9 +2,10 @@
 
 use std::env;
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{project, rustc_host, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn profile_overrides() {
@@ -57,7 +58,7 @@ fn opt_level_override_0() {
     p.cargo("build -v").with_stderr_data(str![[r#"
 [COMPILING] test v0.0.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name test --edition=2015 src/lib.rs [..]--crate-type lib --emit=[..]link[..]-C debuginfo=2 [..] -C metadata=[..] --out-dir [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]).run();
 }
@@ -83,7 +84,7 @@ fn debug_override_1() {
     p.cargo("build -v").with_stderr_data(str![[r#"
 [COMPILING] test v0.0.0 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name test --edition=2015 src/lib.rs [..]--crate-type lib --emit=[..]link[..]-C debuginfo=1 [..]-C metadata=[..] --out-dir [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]]).run();
 }
@@ -120,7 +121,7 @@ fn check_opt_level_override(profile_level: &str, rustc_level: &str) {
         -C debug-assertions=on[..] \
         -C metadata=[..] \
         --out-dir [..]`
-[FINISHED] `dev` profile [..]+ debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [..] target(s) in [ELAPSED]s
 ",
             level = rustc_level
         ))
@@ -212,7 +213,7 @@ fn top_level_overrides_deps() {
         --extern foo=[ROOT]/foo/target/release/build/foo/[HASH]/out/\
                      {prefix}foo[..]{suffix} \
         --extern foo=[ROOT]/foo/target/release/build/foo/[HASH]/out/libfoo.rlib[..]`
-[FINISHED] `release` profile [optimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `release` profile [optimized + full debuginfo] target(s) in [ELAPSED]s
 ",
             prefix = env::consts::DLL_PREFIX,
             suffix = env::consts::DLL_SUFFIX
@@ -368,7 +369,7 @@ fn profile_panic_test_bench() {
 [WARNING] Cargo.toml: `panic` setting is ignored for `test` profile
 [WARNING] `foo` (manifest) generated 2 warnings
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -432,7 +433,7 @@ fn panic_unwind_does_not_build_twice() {
 [RUNNING] `rustc --crate-name foo --edition=2015 src/main.rs [..]--crate-type bin [..]`
 [RUNNING] `rustc --crate-name foo --edition=2015 src/main.rs [..] --test [..]`
 [RUNNING] `rustc --crate-name t1 --edition=2015 tests/t1.rs [..]`
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [EXECUTABLE] `[ROOT]/foo/target/debug/build/foo/[HASH]/out/foo-[HASH][EXE]`
 [EXECUTABLE] `[ROOT]/foo/target/debug/build/foo/[HASH]/out/foo-[HASH][EXE]`
 [EXECUTABLE] `[ROOT]/foo/target/debug/build/foo/[HASH]/out/t1-[HASH][EXE]`
@@ -673,6 +674,54 @@ fn strip_debuginfo_without_debug() {
 }
 
 #[cargo_test]
+fn strip_debuginfo_for_build_script_and_proc_macro() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                pm = { path = "pm" }
+            "#,
+        )
+        .file("src/main.rs", "use pm as _; fn main() {}")
+        .file("build.rs", "fn main() {}")
+        .file(
+            "pm/Cargo.toml",
+            r#"
+                [package]
+                name = "pm"
+                edition = "2021"
+
+                [lib]
+                proc-macro = true
+            "#,
+        )
+        .file("pm/src/lib.rs", "")
+        .build();
+
+    p.cargo("check -v")
+        .with_stderr_data(
+            str![[r#"
+[LOCKING] 1 package to highest compatible version
+[COMPILING] foo v0.0.0 ([ROOT]/foo)
+[COMPILING] pm v0.0.0 ([ROOT]/foo/pm)
+[RUNNING] `rustc --crate-name build_script_build [..] --out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out -C strip=debuginfo --force-warn=unused_crate_dependencies`
+[RUNNING] `rustc --crate-name pm [..] --out-dir [ROOT]/foo/target/debug/build/pm/[HASH]/out -C strip=debuginfo --extern proc_macro --force-warn=unused_crate_dependencies`
+[RUNNING] `[ROOT]/foo/target/debug/build/foo/[HASH]/out/build_script_build`
+[RUNNING] `rustc --crate-name foo [..] -C debuginfo=2 [..] --out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out --extern pm=[..]`
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .run();
+}
+
+#[cargo_test]
 fn do_not_strip_debuginfo_with_requested_debug() {
     let p = project()
         .file(
@@ -709,6 +758,248 @@ fn do_not_strip_debuginfo_with_requested_debug() {
 }
 
 #[cargo_test]
+fn strip_with_transitive_debuginfo() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                mid = { path = "mid" }
+
+                [profile.dev]
+                debug = 0
+
+                [profile.dev.package.leaf]
+                debug = 2
+            "#,
+        )
+        .file("src/main.rs", "use mid as _; fn main() {}")
+        .file(
+            "mid/Cargo.toml",
+            r#"
+                [package]
+                name = "mid"
+                edition = "2021"
+
+                [dependencies]
+                leaf = { path = "../leaf" }
+            "#,
+        )
+        .file("mid/src/lib.rs", "use leaf as _;")
+        .file(
+            "leaf/Cargo.toml",
+            r#"
+                [package]
+                name = "leaf"
+                edition = "2021"
+            "#,
+        )
+        .file("leaf/src/lib.rs", "")
+        .build();
+
+    p.cargo("build -v")
+        .with_stderr_data(str![[r#"
+[LOCKING] 2 packages to highest compatible versions
+[COMPILING] leaf v0.0.0 ([ROOT]/foo/leaf)
+[RUNNING] `rustc --crate-name leaf [..]--crate-type lib [..]-C debuginfo=2 [..]`
+[COMPILING] mid v0.0.0 ([ROOT]/foo/mid)
+[RUNNING] `rustc --crate-name mid [..]--crate-type lib [..]--extern leaf=[..]`
+[COMPILING] foo v0.0.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out -L dependency=[..] --extern mid=[..]`
+[FINISHED] `dev` profile [unoptimized] target(s) in [ELAPSED]s
+
+"#]])
+        .with_stderr_does_not_contain("[RUNNING] `rustc --crate-name mid [..]-C debuginfo=[..]`")
+        .with_stderr_does_not_contain("[RUNNING] `rustc --crate-name foo [..]-C strip=[..]`")
+        .run();
+}
+
+#[cargo_test]
+fn strip_with_transitive_build_dep_debuginfo() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [build-dependencies]
+                mid = { path = "mid" }
+
+                [profile.dev]
+                debug = 0
+
+                [profile.dev.package.leaf]
+                debug = 2
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .file("build.rs", "use mid as _; fn main() {}")
+        .file(
+            "mid/Cargo.toml",
+            r#"
+                [package]
+                name = "mid"
+                edition = "2021"
+
+                [dependencies]
+                leaf = { path = "../leaf" }
+            "#,
+        )
+        .file("mid/src/lib.rs", "use leaf as _;")
+        .file(
+            "leaf/Cargo.toml",
+            r#"
+                [package]
+                name = "leaf"
+                edition = "2021"
+            "#,
+        )
+        .file("leaf/src/lib.rs", "")
+        .build();
+
+    p.cargo("build -v")
+        .with_stderr_data(
+            str![[r#"
+[LOCKING] 2 packages to highest compatible versions
+[COMPILING] leaf v0.0.0 ([ROOT]/foo/leaf)
+[RUNNING] `rustc --crate-name leaf [..]--crate-type lib [..]-C debuginfo=2 [..]`
+[COMPILING] mid v0.0.0 ([ROOT]/foo/mid)
+[RUNNING] `rustc --crate-name mid [..]--crate-type lib [..]--extern leaf=[..]`
+[COMPILING] foo v0.0.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name build_script_build [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out -L dependency=[..] --extern mid=[..]`
+[RUNNING] `[ROOT]/foo/target/debug/build/foo/[HASH]/out/build_script_build`
+[RUNNING] `rustc --crate-name foo [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out -C strip=debuginfo --force-warn=unused_crate_dependencies`
+[FINISHED] `dev` profile [unoptimized] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .with_stderr_does_not_contain("[RUNNING] `rustc --crate-name mid [..]-C debuginfo=[..]`")
+        .with_stderr_does_not_contain(
+            "[RUNNING] `rustc --crate-name build_script_build [..]-C strip=[..]`",
+        )
+        .run();
+}
+
+#[cargo_test]
+fn strip_with_proc_macro_debuginfo() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                macros = { path = "macros" }
+
+                [profile.dev]
+                debug = 0
+
+                [profile.dev.package.macros]
+                debug = 2
+            "#,
+        )
+        .file("src/main.rs", "use macros as _; fn main() {}")
+        .file(
+            "macros/Cargo.toml",
+            r#"
+                [package]
+                name = "macros"
+                edition = "2021"
+
+                [lib]
+                proc-macro = true
+            "#,
+        )
+        .file("macros/src/lib.rs", "")
+        .build();
+
+    p.cargo("build -v")
+        .with_stderr_data(str![[r#"
+[LOCKING] 1 package to highest compatible version
+[COMPILING] macros v0.0.0 ([ROOT]/foo/macros)
+[RUNNING] `rustc --crate-name macros [..]--crate-type proc-macro [..]-C debuginfo=2 [..]`
+[COMPILING] foo v0.0.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out -C strip=debuginfo --extern macros=[..]`
+[FINISHED] `dev` profile [unoptimized] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn strip_with_transitive_proc_macro_debuginfo() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                edition = "2021"
+
+                [dependencies]
+                macros = { path = "macros" }
+
+                [profile.dev]
+                debug = 0
+
+                [profile.dev.package.leaf]
+                debug = 2
+            "#,
+        )
+        .file("src/main.rs", "use macros as _; fn main() {}")
+        .file(
+            "macros/Cargo.toml",
+            r#"
+                [package]
+                name = "macros"
+                edition = "2021"
+
+                [lib]
+                proc-macro = true
+
+                [dependencies]
+                leaf = { path = "../leaf" }
+            "#,
+        )
+        .file("macros/src/lib.rs", "use leaf as _;")
+        .file(
+            "leaf/Cargo.toml",
+            r#"
+                [package]
+                name = "leaf"
+                edition = "2021"
+            "#,
+        )
+        .file("leaf/src/lib.rs", "")
+        .build();
+
+    p.cargo("build -v")
+        .with_stderr_data(str![[r#"
+[LOCKING] 2 packages to highest compatible versions
+[COMPILING] leaf v0.0.0 ([ROOT]/foo/leaf)
+[RUNNING] `rustc --crate-name leaf [..]--crate-type lib [..]-C debuginfo=2 [..]`
+[COMPILING] macros v0.0.0 ([ROOT]/foo/macros)
+[RUNNING] `rustc --crate-name macros [..]--crate-type proc-macro [..]--extern leaf=[..]`
+[COMPILING] foo v0.0.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/debug/build/foo/[HASH]/out -C strip=debuginfo --extern macros=[..]`
+[FINISHED] `dev` profile [unoptimized] target(s) in [ELAPSED]s
+
+"#]])
+        .with_stderr_does_not_contain("[RUNNING] `rustc --crate-name macros [..]-C debuginfo=[..]`")
+        .with_stderr_does_not_contain("[RUNNING] `rustc --crate-name macros [..]-C strip=[..]`")
+        .run();
+}
+
+#[cargo_test]
 fn rustflags_works() {
     let p = project()
         .file(
@@ -733,7 +1024,7 @@ fn rustflags_works() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..] -C link-dead-code=yes [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -762,7 +1053,7 @@ fn rustflags_works_with_env() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..] -C link-dead-code=yes [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -928,7 +1219,7 @@ From [ROOTURL]/registry
 [RUNNING] `rustc --crate-name bar [..]`
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .with_stderr_does_not_contain("-Zhint-mostly-unused")
@@ -951,7 +1242,7 @@ fn profile_hint_mostly_unused_warns_with_mixed_profiles() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.0.1 ([ROOT]/foo/bar)
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]];
     let build_only = str![[r#"
@@ -968,7 +1259,7 @@ fn profile_hint_mostly_unused_warns_with_mixed_profiles() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.0.1 ([ROOT]/foo/bar)
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]];
     let both = str![[r#"
@@ -994,7 +1285,7 @@ fn profile_hint_mostly_unused_warns_with_mixed_profiles() {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] bar v0.0.1 ([ROOT]/foo/bar)
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]];
     for (normal_hint, build_hint, expected) in [
@@ -1089,7 +1380,7 @@ From [ROOTURL]/registry
 [RUNNING] `rustc --crate-name bar [..]`
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .with_stderr_does_not_contain("-Zhint-mostly-unused")
@@ -1128,7 +1419,7 @@ fn profile_hint_mostly_unused_from_config_only_profile_warn_without_gate() {
 [WARNING] ignoring `hint-mostly-unused` in `profile.custom` (defined in [ROOT]/foo/.cargo/config.toml), pass `-Zprofile-hint-mostly-unused` to enable it
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]`
-[FINISHED] `custom` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `custom` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .with_stderr_does_not_contain("-Zhint-mostly-unused")
@@ -1163,7 +1454,7 @@ fn profile_hint_mostly_unused_from_env_and_config_warn_without_gate() {
 [WARNING] ignoring `hint-mostly-unused` in `profile.dev` (defined in environment variable `CARGO_PROFILE_DEV_HINT_MOSTLY_UNUSED`), pass `-Zprofile-hint-mostly-unused` to enable it
 [WARNING] ignoring `hint-mostly-unused` in `profile.dev.build-override` (defined in [ROOT]/foo/.cargo/config.toml), pass `-Zprofile-hint-mostly-unused` to enable it
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1207,7 +1498,7 @@ fn profile_hint_mostly_unused_in_unselected_profile_warn_without_gate() {
 [WARNING] workspace (manifest) generated 1 warning
 [WARNING] ignoring `hint-mostly-unused` in `profile.bench` (defined in [ROOT]/foo/.cargo/config.toml), pass `-Zprofile-hint-mostly-unused` to enable it
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -1252,7 +1543,7 @@ From [ROOTURL]/registry
 [RUNNING] `rustc --crate-name bar [..] -Zhint-mostly-unused [..]`
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .with_stderr_does_not_contain(

@@ -1,19 +1,18 @@
-use crate::command_prelude::*;
-
 use anyhow::anyhow;
 use anyhow::bail;
 use anyhow::format_err;
 use cargo::CargoResult;
+use cargo::context::InstallConfig;
 use cargo::ops;
 use cargo::util::IntoUrl;
 use cargo::util::VersionExt;
 use cargo::workspace::{GitReference, SourceId, Workspace};
+use cargo_util::paths;
 use cargo_util_schemas::manifest::PackageName;
-use cargo_util_schemas::manifest::ProfileName;
 use itertools::Itertools;
 use semver::VersionReq;
 
-use cargo_util::paths;
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("install")
@@ -92,12 +91,15 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
+        .arg_debug("Build in debug mode instead of release mode")
         .arg(
-            flag("debug", "Build in debug mode instead of release mode")
-                .conflicts_with("profile")
-                .help_heading(heading::COMPILATION_OPTIONS),
+            flag("release", "")
+                .group(group::PROFILE)
+                .value_parser(clap::builder::UnknownArgumentValueParser::suggest(
+                    "`--release` is the default for `cargo install`; instead `--debug` is supported",
+                ))
+                .hide(true),
         )
-        .arg_redundant_default_mode("release", "install", "debug")
         .arg_profile("Install artifacts with the specified profile")
         .arg_target_tuple("Build for the target tuple")
         .arg_target_dir()
@@ -113,7 +115,7 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         gctx.reload_rooted_at(path)?;
     } else {
         // TODO: Consider calling set_search_stop_path(home).
-        gctx.reload_rooted_at(gctx.home().clone().into_path_unlocked())?;
+        gctx.reload_rooted_at(gctx.cargo_home().clone().into_path_unlocked())?;
     }
 
     // In general, we try to avoid normalizing paths in Cargo,
@@ -225,8 +227,15 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         ProfileChecking::Custom,
     )?;
 
-    let default_profile = gctx.get::<Option<ProfileName>>(["install", "profile"])?;
-    let default_profile = default_profile
+    for name in ["bin", "example"] {
+        if args.is_present_with_zero_values(name) {
+            warn_ignored_zero_values(gctx, name)?;
+        }
+    }
+
+    let install = gctx.get::<InstallConfig>(["install"])?;
+    let default_profile = install
+        .profile
         .as_ref()
         .map(|p| p.as_ref())
         .unwrap_or_else(|| "release");
@@ -236,8 +245,9 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         gctx.cli_unstable().fail_if_stable_opt("--dry-run", 11123)?;
     }
 
+    let root = ops::resolve_root(root, &install, gctx);
     if args.flag("list") {
-        ops::install_list(root, gctx)?;
+        ops::install_list(&root, gctx)?;
     } else {
         ops::install(
             gctx,

@@ -1,8 +1,8 @@
-use crate::command_prelude::*;
-
 use cargo::ops::{self, PublishOpts};
 use cargo_credential::Secret;
 use clap_complete::ArgValueCandidates;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("publish")
@@ -49,6 +49,10 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
             ws.root_manifest().display()
         )
         .into());
+    }
+
+    if args.is_present_with_zero_values("package") {
+        warn_ignored_zero_values(gctx, "package")?;
     }
 
     let token = args.get_one::<String>("token").cloned().map(Secret::from);

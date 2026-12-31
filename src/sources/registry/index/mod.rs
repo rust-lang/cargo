@@ -20,28 +20,30 @@
 //!
 //! To learn the rationale behind this multi-layer index metadata loading,
 //! see [the documentation of the on-disk index cache](cache).
-use crate::sources::registry::{LoadResponse, RegistryData};
-use crate::util::IntoUrl;
-use crate::util::VersionReqMatchMode;
-use crate::util::data_structures::HashMap;
-use crate::util::interning::InternedString;
-use crate::util::{CargoResult, Filesystem, GlobalContext, OptVersionReq, internal};
-use crate::workspace::dependency::{Artifact, DepKind};
-use crate::workspace::{CliUnstable, Dependency};
-use crate::workspace::{PackageId, SourceId, Summary};
-use cargo_util::registry::make_dep_path;
-use cargo_util_schemas::index::{IndexPackage, RegistryDependency};
-use cargo_util_schemas::manifest::RustVersion;
-use futures::channel::oneshot;
-use semver::Version;
-use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::str;
+
+use cargo_util::collections::HashMap;
+use cargo_util::registry::make_dep_path;
+use cargo_util_schemas::index::{Availability, IndexPackage, RegistryDependency};
+use cargo_util_schemas::manifest::RustVersion;
+use futures::channel::oneshot;
+use semver::Version;
+use serde::{Deserialize, Serialize};
 use tracing::info;
+
+use crate::sources::registry::{LoadResponse, RegistryData};
+use crate::util::IntoUrl;
+use crate::util::VersionReqMatchMode;
+use crate::util::interning::InternedString;
+use crate::util::{CargoResult, Filesystem, GlobalContext, OptVersionReq, internal};
+use crate::workspace::dependency::{Artifact, DepKind};
+use crate::workspace::{CliUnstable, Dependency};
+use crate::workspace::{PackageId, SourceId, Summary};
 
 mod cache;
 use self::cache::CacheManager;
@@ -135,6 +137,8 @@ enum MaybeIndexSummary {
 pub enum IndexSummary {
     /// Available for consideration
     Candidate(Summary),
+    /// Unavailable within its registry
+    Unavailable(Summary),
     /// Yanked within its registry
     Yanked(Summary),
     /// Not available as we are offline and create is not downloaded yet
@@ -152,6 +156,7 @@ impl IndexSummary {
     fn as_summary_unchecked(&self) -> &Summary {
         match self {
             IndexSummary::Candidate(sum)
+            | IndexSummary::Unavailable(sum)
             | IndexSummary::Yanked(sum)
             | IndexSummary::Offline(sum)
             | IndexSummary::Unsupported(sum, _)
@@ -162,6 +167,7 @@ impl IndexSummary {
     pub fn map_summary(self, f: impl Fn(Summary) -> Summary) -> Self {
         match self {
             IndexSummary::Candidate(s) => IndexSummary::Candidate(f(s)),
+            IndexSummary::Unavailable(s) => IndexSummary::Unavailable(f(s)),
             IndexSummary::Yanked(s) => IndexSummary::Yanked(f(s)),
             IndexSummary::Offline(s) => IndexSummary::Offline(f(s)),
             IndexSummary::Unsupported(s, v) => IndexSummary::Unsupported(f(s), v.clone()),
@@ -174,9 +180,21 @@ impl IndexSummary {
         self.as_summary_unchecked().package_id()
     }
 
+    /// Returns `true` if the index summary is [`Unavailable`].
+    ///
+    /// [`Unavailable`]: IndexSummary::Unavailable
+    #[must_use]
+    pub fn is_unavailable(&self) -> bool {
+        matches!(self, Self::Unavailable(..))
+    }
+
     /// Returns `true` if the index summary is [`Yanked`].
     ///
+    /// This will return `false` if the index summary is [`Unavailable`],
+    /// as this takes priority over `yanked: true`.
+    ///
     /// [`Yanked`]: IndexSummary::Yanked
+    /// [`Unavailable`]: IndexSummary::Unavailable
     #[must_use]
     pub fn is_yanked(&self) -> bool {
         matches!(self, Self::Yanked(..))
@@ -448,7 +466,7 @@ impl<'gctx> RegistryIndex<'gctx> {
             // offline will be displayed.
             let mut called = false;
             let callback = &mut |s: IndexSummary| {
-                if !s.is_offline() {
+                if !s.is_offline() && !s.is_unavailable() {
                     called = true;
                     f(s);
                 }
@@ -695,6 +713,7 @@ impl IndexSummary {
         struct IndexSubset {
             v: Option<u32>,
             yanked: Option<bool>,
+            availability: Availability,
         }
 
         // ****CAUTION**** Please be extremely careful with returning errors
@@ -708,6 +727,15 @@ impl IndexSummary {
             let subset = IndexSubset {
                 v: index.v,
                 yanked: index.yanked,
+                // A missing or null field is available. Anything that fails
+                // to parse as a known value, including non-strings, is unavailable.
+                availability: index
+                    .availability
+                    .as_ref()
+                    .map(|value| {
+                        Availability::deserialize(value).unwrap_or(Availability::Unavailable)
+                    })
+                    .unwrap_or_default(),
             };
             tracing::trace!("json parsed registry {}/{}", index.name, index.vers);
             let summary = index_package_to_summary(index, source_id, cli_unstable)?;
@@ -732,6 +760,7 @@ impl IndexSummary {
                 let subset = IndexSubset {
                     v,
                     yanked: Default::default(),
+                    availability: Default::default(),
                 };
                 let index = IndexPackage {
                     name,
@@ -743,6 +772,7 @@ impl IndexSummary {
                     features2: Default::default(),
                     cksum: Default::default(),
                     yanked: Default::default(),
+                    availability: Default::default(),
                     links: Default::default(),
                     pubtime: Default::default(),
                 };
@@ -763,6 +793,12 @@ impl IndexSummary {
             Ok(IndexSummary::Unsupported(summary, v))
         } else if !valid {
             Ok(IndexSummary::Invalid(summary))
+        // unavailable takes precedence over yanked as it is stricter;
+        // registries might set both availability: unavailable and yanked: true
+        } else if cli_unstable.version_availability
+            && subset.availability == Availability::Unavailable
+        {
+            Ok(IndexSummary::Unavailable(summary))
         } else if subset.yanked.unwrap_or(false) {
             Ok(IndexSummary::Yanked(summary))
         } else {

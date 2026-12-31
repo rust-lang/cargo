@@ -1,12 +1,16 @@
-use super::{CV, ConfigKey, ConfigRelativePath, GlobalContext, OptValue, PathAndArgs, StringList};
-use crate::compiler::{BuildOutput, LibraryPath, LinkArgTarget};
-use crate::util::CargoResult;
-use crate::util::data_structures::HashMap;
-use cargo_util_terminal::report::Level;
-use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::report::Level;
+use serde::Deserialize;
+
+use super::{
+    CV, ConfigKey, ConfigRootRelativeProgramPath, GlobalContext, OptValue, PathAndArgs, StringList,
+};
+use crate::compiler::{BuildOutput, LibraryPath, LinkArgTarget};
+use crate::util::CargoResult;
 
 /// Config definition of a `[target.'cfg(…)']` table.
 ///
@@ -16,7 +20,7 @@ pub struct TargetCfgConfig {
     pub runner: OptValue<PathAndArgs>,
     pub rustflags: OptValue<StringList>,
     pub rustdocflags: OptValue<StringList>,
-    pub linker: OptValue<ConfigRelativePath>,
+    pub linker: OptValue<ConfigRootRelativeProgramPath>,
     // This is here just to ignore fields from normal `TargetConfig` because
     // all `[target]` tables are getting deserialized, whether they start with
     // `cfg(` or not.
@@ -34,7 +38,7 @@ pub struct TargetConfig {
     /// Additional rustdoc flags to pass.
     pub rustdocflags: OptValue<StringList>,
     /// The path of the linker for this target.
-    pub linker: OptValue<ConfigRelativePath>,
+    pub linker: OptValue<ConfigRootRelativeProgramPath>,
     /// Build script override for the given library name.
     ///
     /// Any package with a `links` value for the given library name will skip
@@ -176,11 +180,11 @@ fn load_config_table(gctx: &GlobalContext, prefix: &[&str]) -> CargoResult<Targe
     let rustflags: OptValue<StringList> = gctx.get(prefix.iter().copied().chain(["rustflags"]))?;
     let rustdocflags: OptValue<StringList> =
         gctx.get(prefix.iter().copied().chain(["rustdocflags"]))?;
-    let linker: OptValue<ConfigRelativePath> =
+    let linker: OptValue<ConfigRootRelativeProgramPath> =
         gctx.get(prefix.iter().copied().chain(["linker"]))?;
     // Links do not support environment variables.
     let target_key = ConfigKey::from_parts(prefix);
-    let links_overrides = match gctx.get_table(&target_key)? {
+    let links_overrides = match gctx.config_reader()?.get_table(&target_key)? {
         Some(links) => parse_links_overrides(&target_key, links.val)?,
         None => BTreeMap::new(),
     };

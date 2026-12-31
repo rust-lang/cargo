@@ -1,12 +1,12 @@
-use anyhow::Error;
-use curl::easy::Easy;
-use http::Response;
 use std::fmt::{self, Write};
 use std::path::PathBuf;
 
-use crate::util::network::http_async::ResponsePartsExtensions;
+use anyhow::Error;
+use curl::easy::Easy;
+use http::Response;
 
 use super::truncate_with_ellipsis;
+use crate::util::network::http_async::ResponsePartsExtensions;
 
 pub type CargoResult<T> = anyhow::Result<T>;
 

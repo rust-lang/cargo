@@ -1,6 +1,5 @@
 //! Helpers to verify a packaged `.crate` file.
 
-use crate::util::data_structures::HashMap;
 use std::fs;
 use std::fs::File;
 use std::io::SeekFrom;
@@ -10,10 +9,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context as _;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use flate2::read::GzDecoder;
 use tar::Archive;
 
+use super::PackageOpts;
+use super::TmpRegistry;
 use crate::CargoResult;
 use crate::compiler::BuildConfig;
 use crate::compiler::DefaultExecutor;
@@ -27,9 +29,6 @@ use crate::workspace::Feature;
 use crate::workspace::Package;
 use crate::workspace::SourceId;
 use crate::workspace::Workspace;
-
-use super::PackageOpts;
-use super::TmpRegistry;
 
 /// Verifies whether a `.crate` file is able to compile.
 pub fn run_verify(
@@ -92,7 +91,9 @@ pub fn run_verify(
     };
 
     let exec: Arc<dyn Executor> = Arc::new(DefaultExecutor);
-    ops::compile_with_exec(
+    // The workspace is temporary. `do_package` records the directories of the
+    // original workspace.
+    ops::cargo_compile::compile_without_workspace_build_tracking(
         &ws,
         &ops::CompileOptions {
             build_config: BuildConfig::new(

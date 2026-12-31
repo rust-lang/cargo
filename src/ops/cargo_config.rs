@@ -1,13 +1,15 @@
 //! Implementation of `cargo config` subcommand.
 
-use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext};
-use crate::util::errors::CargoResult;
-use crate::{drop_eprintln, drop_println};
-use anyhow::{Error, bail, format_err};
-use serde_json::json;
 use std::borrow::Cow;
 use std::fmt;
 use std::str::FromStr;
+
+use anyhow::{Error, bail, format_err};
+use serde_json::json;
+
+use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext};
+use crate::util::errors::CargoResult;
+use crate::{drop_eprintln, drop_println};
 
 pub enum ConfigFormat {
     Toml,
@@ -58,7 +60,7 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
         );
     }
     let key = match opts.key {
-        Some(key) => ConfigKey::from_str(key),
+        Some(key) => key.parse()?,
         None => ConfigKey::new(),
     };
     if opts.merged {
@@ -234,8 +236,8 @@ fn print_toml_unmerged(
     opts: &GetOptions<'_>,
     key: &ConfigKey,
 ) -> CargoResult<()> {
-    let print_table = |cv: &CV| {
-        drop_println!(gctx, "# {}", cv.definition());
+    let print_table = |def: &Definition, cv: &CV| {
+        drop_println!(gctx, "# {def}");
         print_toml(gctx, opts, &ConfigKey::new(), cv);
         drop_println!(gctx, "");
     };
@@ -274,7 +276,7 @@ fn print_toml_unmerged(
 
     let mut cli_args = gctx.cli_args_to_config()?.into_value();
     if trim_cv(&mut cli_args, key)? {
-        print_table(&cli_args);
+        print_table(&Definition::cli(None), &cli_args);
     }
 
     // This slurps up some extra env vars that aren't technically part of the
@@ -311,11 +313,11 @@ fn print_toml_unmerged(
         drop_println!(gctx, "");
     }
 
-    let unmerged = gctx.load_config_unmerged()?;
-    for config in unmerged {
+    let unmerged = gctx.config_loader().load_layers(gctx.cwd())?;
+    for config in unmerged.into_iter().rev() {
         let mut cv = config.into_value();
         if trim_cv(&mut cv, key)? {
-            print_table(&cv);
+            print_table(cv.definition(), &cv);
         }
     }
     Ok(())

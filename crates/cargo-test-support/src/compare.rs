@@ -41,16 +41,18 @@
 //!   a problem.
 //! - Carriage returns are removed, which can help when running on Windows.
 
-use crate::cross_compile::try_alternate;
-use crate::paths;
-use crate::rustc_host;
-use anyhow::{Result, bail};
-use snapbox::Data;
-use snapbox::IntoData;
 use std::fmt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::str;
+
+use anyhow::{Result, bail};
+use snapbox::Data;
+use snapbox::IntoData;
+
+use crate::cross_compile::try_alternate;
+use crate::paths;
+use crate::rustc_host;
 
 /// This makes it easier to write regex replacements that are guaranteed to only
 /// get compiled once
@@ -189,6 +191,11 @@ fn add_test_support_redactions(subs: &mut snapbox::Redactions) {
 }
 
 fn add_regex_redactions(subs: &mut snapbox::Redactions) {
+    subs.insert(
+        "[ELAPSED]",
+        regex!(r"(?m)^(?<redacted> *[0-9]+\.[0-9]{9})s +(?:TRACE|DEBUG|INFO|WARN|ERROR) "),
+    )
+    .unwrap();
     // For e2e tests
     subs.insert(
         "[ELAPSED]",
@@ -236,9 +243,14 @@ fn add_regex_redactions(subs: &mut snapbox::Redactions) {
     .unwrap();
     subs.insert("[HASH]", regex!(r"/[a-z0-9\-_]+-(?<redacted>[0-9a-f]{16})"))
         .unwrap();
-    // Match multi-part hashes like `06/b451d0d6f88b1d` used in directory paths
-    subs.insert("[HASH]", regex!(r"/(?<redacted>[a-f0-9]{2}\/[0-9a-f]{14})"))
-        .unwrap();
+    // Match multi-part hashesused in directory paths like:
+    // - `06/b451d0d6f88b1d`
+    // - `8a/eb4ec270816bc328e37bebc463004b0f285b2348440f1d8a9f8cec9c74af92`
+    subs.insert(
+        "[HASH]",
+        regex!(r"/(?<redacted>[a-f0-9]{2}\/[0-9a-f]{14,62})"),
+    )
+    .unwrap();
     // Match file name hashes like `foo-06b451d0d6f88b1d`
     subs.insert("[HASH]", regex!(r"[a-z0-9]+-(?<redacted>[a-f0-9]{16})"))
         .unwrap();
@@ -692,6 +704,17 @@ mod test {
         let mut subs = snapbox::Redactions::new();
         add_regex_redactions(&mut subs);
 
+        assert_data_eq!(
+            subs.redact(
+                "   0.123456789s DEBUG foo
+1234.000000000s  INFO bar"
+            ),
+            str![[r#"
+[ELAPSED]s DEBUG foo
+[ELAPSED]s  INFO bar
+"#]]
+            .raw()
+        );
         assert_data_eq!(
             subs.redact("[FINISHED] `release` profile [optimized] target(s) in 5.5s"),
             str!["[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s"].raw()

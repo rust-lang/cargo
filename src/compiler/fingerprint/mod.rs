@@ -8,8 +8,8 @@
 //!
 //! There are several mechanisms that influence a Unit's freshness:
 //!
-//! - The [`Fingerprint`] is a hash, saved to the filesystem in the
-//!   `.fingerprint` directory, that tracks information about the Unit. If the
+//! - The [`Fingerprint`] is a hash, saved to the filesystem in the Unit's
+//!   `fingerprint` directory, that tracks information about the Unit. If the
 //!   fingerprint is missing (such as the first time the unit is being
 //!   compiled), then the unit is dirty. If any of the fingerprint fields
 //!   change (like the name of the source file), then the Unit is considered
@@ -22,10 +22,10 @@
 //!   See the section below on "Mtime comparison" for more details. There
 //!   are essentially two parts to mtime tracking:
 //!
-//!   1. The mtime of a Unit's output files is compared to the mtime of all
-//!      its dependencies' output file mtimes (see
-//!      [`check_filesystem`]). If any output is missing, or is
-//!      older than a dependency's output, then the unit is dirty.
+//!   1. The mtime of a Unit's invocation timestamp is compared to the
+//!      invocation timestamps of all its dependencies (see
+//!      [`check_filesystem`]). If any output is missing, or the unit's
+//!      timestamp is older than a dependency's, then the unit is dirty.
 //!   2. The mtime of a Unit's source files is compared to the mtime of its
 //!      dep-info file in the fingerprint directory (see [`find_stale_file`]).
 //!      The dep-info file is used as an anchor to know when the last build of
@@ -79,7 +79,7 @@
 //! `__CARGO_DEFAULT_LIB_METADATA`[^4]         |             | ✓                        | ✓
 //! `__CARGO_RUSTC_BOOTSTRAP_WS_REMAP`[^2]     | ✓           |                          |
 //! `package_id`                               |             | ✓                        | ✓
-//! Target src path relative to ws             | ✓           |                          |
+//! Target src path relative to ws[^9]         | ✓           |                          |
 //! Target flags (test/bench/for_host/edition) | ✓           |                          |
 //! -C incremental=… flag                      | ✓           |                          |
 //! mtime of sources                           | ✓[^3]       |                          |
@@ -111,10 +111,12 @@
 //!
 //! [^8]: including `-Cextra-filename`
 //!
+//! [^9]: Absolute source paths, for example registry deps,
+//!       are hashed after remapping when `trim-paths` is enabled.
+//!
 //! When deciding what should go in the Metadata vs the Fingerprint, consider
-//! that some files (like dylibs) do not have a hash in their filename. Thus,
-//! if a value changes, only the fingerprint will detect the change (consider,
-//! for example, swapping between different features). Fields that are only in
+//! that some files (like dylibs) do not have a hash in their filename. Their
+//! unit directory still changes when switching features. Fields that are only in
 //! Metadata generally aren't relevant to the fingerprint because they
 //! fundamentally change the output (like target vs host changes the directory
 //! where it is emitted).
@@ -122,8 +124,8 @@
 //! ## Fingerprint files
 //!
 //! Fingerprint information is stored in the
-//! `target/{debug,release}/.fingerprint/` directory. Each Unit is stored in a
-//! separate directory. Each Unit directory contains:
+//! `<build-dir>/[<target>/]<profile>/build/<package>/<hash>/fingerprint/`
+//! directory. Each fingerprint directory contains:
 //!
 //! - A file with a 16 hex-digit hash. This is the Fingerprint hash, used for
 //!   quick loading and comparison.
@@ -134,15 +136,14 @@
 //! - A "dep-info" file which is a translation of rustc's `*.d` dep-info files
 //!   to a Cargo-specific format that tweaks file names and is optimized for
 //!   reading quickly.
-//! - An `invoked.timestamp` file whose filesystem mtime is updated every time
-//!   the Unit is built. This is used for capturing the time when the build
-//!   starts, to detect if files are changed in the middle of the build. See
-//!   below for more details.
+//! - A `.timestamp` file whose filesystem mtime is updated every time
+//!   the Unit is built. This captures when the build starts, to track
+//!   when units were built and detect files changed during the build.
+//!   See below for more details.
 //!
 //! Note that some units are a little different. A Unit for *running* a build
 //! script or for `rustdoc` does not have a dep-info file (it's not
-//! applicable). Build script `invoked.timestamp` files are in the build
-//! output directory.
+//! applicable).
 //!
 //! ## Fingerprint calculation
 //!
@@ -177,7 +178,7 @@
 //! if the crate will need to be rebuilt. Example:
 //!
 //! ```makefile
-//! /path/to/target/debug/deps/cargo-b6219d178925203d: src/bin/main.rs src/bin/cargo/cli.rs # … etc.
+//! /path/to/target/debug/build/foo/b6219d178925203d/out/foo: src/bin/main.rs src/bin/foo/cli.rs # … etc.
 //! ```
 //!
 //! #### Fingerprint dep-info files
@@ -227,9 +228,9 @@
 //! The status of whether or not the mtime is "stale" or "up-to-date" is
 //! stored in [`Fingerprint::fs_status`].
 //!
-//! All units will compare the mtime of its newest output file with the mtimes
-//! of the outputs of all its dependencies. If any output file is missing,
-//! then the unit is stale. If any dependency is newer, the unit is stale.
+//! All units compare their invocation timestamp with those of their dependencies.
+//! If any output file is missing, then the unit is stale.
+//! If any dependency is newer, the unit is stale.
 //!
 //! #### Normal package mtime handling
 //!
@@ -248,7 +249,7 @@
 //!
 //! When a build is complete, the mtime of the dep-info file in the
 //! fingerprint directory is modified to rewind it to the time when the build
-//! started. This is done by creating an `invoked.timestamp` file when the
+//! started. This is done by creating a `.timestamp` file when the
 //! build starts to capture the start time. The mtime is rewound to the start
 //! to handle the case where the user modifies a source file while a build is
 //! running. Cargo can't know whether or not the file was included in the
@@ -276,9 +277,9 @@
 //! In the new-style, each `rerun-if` directive is translated to the
 //! corresponding [`LocalFingerprint`] variant. The [`RerunIfChanged`] variant
 //! compares the mtime of the given filenames against the mtime of the
-//! "output" file.
+//! `run/stdout` file.
 //!
-//! Similar to normal units, the build script "output" file mtime is rewound
+//! Similar to normal units, the build script `run/stdout` file mtime is rewound
 //! to the time just before the build script is executed to handle mid-build
 //! modifications.
 //!
@@ -324,7 +325,7 @@
 //! tracks the individual "rerun-if" items listed by the build script.
 //!
 //! The "rerun-if" statements from a *previous* build are stored in the build
-//! output directory in a file called `output`. Cargo parses this file when
+//! script's run unit directory in `run/stdout`. Cargo parses this file when
 //! the Unit for that build script is prepared for the [`JobQueue`]. The
 //! Fingerprint code can then use that information to compute the Fingerprint
 //! and compare against the old fingerprint hash.
@@ -380,7 +381,6 @@ mod dep_info;
 mod dirty_reason;
 mod rustdoc;
 
-use crate::util::data_structures::HashMap;
 use std::collections::hash_map::Entry;
 use std::env;
 use std::ffi::OsString;
@@ -395,13 +395,23 @@ use std::time::SystemTime;
 
 use anyhow::Context as _;
 use anyhow::format_err;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
+use cargo_util_schemas::manifest::TomlTrimPaths;
 use filetime::FileTime;
 use serde::de;
 use serde::ser;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info};
 
+use super::BuildContext;
+use super::BuildRunner;
+use super::FileFlavor;
+use super::Job;
+use super::Unit;
+use super::UnitIndex;
+use super::Work;
+use super::custom_build::BuildDeps;
 use crate::compiler::unit_graph::UnitDep;
 use crate::context::FingerprintMethod;
 use crate::util;
@@ -412,18 +422,8 @@ use crate::util::{StableHasher, internal, path_args};
 use crate::workspace::Package;
 use crate::{CARGO_ENV, GlobalContext};
 
-use super::BuildContext;
-use super::BuildRunner;
-use super::FileFlavor;
-use super::Job;
-use super::Unit;
-use super::UnitIndex;
-use super::Work;
-use super::custom_build::BuildDeps;
-
 pub use self::dep_info::Checksum;
 pub use self::dep_info::parse_dep_info;
-pub use self::dep_info::parse_rustc_dep_info;
 pub use self::dep_info::translate_dep_info;
 pub use self::dirty_reason::DirtyReason;
 pub use self::rustdoc::RustdocFingerprint;
@@ -601,11 +601,6 @@ struct DepFingerprint {
     name: InternedString,
     /// Whether or not this dependency is flagged as a public dependency or not.
     public: bool,
-    /// Whether or not this dependency is an rmeta dependency or a "full"
-    /// dependency. In the case of an rmeta dependency our dependency edge only
-    /// actually requires the rmeta from what we depend on, so when checking
-    /// mtime information all files other than the rmeta can be ignored.
-    only_requires_rmeta: bool,
     /// The dependency's fingerprint we recursively point to, containing all the
     /// other hash information we'd otherwise need.
     fingerprint: Arc<Fingerprint>,
@@ -660,10 +655,6 @@ pub struct Fingerprint {
     /// Information about the inputs that affect this Unit (such as source
     /// file mtimes or build script environment variables).
     local: Mutex<Vec<LocalFingerprint>>,
-    /// Cached hash of the [`Fingerprint`] struct. Used to improve performance
-    /// for hashing.
-    #[serde(skip)]
-    memoized_hash: Mutex<Option<u64>>,
     /// RUSTFLAGS/RUSTDOCFLAGS environment variable value (or config value).
     rustflags: Vec<String>,
     /// Hash of various config settings that change how things are compiled.
@@ -671,6 +662,11 @@ pub struct Fingerprint {
     /// The rustc target. This is only relevant for `.json` files, otherwise
     /// the metadata hash segregates the units.
     compile_kind: u64,
+
+    /// Cached hash of the [`Fingerprint`] struct. Used to improve performance
+    /// for hashing.
+    #[serde(skip)]
+    memoized_hash: Mutex<Option<u64>>,
     /// Unit index for this fingerprint, used for tracing cascading rebuilds.
     /// Not persisted to disk as indices can change between builds.
     #[serde(skip)]
@@ -713,10 +709,11 @@ pub enum FsStatus {
     /// A dependency's fingerprint was stale.
     StaleDepFingerprint { unit: UnitIndex },
 
-    /// This unit is up-to-date. All outputs and their corresponding mtime are
-    /// listed in the payload here for other dependencies to compare against.
+    /// This unit is up-to-date. `mtime` is the mtime of the unit's
+    /// `.timestamp` file for dependents to compare against. It is `None` if
+    /// the unit has no outputs.
     #[serde(skip)]
-    UpToDate { mtimes: HashMap<PathBuf, FileTime> },
+    UpToDate { mtime: Option<FileTime> },
 }
 
 impl FsStatus {
@@ -787,10 +784,6 @@ impl<'de> Deserialize<'de> for DepFingerprint {
                 memoized_hash: Mutex::new(Some(hash)),
                 ..Fingerprint::new()
             }),
-            // This field is never read since it's only used in
-            // `check_filesystem` which isn't used by fingerprints loaded from
-            // disk.
-            only_requires_rmeta: false,
         })
     }
 }
@@ -1041,17 +1034,17 @@ impl Fingerprint {
     fn new() -> Fingerprint {
         Fingerprint {
             rustc: 0,
+            features: String::new(),
+            declared_features: String::new(),
             target: 0,
             profile: 0,
             path: 0,
-            features: String::new(),
-            declared_features: String::new(),
             deps: Vec::new(),
             local: Mutex::new(Vec::new()),
-            memoized_hash: Mutex::new(None),
             rustflags: Vec::new(),
             config: 0,
             compile_kind: 0,
+            memoized_hash: Mutex::new(None),
             index: UnitIndex::default(),
             fs_status: FsStatus::Stale,
             outputs: Vec::new(),
@@ -1262,45 +1255,46 @@ impl Fingerprint {
         ws_root: &Path,
         cargo_exe: &Path,
         gctx: &GlobalContext,
+        timestamp_file: &Path,
     ) -> CargoResult<()> {
         assert!(!self.fs_status.up_to_date());
 
         let pkg_root = pkg.root();
-        let mut mtimes = HashMap::default();
 
-        // Get the `mtime` of all outputs. Optionally update their mtime
-        // afterwards based on the `mtime_on_use` flag. Afterwards we want the
-        // minimum mtime as it's the one we'll be comparing to inputs and
-        // dependencies.
         for output in self.outputs.iter() {
-            let Ok(mtime) = paths::mtime(output) else {
-                // This path failed to report its `mtime`. It probably doesn't
-                // exists, so leave ourselves as stale and bail out.
+            if std::fs::metadata(output).is_err() {
+                // This output probably doesn't exist, so leave ourselves as
+                // stale and bail out.
                 let item = StaleItem::FailedToReadMetadata {
                     path: output.clone(),
                 };
                 self.fs_status = FsStatus::StaleItem(item);
                 return Ok(());
-            };
-            assert!(mtimes.insert(output.clone(), mtime).is_none());
+            }
         }
-
-        let opt_max = mtimes.iter().max_by_key(|kv| kv.1);
-        let Some((max_path, max_mtime)) = opt_max else {
+        if self.outputs.is_empty() {
             // We had no output files. This means we're an overridden build
             // script and we're just always up to date because we aren't
             // watching the filesystem.
-            self.fs_status = FsStatus::UpToDate { mtimes };
+            self.fs_status = FsStatus::UpToDate { mtime: None };
+            return Ok(());
+        }
+
+        let Ok(mtime) = paths::mtime(timestamp_file) else {
+            let item = StaleItem::FailedToReadMetadata {
+                path: timestamp_file.to_path_buf(),
+            };
+            self.fs_status = FsStatus::StaleItem(item);
             return Ok(());
         };
-        debug!(
-            "max output mtime for {:?} is {:?} {}",
-            pkg_root, max_path, max_mtime
-        );
+        debug!("mtime for {pkg_root:?} is {mtime:?}");
 
         for dep in self.deps.iter() {
-            let dep_mtimes = match &dep.fingerprint.fs_status {
-                FsStatus::UpToDate { mtimes } => mtimes,
+            let dep_mtime = match &dep.fingerprint.fs_status {
+                FsStatus::UpToDate { mtime: Some(mtime) } => *mtime,
+                // If our dependency is up to date and has no filesystem
+                // interactions, then we can move on to the next dependency.
+                FsStatus::UpToDate { mtime: None } => continue,
                 // If our dependency is stale, so are we, so bail out.
                 FsStatus::Stale
                 | FsStatus::StaleItem(_)
@@ -1313,46 +1307,23 @@ impl Fingerprint {
                 }
             };
 
-            // If our dependency edge only requires the rmeta file to be present
-            // then we only need to look at that one output file, otherwise we
-            // need to consider all output files to see if we're out of date.
-            let (dep_path, dep_mtime) = if dep.only_requires_rmeta {
-                dep_mtimes
-                    .iter()
-                    .find(|(path, _mtime)| {
-                        path.extension().and_then(|s| s.to_str()) == Some("rmeta")
-                    })
-                    .expect("failed to find rmeta")
-            } else {
-                match dep_mtimes.iter().max_by_key(|kv| kv.1) {
-                    Some(dep_mtime) => dep_mtime,
-                    // If our dependencies is up to date and has no filesystem
-                    // interactions, then we can move on to the next dependency.
-                    None => continue,
-                }
-            };
-            debug!(
-                "max dep mtime for {:?} is {:?} {}",
-                pkg_root, dep_path, dep_mtime
-            );
-
-            // If the dependency is newer than our own output then it was
-            // recompiled previously. We transitively become stale ourselves in
-            // that case, so bail out.
+            // If the dependency was built after us then it was recompiled
+            // previously. We transitively become stale ourselves in that case,
+            // so bail out.
             //
             // Note that this comparison should probably be `>=`, not `>`, but
             // for a discussion of why it's `>` see the discussion about #5918
             // below in `find_stale`.
-            if dep_mtime > max_mtime {
+            if dep_mtime > mtime {
                 info!(
                     "dependency on `{}` is newer than we are {} > {} {:?}",
-                    dep.name, dep_mtime, max_mtime, pkg_root
+                    dep.name, dep_mtime, mtime, pkg_root
                 );
 
                 self.fs_status = FsStatus::StaleDependency {
                     unit: dep.fingerprint.index,
-                    dep_mtime: *dep_mtime,
-                    max_mtime: *max_mtime,
+                    dep_mtime,
+                    max_mtime: mtime,
                 };
 
                 return Ok(());
@@ -1380,7 +1351,7 @@ impl Fingerprint {
         }
 
         // Everything was up to date! Record such.
-        self.fs_status = FsStatus::UpToDate { mtimes };
+        self.fs_status = FsStatus::UpToDate { mtime: Some(mtime) };
         debug!("filesystem up-to-date {:?}", pkg_root);
 
         Ok(())
@@ -1394,14 +1365,17 @@ impl hash::Hash for Fingerprint {
             ref features,
             ref declared_features,
             target,
-            path,
             profile,
+            path,
             ref deps,
             ref local,
+            ref rustflags,
             config,
             compile_kind,
-            ref rustflags,
-            ..
+            memoized_hash: _,
+            index: _,
+            fs_status: _,
+            outputs: _,
         } = *self;
         let local = local.lock().unwrap();
         (
@@ -1424,7 +1398,6 @@ impl hash::Hash for Fingerprint {
             name,
             public,
             fingerprint,
-            only_requires_rmeta: _, // static property, no need to hash
         } in deps
         {
             pkg_id.hash(h);
@@ -1437,11 +1410,7 @@ impl hash::Hash for Fingerprint {
 }
 
 impl DepFingerprint {
-    fn new(
-        build_runner: &mut BuildRunner<'_, '_>,
-        parent: &Unit,
-        dep: &UnitDep,
-    ) -> CargoResult<DepFingerprint> {
+    fn new(build_runner: &mut BuildRunner<'_, '_>, dep: &UnitDep) -> CargoResult<DepFingerprint> {
         let fingerprint = calculate(build_runner, &dep.unit)?;
         // We need to be careful about what we hash here. We have a goal of
         // supporting renaming a project directory and not rebuilding
@@ -1464,7 +1433,6 @@ impl DepFingerprint {
             name: dep.extern_crate_name,
             public: dep.public,
             fingerprint,
-            only_requires_rmeta: build_runner.only_requires_rmeta(parent, &dep.unit),
         })
     }
 }
@@ -1498,8 +1466,8 @@ impl StaleItem {
             }
             StaleItem::FileSizeChanged {
                 path,
-                new_size,
                 old_size,
+                new_size,
             } => {
                 info!("stale: changed {:?}", path);
                 info!("prior file size {old_size}");
@@ -1561,6 +1529,7 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
     let build_root = build_root(build_runner);
     let ws_root = build_runner.bcx.ws.root();
     let cargo_exe = build_runner.bcx.gctx.cargo_exe()?;
+    let timestamp_file = build_runner.files().timestamp_file(unit);
     fingerprint.check_filesystem(
         &mut build_runner.mtime_cache,
         &mut build_runner.checksum_cache,
@@ -1569,6 +1538,7 @@ fn calculate(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult
         ws_root,
         cargo_exe,
         build_runner.bcx.gctx,
+        &timestamp_file,
     )?;
 
     let fingerprint = Arc::new(fingerprint);
@@ -1597,7 +1567,7 @@ fn calculate_normal(
         let mut deps = deps
             .into_iter()
             .filter(|dep| !dep.unit.target.is_bin() || dep.unit.artifact.is_true())
-            .map(|dep| DepFingerprint::new(build_runner, unit, &dep))
+            .map(|dep| DepFingerprint::new(build_runner, &dep))
             .collect::<CargoResult<Vec<_>>>()?;
         deps.sort_by(|a, b| a.pkg_id.cmp(&b.pkg_id));
         deps
@@ -1696,13 +1666,13 @@ fn calculate_normal(
         && build_runner.unit_deps(unit).iter().any(|dep| !dep.public)
         && super::is_public_dependency_enabled(build_runner, unit))
     .hash(&mut config);
-    // -Zembed-metadata changes how all units are compiled, and it also changes how we tell
+    // -Zembed-metadata changes how dylib units are compiled, and it also changes how we tell
     // rustc to link to deps using `--extern`. If it changes, we should rebuild everything.
     build_runner
         .bcx
         .target_data
         .info(unit.kind)
-        .should_embed_metadata()
+        .should_embed_metadata
         .not()
         .hash(&mut config);
 
@@ -1710,22 +1680,44 @@ fn calculate_normal(
     let mut declared_features = unit.pkg.summary().features().keys().collect::<Vec<_>>();
     declared_features.sort(); // to avoid useless rebuild if the user orders it's features
     // differently
-    Ok(Fingerprint {
-        rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
-        target: util::hash_u64(&unit.target),
-        profile: profile_hash,
+
+    let src_path = {
         // Note that .0 is hashed here, not .1 which is the cwd. That doesn't
         // actually affect the output artifact so there's no need to hash it.
-        path: util::hash_u64(path_args(build_runner.bcx.ws, unit).0),
+        let src_path = path_args(build_runner.bcx.ws, unit).0;
+
+        // Some CI has random CI path for different runs.
+        // By tracking remapped paths, we avoid rebuilds when `CARGO_HOME` moves.
+        // See rust-lang/cargo#10915
+        let should_remap = match unit.profile.trim_paths {
+            TomlTrimPaths::None => false,
+            TomlTrimPaths::Object | TomlTrimPaths::All => true,
+        };
+
+        if should_remap
+            && src_path.is_absolute()
+            && let Some(remapped) = super::trim_paths::remap_path(build_runner, unit, &src_path)
+        {
+            remapped
+        } else {
+            src_path
+        }
+    };
+
+    Ok(Fingerprint {
+        rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         features: format!("{:?}", unit.features),
         declared_features: format!("{declared_features:?}"),
+        target: util::hash_u64(&unit.target),
+        profile: profile_hash,
+        path: util::hash_u64(src_path),
         deps,
         local: Mutex::new(local),
-        memoized_hash: Mutex::new(None),
+        rustflags: extra_flags,
         config: Hasher::finish(&config),
         compile_kind,
+        memoized_hash: Mutex::new(None),
         index: build_runner.bcx.unit_to_index[unit],
-        rustflags: extra_flags,
         fs_status: FsStatus::Stale,
         outputs,
     })
@@ -1779,19 +1771,19 @@ See https://doc.rust-lang.org/cargo/reference/build-scripts.html#rerun-if-change
         // Create Vec since mutable build_runner is needed in closure.
         let deps = Vec::from(build_runner.unit_deps(unit));
         deps.into_iter()
-            .map(|dep| DepFingerprint::new(build_runner, unit, &dep))
+            .map(|dep| DepFingerprint::new(build_runner, &dep))
             .collect::<CargoResult<Vec<_>>>()?
     };
 
     let rustflags = unit.rustflags.to_vec();
 
     Ok(Fingerprint {
-        local: Mutex::new(local),
         rustc: util::hash_u64(&build_runner.bcx.rustc().verbose_version),
         deps,
-        outputs: if overridden { Vec::new() } else { vec![output] },
+        local: Mutex::new(local),
         rustflags,
         index: build_runner.bcx.unit_to_index[unit],
+        outputs: if overridden { Vec::new() } else { vec![output] },
 
         // Most of the other info is blank here as we don't really include it
         // in the execution of the build script, but... this may be a latent
@@ -1960,7 +1952,7 @@ fn local_fingerprints_deps(
         let paths = deps
             .rerun_if_changed
             .iter()
-            .map(|p| p.strip_prefix(pkg_root).unwrap_or(p).to_path_buf())
+            .map(|p| p.trim_prefix(pkg_root).to_path_buf())
             .collect();
         local.push(LocalFingerprint::RerunIfChanged { output, paths });
     }

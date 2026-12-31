@@ -1,5 +1,7 @@
 //! [`BuildContext`] is a (mostly) static information about a build task.
 
+use cargo_util::collections::{HashMap, HashSet};
+
 use crate::compiler::BuildConfig;
 use crate::compiler::CompileKind;
 use crate::compiler::Unit;
@@ -7,7 +9,6 @@ use crate::compiler::UnitIndex;
 use crate::compiler::unit_graph::UnitGraph;
 use crate::context::GlobalContext;
 use crate::util::Rustc;
-use crate::util::data_structures::{HashMap, HashSet};
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
 use crate::util::logger::BuildLogger;
@@ -121,11 +122,11 @@ impl<'a, 'gctx> BuildContext<'a, 'gctx> {
             ws,
             gctx: ws.gctx(),
             logger,
-            packages,
+            profiles,
             build_config,
             selected_dep_kinds,
-            profiles,
             extra_compiler_args,
+            packages,
             target_data,
             roots,
             unit_graph,
@@ -164,10 +165,8 @@ impl<'a, 'gctx> BuildContext<'a, 'gctx> {
     }
 
     /// Whether to measure the peak memory usage (rusage) of build unit processes.
-    ///
-    /// Only true when `-Zmem-stats` is enabled and the build logger is active.
     pub fn capture_rusage(&self) -> bool {
-        self.gctx.cli_unstable().mem_stats && self.logger.is_some()
+        self.logger.is_some()
     }
 }
 

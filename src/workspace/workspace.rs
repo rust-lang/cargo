@@ -1,4 +1,3 @@
-use crate::util::data_structures::{HashMap, HashSet, IndexSet};
 use std::cell::RefCell;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -6,16 +5,23 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use anyhow::{Context as _, anyhow, bail};
+use cargo_util::collections::{HashMap, HashSet, IndexSet};
+use cargo_util::paths;
+use cargo_util::paths::normalize_path;
+use cargo_util_schemas::manifest::RustVersion;
+use cargo_util_schemas::manifest::{TomlDependency, TomlManifest, TomlProfiles};
 use cargo_util_terminal::report::Level;
 use glob::glob;
 use itertools::Itertools;
+use pathdiff::diff_paths;
 use tracing::debug;
 use url::Url;
 
 use crate::compiler::Unit;
 use crate::context;
 use crate::context::{
-    CargoResolverConfig, ConfigRelativePath, FeatureUnification, IncompatibleRustVersions, Value,
+    CargoResolverConfig, ConfigRootRelativePathTemplate, FeatureUnification,
+    IncompatibleRustVersions, PatchDependency, Value,
 };
 use crate::ops;
 use crate::ops::lockfile::LOCKFILE_NAME;
@@ -34,12 +40,6 @@ use crate::workspace::{
     Patch, PatchLocation,
 };
 use crate::workspace::{EitherManifest, Package, SourceId, VirtualManifest};
-
-use cargo_util::paths;
-use cargo_util::paths::normalize_path;
-use cargo_util_schemas::manifest::RustVersion;
-use cargo_util_schemas::manifest::{TomlDependency, TomlManifest, TomlProfiles};
-use pathdiff::diff_paths;
 
 /// The core abstraction in Cargo for working with a workspace of crates.
 ///
@@ -129,7 +129,7 @@ pub struct Workspace<'gctx> {
     /// Workspace-level custom metadata
     custom_metadata: Option<toml::Value>,
 
-    /// Local overlay configuration. See [`crate::sources::overlay`].
+    /// Local overlay configuration. See [`crate::sources::local_overlay`].
     local_overlays: HashMap<SourceId, PathBuf>,
 }
 
@@ -357,7 +357,7 @@ impl<'gctx> Workspace<'gctx> {
             // Reserve the ability to add templates in the future.
             let replacements: [(&str, &str); 0] = [];
             let path = lockfile_path
-                    .resolve_templated_path(self.gctx(), replacements)
+                    .resolve(self.gctx().cwd(), replacements)
                     .map_err(|e| match e {
                         context::ResolveTemplateError::UnexpectedVariable {
                             variable,
@@ -497,7 +497,7 @@ impl<'gctx> Workspace<'gctx> {
 
     fn default_build_dir(&self) -> Filesystem {
         if self.root_maybe().is_embedded() {
-            let default = ConfigRelativePath::new(
+            let default = ConfigRootRelativePathTemplate::new(
                 "{cargo-cache-home}/build/{workspace-path-hash}"
                     .to_owned()
                     .into(),
@@ -521,9 +521,8 @@ impl<'gctx> Workspace<'gctx> {
     }
 
     fn config_patch(&self) -> CargoResult<HashMap<Url, Vec<Patch>>> {
-        let config_patch: Option<
-            BTreeMap<String, BTreeMap<String, Value<TomlDependency<ConfigRelativePath>>>>,
-        > = self.gctx.get(["patch"])?;
+        let config_patch: Option<BTreeMap<String, BTreeMap<String, Value<PatchDependency>>>> =
+            self.gctx.get(["patch"])?;
 
         let source = SourceId::for_manifest_path(self.root_manifest())?;
 
@@ -1773,8 +1772,8 @@ impl<'gctx> Workspace<'gctx> {
                                         .remove(member.name().as_str())
                                         .unwrap_or_default(),
                                 ),
-                                uses_default_features: true,
                                 all_features: cli_features.all_features,
+                                uses_default_features: true,
                             };
                             Some((member, feats))
                         } else {
@@ -1804,7 +1803,7 @@ impl<'gctx> Workspace<'gctx> {
 
     /// Adds a local package registry overlaying a `SourceId`.
     ///
-    /// See [`crate::sources::overlay::DependencyConfusionThreatOverlaySource`] for why you shouldn't use this.
+    /// See [`crate::sources::local_overlay::DependencyConfusionThreatOverlaySource`] for why you shouldn't use this.
     pub fn add_local_overlay(&mut self, id: SourceId, registry_path: PathBuf) {
         self.local_overlays.insert(id, registry_path);
     }
@@ -1812,7 +1811,7 @@ impl<'gctx> Workspace<'gctx> {
     /// Builds a package registry that reflects this workspace configuration.
     pub fn package_registry(&self) -> CargoResult<PackageRegistry<'gctx>> {
         let source_config =
-            SourceConfigMap::new_with_overlays(self.gctx(), self.local_overlays()?)?;
+            SourceConfigMap::new_with_local_overlays(self.gctx(), self.local_overlays()?)?;
         PackageRegistry::new_with_source_config(self.gctx(), source_config)
     }
 
@@ -2252,7 +2251,7 @@ fn find_root_iter<'a>(
         // crates.io crates into the workspace by accident.
         .take_while(|path| {
             if let Some(last) = path.last {
-                gctx.home() != last
+                gctx.cargo_home() != last
             } else {
                 true
             }

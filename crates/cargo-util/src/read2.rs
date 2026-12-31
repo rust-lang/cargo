@@ -2,12 +2,13 @@ pub use self::imp::read2;
 
 #[cfg(unix)]
 mod imp {
-    use libc::{F_GETFL, F_SETFL, O_NONBLOCK, c_int, fcntl};
     use std::io;
     use std::io::prelude::*;
     use std::mem;
     use std::os::unix::prelude::*;
     use std::process::{ChildStderr, ChildStdout};
+
+    use libc::{F_GETFL, F_SETFL, O_NONBLOCK, c_int, fcntl};
 
     fn set_nonblock(fd: c_int) -> io::Result<()> {
         let flags = unsafe { fcntl(fd, F_GETFL) };

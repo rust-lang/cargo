@@ -1,7 +1,299 @@
 # Changelog
 
+## Cargo 1.103 (2027-03-18)
+[b4f2284b...HEAD](https://github.com/rust-lang/cargo/compare/b4f2284b...HEAD)
+
+### Added
+
+- 🎉 Add the `--debug` flag as a shorthand for `--profile debug`.
+  As the `dev` profile moves toward faster builds,
+  use `--debug` to keep full debuggability.
+  [#17830](https://github.com/rust-lang/cargo/pull/17830)
+
+### Changed
+
+- ❗️ When an `alias` config is defined as an array in multiple configurations,
+  the alias array is no longer concatenated.
+  The previous behavior was never intended.
+  A similar bug was fixed in
+  [#15066](https://github.com/rust-lang/cargo/pull/15066) in Rust 1.86.
+  [#17844](https://github.com/rust-lang/cargo/pull/17844)
+- ❗️ cargo-install: the `install.root` config is now always a
+  [config-relative path](https://doc.rust-lang.org/nightly/cargo/reference/config.html#config-relative-paths).
+  This has been a future-incompatibility warning since 1.93.
+  [#17784](https://github.com/rust-lang/cargo/pull/17784)
+- ❗️ cargo-update: no longer downgrades a locked version
+  that is yanked or too new for min-publish-age.
+  Previously it unexpectedly downgraded to an older version or even failed to resolve.
+  To still downgrade, pass `--precise` explicitly.
+  [#17837](https://github.com/rust-lang/cargo/pull/17837)
+  [#17846](https://github.com/rust-lang/cargo/pull/17846)
+  [#17850](https://github.com/rust-lang/cargo/pull/17850)
+
+### Fixed
+
+- Redacted sensitive information when enabling `http.debug` config.
+  [#17926](https://github.com/rust-lang/cargo/pull/17926)
+- Fixed false positives and negatives in the `cargo::unused_dependencies` lint.
+  [#17896](https://github.com/rust-lang/cargo/pull/17896)
+  [#17897](https://github.com/rust-lang/cargo/pull/17897)
+- Fixed status progress bar flickering.
+  [#17717](https://github.com/rust-lang/cargo/pull/17717)
+- Fixed infinite recursion when an external subcommand is Cargo itself.
+  [#17645](https://github.com/rust-lang/cargo/pull/17645)
+- cargo-install: the `CARGO_INSTALL_ROOT` environment variable is now read like
+  other config environment variables,
+  respecting Cargo config precedence and being case-sensitive on Windows.
+  [#17952](https://github.com/rust-lang/cargo/pull/17952)
+
+### Nightly only
+
+- `builtin-dependencies`: Add Builtin Source and synthetic builtin packages
+  [#17888](https://github.com/rust-lang/cargo/pull/17888)
+- `-Zbuild-analysis`: tolerate unknown log events and dirty reasons
+  [#17941](https://github.com/rust-lang/cargo/pull/17941)
+- `-Zgit`: add `-Zgit=resolve-ref` to resolve git refs with `git` CLI
+  [#17881](https://github.com/rust-lang/cargo/pull/17881)
+- `-Zshared-object-storage`: Avoid toutoc bug when duplicating objects
+  [#17906](https://github.com/rust-lang/cargo/pull/17906)
+- `-Zversion-availability`: improve diagnostics for unavailable versions
+  [#17914](https://github.com/rust-lang/cargo/pull/17914)
+  [#17915](https://github.com/rust-lang/cargo/pull/17915)
+  [#17916](https://github.com/rust-lang/cargo/pull/17916)
+- `cargo config`: `cargo config --help` now shows the arguments of `get`
+  [#17909](https://github.com/rust-lang/cargo/pull/17909)
+
+### Documentation
+
+- Move content from the Cargo wiki into the Cargo books.
+  [#17953](https://github.com/rust-lang/cargo/pull/17953)
+- Remove obsolete `cargo install --locked` example
+  [#17894](https://github.com/rust-lang/cargo/pull/17894)
+- contrib: how to add a new publishable crate in rust-lang/cargo
+  [#17974](https://github.com/rust-lang/cargo/pull/17974)
+
+### Internal
+
+- Stop passing a dead host `-L` with `--target`
+  [#17954](https://github.com/rust-lang/cargo/pull/17954)
+- cargo-util-config: more schemas and types
+  [#17951](https://github.com/rust-lang/cargo/pull/17951)
+  [#17955](https://github.com/rust-lang/cargo/pull/17955)
+  [#17959](https://github.com/rust-lang/cargo/pull/17959)
+  [#17960](https://github.com/rust-lang/cargo/pull/17960)
+  [#17961](https://github.com/rust-lang/cargo/pull/17961)
+- test: inhibit rustup toolchain auto-install via rustup proxies
+  [#17929](https://github.com/rust-lang/cargo/pull/17929)
+- test: Use gmake on BSD OSes 
+  [#17964](https://github.com/rust-lang/cargo/pull/17964)
+
+## Cargo 1.102 (2027-02-04)
+[111443f3...rust-1.102.0](https://github.com/rust-lang/cargo/compare/111443f3...rust-1.102.0)
+
+### Added
+
+- Cargo `--timings` now reports the peak memory usage of each unit.
+  [docs](https://doc.rust-lang.org/nightly/cargo/reference/timings.html)
+  [#17826](https://github.com/rust-lang/cargo/pull/17826)
+- Support the `wasm64-unknown-emscripten` target.
+  [#17620](https://github.com/rust-lang/cargo/pull/17620)
+- perf: Use jemalloc as cargo's memory allocator in the official Linux and macOS builds.
+  [#17851](https://github.com/rust-lang/cargo/pull/17851)
+- perf: `Cargo.toml` parsing is now faster
+  and got more precise deserialization errors.
+  [#17697](https://github.com/rust-lang/cargo/pull/17697)
+  [#17701](https://github.com/rust-lang/cargo/pull/17701)
+
+### Changed
+
+- ❗️ Cargo no longer puts rlibs into the target directory as final artifacts.
+  Tools needing rlibs should locate them via
+  [Cargo's JSON messages](https://doc.rust-lang.org/nightly/cargo/reference/external-tools.html#artifact-messages).
+  This is a step toward splitting rlib and metadata
+  for less disk usage, better build performance, and more experiments.
+  [#17715](https://github.com/rust-lang/cargo/pull/17715)
+- Warn when certain flags are passed without a value,
+  like `cargo package -p` or `cargo install <pkg> --bin`.
+  Previously these were silently ignored,
+  and will become a hard error in the future.
+  [#17685](https://github.com/rust-lang/cargo/pull/17685)
+- Build scripts and proc macros no longer carry standard library's debuginfo
+  when Cargo turns off their debuginfo by default.
+  This saves disk space in the `dev` profile.
+  For example, about 210 MiB (12%) of the build directory when building Cargo itself.
+  [#17691](https://github.com/rust-lang/cargo/pull/17691)
+- Debuginfo turned on for a transitive dependency is no longer stripped from the final binary.
+  Previously only debuginfo of direct dependencies was kept.
+  [#17689](https://github.com/rust-lang/cargo/pull/17689)
+- On macOS, Cargo now hardlinks final artifacts into target directory instead of copying.
+  This may reduces Gatekeeper scanning overhead,
+  though macOS 14.0 or older may have degraded experience that filesystem may race
+  when running a binary that was immediately built, e.g., `cargo run`.
+  [#17847](https://github.com/rust-lang/cargo/pull/17847)
+- When `cargo +toolchain` fails, also suggest `rustup run <toolchain> cargo`.
+  [#17786](https://github.com/rust-lang/cargo/pull/17786)
+- Absolute source paths no longer cause rebuild when profile `trim-paths` is enabled,
+  for example, after moving `CARGO_HOME`.
+  [#17556](https://github.com/rust-lang/cargo/pull/17556)
+- Remove SSL version cap for Windows.
+  Previously it was capped at TLSv1.2.
+  [#17868](https://github.com/rust-lang/cargo/pull/17868)
+- Suggest `--profile debug` when `--debug` is passed to commands that default to `dev`.
+  [#17796](https://github.com/rust-lang/cargo/pull/17796)
+- Cargo's `Finished` status message now shows whether debuginfo is `full` or `partial`.
+  [#17798](https://github.com/rust-lang/cargo/pull/17798)
+- `--config` now rejects comments anywhere in its value.
+  Comments were never intended to be supported.  
+  [#17774](https://github.com/rust-lang/cargo/pull/17774)
+- cargo-doc: stop suggesting `cargo fix` for rustdoc warnings,
+  since `cargo fix` cannot apply rustdoc suggestions yet.
+  [#17702](https://github.com/rust-lang/cargo/pull/17702)
+- cargo-fix: VCS status check now respect `submodule.<name>.ignore` in git config
+  and detect non-UTF8 path changes.
+  [#17823](https://github.com/rust-lang/cargo/pull/17823)
+- cargo-yank: warn when no newer compatible version is available.
+  [#17879](https://github.com/rust-lang/cargo/pull/17879)
+- cargo-info: OSC 8 link (hyperlink) for package name
+  [#17710](https://github.com/rust-lang/cargo/pull/17710)
+
+### Fixed
+
+- `git gc` now runs in the foreground when needed,
+  to avoid racing with other git operations.
+  [#17818](https://github.com/rust-lang/cargo/pull/17818)
+- `[[patch.unused]]` entries in `Cargo.lock` are now sorted,
+  so the lockfile no longer changes between runs.
+  [#17698](https://github.com/rust-lang/cargo/pull/17698)
+- Fixed profile `trim-paths` not remapping paths through symlinks.
+  [#17882](https://github.com/rust-lang/cargo/pull/17882)
+- On Windows, git dependency checkouts allow long paths via `core.longpaths` git config.
+  [#17752](https://github.com/rust-lang/cargo/pull/17752)
+- cargo-clean: Don't double count hardlinks when actually cleaning.
+  [#17805](https://github.com/rust-lang/cargo/pull/17805)
+
+### Nightly only
+
+- 🔥 `-Zshared-object-storage`: New unstable feature to deduplicate files
+  across build units and workspaces
+  ([project goal](https://goals.rust-lang.org/2026/cargo-cross-workspace-cache.html))
+  [docs](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#shared-object-storage)
+  [#17512](https://github.com/rust-lang/cargo/pull/17512)
+- 🔥 `-Zterm-graphics`: New unstable `term.graphics` config to control
+  whether Cargo and rustc use graphical decorations and source snippets
+  in their diagnostic output.
+  This was primarily designed to be usable
+  by users relying on Text-To-Speech and Braille displays.
+  [docs](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#term-graphics)
+  [#17735](https://github.com/rust-lang/cargo/pull/17735)
+- 🔥 `-Zversion-availability`: New unstable feature for registries
+  to withhold package versions via the `availability` field in the index.
+  Cargo will skip unavailable versions during resolution.
+  ([RFC 4016](https://rust-lang.github.io/rfcs/4016-registry-crate-unavailability.html))
+  ([project goal](https://goals.rust-lang.org/2026/crates-io-supply-chain-hardening.html))
+  [docs](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#version-availability)
+  [#17869](https://github.com/rust-lang/cargo/pull/17869)
+  [#17871](https://github.com/rust-lang/cargo/pull/17871)
+  [#17883](https://github.com/rust-lang/cargo/pull/17883)
+- Nightly Cargo now switches dev profile to `debug=line-tables-only`.
+  Use `--profile debug` if you need full debuginfo.
+  [#17518](https://github.com/rust-lang/cargo/pull/17518)
+  [#17748](https://github.com/rust-lang/cargo/pull/17748)
+  [#17797](https://github.com/rust-lang/cargo/pull/17797)
+- Enable rustc's `-Zterminal-urls` on nightly.
+  [#17772](https://github.com/rust-lang/cargo/pull/17772)
+- `-Zgit`: Add `-Zgit=checkout` to check out git dependencies with `git` CLI.
+  This is about 2x faster than libgit2.
+  [#17813](https://github.com/rust-lang/cargo/pull/17813)
+- `-Zfine-grain-locking`: Take unit locks for build script units
+  [#17835](https://github.com/rust-lang/cargo/pull/17835)
+- `-Zscript`: Skip a UTF-8 BOM before parsing the frontmatter
+  [#17806](https://github.com/rust-lang/cargo/pull/17806)
+- `-Zsbom`: Expose Cargo SBOM precursor types in `cargo-util-schemas`.
+  [#17683](https://github.com/rust-lang/cargo/pull/17683)
+
+### Documentation
+
+- `rust-gdb` and `rust-lldb` load trim-paths unremap files by default since Rust 1.102.
+  [#17891](https://github.com/rust-lang/cargo/pull/17891)
+- Remove nonexistent lints from the `cargo::default` lint group description.
+  [#17757](https://github.com/rust-lang/cargo/pull/17757)
+
+### Internal
+
+- 🎉 New member crate [`cargo-util-config`](https://crates.io/crates/cargo-util-config)!
+  This contains Cargo's layered config system,
+  including config merging, reading, and schemas.
+  It follows Rust's [6-week release process](https://doc.crates.io/contrib/process/release.html#cratesio-publishing).
+  [#17699](https://github.com/rust-lang/cargo/pull/17699)
+  [#17705](https://github.com/rust-lang/cargo/pull/17705)
+  [#17708](https://github.com/rust-lang/cargo/pull/17708)
+  [#17713](https://github.com/rust-lang/cargo/pull/17713)
+  [#17714](https://github.com/rust-lang/cargo/pull/17714)
+  [#17736](https://github.com/rust-lang/cargo/pull/17736)
+  [#17742](https://github.com/rust-lang/cargo/pull/17742)
+  [#17745](https://github.com/rust-lang/cargo/pull/17745)
+  [#17747](https://github.com/rust-lang/cargo/pull/17747)
+  [#17751](https://github.com/rust-lang/cargo/pull/17751)
+  [#17759](https://github.com/rust-lang/cargo/pull/17759)
+  [#17760](https://github.com/rust-lang/cargo/pull/17760)
+  [#17761](https://github.com/rust-lang/cargo/pull/17761)
+  [#17762](https://github.com/rust-lang/cargo/pull/17762)
+  [#17766](https://github.com/rust-lang/cargo/pull/17766)
+  [#17769](https://github.com/rust-lang/cargo/pull/17769)
+  [#17770](https://github.com/rust-lang/cargo/pull/17770)
+  [#17773](https://github.com/rust-lang/cargo/pull/17773)
+  [#17775](https://github.com/rust-lang/cargo/pull/17775)
+  [#17776](https://github.com/rust-lang/cargo/pull/17776)
+  [#17780](https://github.com/rust-lang/cargo/pull/17780)
+  [#17781](https://github.com/rust-lang/cargo/pull/17781)
+  [#17782](https://github.com/rust-lang/cargo/pull/17782)
+  [#17787](https://github.com/rust-lang/cargo/pull/17787)
+  [#17790](https://github.com/rust-lang/cargo/pull/17790)
+  [#17822](https://github.com/rust-lang/cargo/pull/17822)
+- Drop support for old `build-dir` layout.
+  [#17827](https://github.com/rust-lang/cargo/pull/17827)
+- Port benchmark to divan
+  [#17700](https://github.com/rust-lang/cargo/pull/17700)
+- replace time with `jiff@1.0`
+  [#17750](https://github.com/rust-lang/cargo/pull/17750)
+- extract git backends to their own modules
+  [#17789](https://github.com/rust-lang/cargo/pull/17789)
+- Replace `git2::Oid` with `gix::ObjectId`
+  [#17848](https://github.com/rust-lang/cargo/pull/17848)
+- Remove `curl::easy::Easy` handle configuration
+  [#17880](https://github.com/rust-lang/cargo/pull/17880)
+- Clean the `out` directory of a unit before compilation.
+  [#17675](https://github.com/rust-lang/cargo/pull/17675)
+  [#17950](https://github.com/rust-lang/cargo/pull/17950)
+- Rework output mtime tracking to no longer rely on output artifact mtimes
+  [#17718](https://github.com/rust-lang/cargo/pull/17718)
+  [#17732](https://github.com/rust-lang/cargo/pull/17732)
+- Be consistent in grouping imports and struct fields definition order
+  [#17887](https://github.com/rust-lang/cargo/pull/17887)
+  [#17890](https://github.com/rust-lang/cargo/pull/17890)
+- test: Reduce the usage of `sleep_ms()`
+  [#17815](https://github.com/rust-lang/cargo/pull/17815)
+  [#17816](https://github.com/rust-lang/cargo/pull/17816)
+  [#17819](https://github.com/rust-lang/cargo/pull/17819)
+- ci: Use trusted publishing for the home crate
+  [#17703](https://github.com/rust-lang/cargo/pull/17703)
+- ci: Resolve most `zizmor` findings
+  [#17886](https://github.com/rust-lang/cargo/pull/17886)
+- Update dependencies.
+  [#17712](https://github.com/rust-lang/cargo/pull/17712)
+  [#17720](https://github.com/rust-lang/cargo/pull/17720)
+  [#17721](https://github.com/rust-lang/cargo/pull/17721)
+  [#17722](https://github.com/rust-lang/cargo/pull/17722)
+  [#17723](https://github.com/rust-lang/cargo/pull/17723)
+  [#17724](https://github.com/rust-lang/cargo/pull/17724)
+  [#17725](https://github.com/rust-lang/cargo/pull/17725)
+  [#17726](https://github.com/rust-lang/cargo/pull/17726)
+  [#17831](https://github.com/rust-lang/cargo/pull/17831)
+  [#17832](https://github.com/rust-lang/cargo/pull/17832)
+  [#17861](https://github.com/rust-lang/cargo/pull/17861)
+
 ## Cargo 1.101 (2026-12-24)
-[3d7cf6e9...HEAD](https://github.com/rust-lang/cargo/compare/3d7cf6e9...HEAD)
+[3d7cf6e9...rust-1.101.0](https://github.com/rust-lang/cargo/compare/3d7cf6e9...rust-1.101.0)
 
 ### Added
 
@@ -9,6 +301,13 @@
   These override the default profile Cargo compiles with.
   [docs](https://doc.rust-lang.org/nightly/cargo/reference/config.html#buildprofile)
   [#17215](https://github.com/rust-lang/cargo/pull/17215)
+- 🎉 Stabilize `profile.trim-paths`.
+  This profile setting sanitizes absolute paths embedded in build outputs,
+  such as paths in panic messages and debuginfo,
+  for privacy and reproducibility.
+  ([RFC 3127](https://rust-lang.github.io/rfcs/3127-trim-paths.html))
+  [docs](https://doc.rust-lang.org/nightly/cargo/reference/profiles.html#trim-paths)
+  [#17488](https://github.com/rust-lang/cargo/pull/17488)
 
 ### Changed
 
@@ -16,19 +315,157 @@
   `OUT_DIR` is set only for build script execution and compilation of the crate,
   but has been accidentally leaked since 1.77.0.
   [#17503](https://github.com/rust-lang/cargo/pull/17503)
+- ❗️ Cargo now fetches with the `git` CLI by default when `git` is installed,
+  for better compatibility, especially for SSH fetches.
+  When `git` is not found,
+  Cargo falls back to the built-in Git support with a warning,
+  as we may fully drop the support in the future.
+  [#17329](https://github.com/rust-lang/cargo/pull/17329)
+  [#17568](https://github.com/rust-lang/cargo/pull/17568)
+- Warn when `[lib]` sets both `proc-macro = true` and a non-proc-macro `crate-type`.
+  This will become a hard error in the future.
+  [#17641](https://github.com/rust-lang/cargo/pull/17641)
+- Don't process `include`s for `credentials.toml` files.
+  This was unintentionally processed.
+  [#17569](https://github.com/rust-lang/cargo/pull/17569)
+- Don't load registry config from `credentials.toml`.
+  This was unintentionally processed.
+  [#17599](https://github.com/rust-lang/cargo/pull/17599)
+- Moving a workspace no longer rebuilds a member package
+  that includes files from elsewhere in the workspace,
+  such as via `include_str!`.
+  Cargo now records these paths relative to the workspace root.
+  [#17573](https://github.com/rust-lang/cargo/pull/17573)
+  [#17575](https://github.com/rust-lang/cargo/pull/17575)
+- Cargo now bypasses rustup proxy also when `RUSTUP_TOOLCHAIN` is an absolute path,
+  such as when invoked by rust-analyzer.
+  Previously this optimization didn't apply to the absolute path case.
+  [#17562](https://github.com/rust-lang/cargo/pull/17562)
+- Absolute paths of path dependencies no longer affect the `-Cmetadata` hash
+  when profile `trim-paths` is enabled.
+  This makes binaries more reproducible.
+  [#17624](https://github.com/rust-lang/cargo/pull/17624)
+- On Windows, Cargo now delay-loads system DLLs that most commands don't use,
+  for faster startup.
+  [#17623](https://github.com/rust-lang/cargo/pull/17623)
+- Lint names in diagnostics are now formatted as hyperlinks to their docs.
+  [#17538](https://github.com/rust-lang/cargo/pull/17538)
+- cargo-search: results are now formatted as hyperlinks to their crates.io pages.
+  [#17668](https://github.com/rust-lang/cargo/pull/17668)
 
 ### Fixed
 
+- Build scripts are no longer rebuilt spuriously
+  when package files share the same modification time,
+  such as in Nix builds.
+  [#17521](https://github.com/rust-lang/cargo/pull/17521)
+- Fixed profile overrides not inheriting `strip` from their profile.
+  [#17678](https://github.com/rust-lang/cargo/pull/17678)
+- Fixed a regression since 1.96 that
+  Cargo treats HTTP 410/451 responses from sparse registries as fatal errors.
+  [#17665](https://github.com/rust-lang/cargo/pull/17665)
+- Fixed `cargo check --all-targets` falsely warning about the `dead_code_pub_in_binary` lint
+  for public items in library unit tests.
+  [#17608](https://github.com/rust-lang/cargo/pull/17608)
+- Fixed the `cargo::unused_dependencies` lint annotating `]` instead of the dependency name
+  when it is written as a table.
+  [#17625](https://github.com/rust-lang/cargo/pull/17625)
+- Fixed a build directory created as a side effect of creating something inside it
+  not getting a `CACHEDIR.TAG` for excluding from backups.
+  [#17560](https://github.com/rust-lang/cargo/pull/17560)
+- On Windows, processes spawned by Cargo can now break away from Cargo's job object.
+  [#17527](https://github.com/rust-lang/cargo/pull/17527)
+- Avoid panic on malformed protocol URLs in package ID spec parsing.
+  [#17548](https://github.com/rust-lang/cargo/pull/17548)
+- cargo-install: no longer fails to install a binary package without dependencies from a directory source.
+  [#17552](https://github.com/rust-lang/cargo/pull/17552)
+
 ### Nightly only
 
+- Nightly Cargo no longer uplifts rlibs into the target directory as final artifacts.
+  We plan to fully stop uplifting rlibs in future stable releases,
+  as a step toward some more aggressive change like splitting rlib and metadata
+  for some disk usage and build performance optimization.
+  [#17621](https://github.com/rust-lang/cargo/pull/17621)
+- 🔥 `-Zmem-stats`: New unstable flag to show peak memory usage of each unit
+  in the Cargo timing report.
+  [#17531](https://github.com/rust-lang/cargo/pull/17531)
+  [#17631](https://github.com/rust-lang/cargo/pull/17631)
+- 🔥 `-Zhint-min-opt-level`: New unstable `hints.min-opt-level` manifest field
+  for a package to request a minimum optimization level.
+  ([RFC 3924](https://github.com/rust-lang/rfcs/pull/3924))
+  [docs](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#package-min-opt-level-hint)
+  [#17368](https://github.com/rust-lang/cargo/pull/17368)
 - `builtin-dependencies`: Add `SourceKind::Builtin`
   [#17513](https://github.com/rust-lang/cargo/pull/17513)
+- `builtin-dependencies`: Support package ID specs for builtin packages,
+  like `builtin://.#core`.
+  [#17539](https://github.com/rust-lang/cargo/pull/17539)
+  [#17564](https://github.com/rust-lang/cargo/pull/17564)
 - `feature-metadata`: mirror package features in `features_v2` for `cargo metadata` output
   [#17517](https://github.com/rust-lang/cargo/pull/17517)
+- `native-completions`: show all the packages having the feature
+  [#17574](https://github.com/rust-lang/cargo/pull/17574)
+- `-Zbuild-std`: Add `build.build-std.when` and `build.build-std.crates` config keys.
+  They have no effect yet.
+  [#17602](https://github.com/rust-lang/cargo/pull/17602)
+- `-Zprerelease`: support `[patch]`
+  [#17613](https://github.com/rust-lang/cargo/pull/17613)
+- `-Zprofile-hint-mostly-unused`: write docs as end-user documentation.
+  [#17549](https://github.com/rust-lang/cargo/pull/17549)
 
 ### Documentation
 
+- Use latest `resolver` and `edition` in examples.
+  [#17644](https://github.com/rust-lang/cargo/pull/17644)
+- Give an example of checking for stale lockfile in CI.
+  [#17546](https://github.com/rust-lang/cargo/pull/17546)
+
 ### Internal
+
+- Pull Cargo's config system into its own layer,
+  in preparation for `cargo-util-config`.
+  [#17606](https://github.com/rust-lang/cargo/pull/17606)
+  [#17614](https://github.com/rust-lang/cargo/pull/17614)
+- Use build-rs for Cargo's own build scripts
+  [#17637](https://github.com/rust-lang/cargo/pull/17637)
+- Embed man pages without a tarball
+  [#17640](https://github.com/rust-lang/cargo/pull/17640)
+- Don't initialize windows-specific code on all platforms
+  [#17615](https://github.com/rust-lang/cargo/pull/17615)
+- Simplify dependency source validation
+  [#17506](https://github.com/rust-lang/cargo/pull/17506)
+- Replace `cfg(any())` with `cfg(false)`
+  [#17633](https://github.com/rust-lang/cargo/pull/17633)
+- build-rs: Rename `cargo_target_family` to `cargo_cfg_target_family`.
+  [#17636](https://github.com/rust-lang/cargo/pull/17636)
+- build-rs: `cargo_cfg_target_env` now returns `Option`.
+  [#17632](https://github.com/rust-lang/cargo/pull/17632)
+- ci: Remove Windows rustup PATH workaround
+  [#17667](https://github.com/rust-lang/cargo/pull/17667)
+- ci: trusted publishing for Cargo crates
+  [#17426](https://github.com/rust-lang/cargo/pull/17426)
+- cargo-platform: Implement Serialize/Deserialize for Cfg & CfgExpr
+  [#17598](https://github.com/rust-lang/cargo/pull/17598)
+- cargo-util-schemas: Support targets without a filesystem,
+  like `wasm32-unknown-unknown`.
+  [#17600](https://github.com/rust-lang/cargo/pull/17600)
+- cargo-util-schemas: manifest schema fixes for `opt-level` and `metabuild`.
+  [#17660](https://github.com/rust-lang/cargo/pull/17660)
+- cargo-test-macro: Probe stable cargo through rustup
+  [#17666](https://github.com/rust-lang/cargo/pull/17666)
+- test: Mark requiring ssh for tests shelling out to it
+  [#17563](https://github.com/rust-lang/cargo/pull/17563)
+- test: Improve testsuite file permissions cleanup
+  [#17547](https://github.com/rust-lang/cargo/pull/17547)
+- Update dependencies.
+  [#17484](https://github.com/rust-lang/cargo/pull/17484)
+  [#17532](https://github.com/rust-lang/cargo/pull/17532)
+  [#17553](https://github.com/rust-lang/cargo/pull/17553)
+  [#17572](https://github.com/rust-lang/cargo/pull/17572)
+  [#17578](https://github.com/rust-lang/cargo/pull/17578)
+  [#17669](https://github.com/rust-lang/cargo/pull/17669)
+  [#17670](https://github.com/rust-lang/cargo/pull/17670)
 
 ## Cargo 1.100 (2026-11-12)
 [eb98b54b...rust-1.100.0](https://github.com/rust-lang/cargo/compare/eb98b54b...rust-1.100.0)
@@ -96,6 +533,7 @@
   warning that these tables will be ignored or error in the future.
   [#17490](https://github.com/rust-lang/cargo/pull/17490)
   [#17536](https://github.com/rust-lang/cargo/pull/17536)
+  [#17594](https://github.com/rust-lang/cargo/pull/17594)
 - The automatic `git gc` run no longer fails
   when Git is configured with `safe.bareRepository=explicit`.
   [#17370](https://github.com/rust-lang/cargo/pull/17370)
@@ -200,6 +638,7 @@
   [#17390](https://github.com/rust-lang/cargo/pull/17390)
 - Avoid passing search path `-L` args when they are passed as `--extern`
   [#17410](https://github.com/rust-lang/cargo/pull/17410)
+  [#17589](https://github.com/rust-lang/cargo/pull/17589)
 - Micro-optimize two package dir functions
   [#17413](https://github.com/rust-lang/cargo/pull/17413)
 - build-rs: make `unstable` compile
@@ -221,6 +660,7 @@
   [#17417](https://github.com/rust-lang/cargo/pull/17417)
   [#17418](https://github.com/rust-lang/cargo/pull/17418)
   [#17427](https://github.com/rust-lang/cargo/pull/17427)
+  [#17692](https://github.com/rust-lang/cargo/pull/17692)
 
 ## Cargo 1.99 (2026-10-01)
 [f40cc7a1...rust-1.99.0](https://github.com/rust-lang/cargo/compare/f40cc7a1...rust-1.99.0)
@@ -390,6 +830,11 @@
   [#17199](https://github.com/rust-lang/cargo/pull/17199)
 - cargo-report: Add missing entry for `cargo report future-incompatibilities`
   [#17188](https://github.com/rust-lang/cargo/pull/17188)
+
+### Documentation
+
+- Note `workspace.package.authors` is deprecated.
+  [#16951](https://github.com/rust-lang/cargo/pull/16951)
 
 ### Internal
 
@@ -5133,7 +5578,7 @@
   [#11850](https://github.com/rust-lang/cargo/pull/11850)
   [#11870](https://github.com/rust-lang/cargo/pull/11870)
 - Cargo team now arranges
-  [office hours](https://github.com/rust-lang/cargo/wiki/Office-Hours)!
+  [office hours](https://doc.crates.io/contrib/process/index.html#mentorship)!
   [#11903](https://github.com/rust-lang/cargo/pull/11903)
 
 ### Internal

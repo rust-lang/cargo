@@ -1,6 +1,8 @@
-use super::semver_eval_ext;
-use semver::{Comparator, Op, Version, VersionReq};
 use std::fmt::{self, Display};
+
+use semver::{Comparator, Op, Version, VersionReq};
+
+use super::semver_eval_ext;
 
 pub trait VersionExt {
     fn is_prerelease(&self) -> bool;
@@ -36,11 +38,30 @@ impl VersionExt for Version {
 
 pub trait VersionReqExt {
     fn matches_prerelease(&self, version: &Version) -> bool;
+    fn matches_with_mode(&self, version: &Version, mode: VersionReqMatchMode) -> bool;
+    fn is_exact(&self) -> bool;
 }
 
 impl VersionReqExt for VersionReq {
     fn matches_prerelease(&self, version: &Version) -> bool {
         semver_eval_ext::matches_prerelease(self, version)
+    }
+
+    fn matches_with_mode(&self, version: &Version, mode: VersionReqMatchMode) -> bool {
+        match mode {
+            VersionReqMatchMode::Default => self.matches(version),
+            VersionReqMatchMode::Prerelease => {
+                self.matches(version)
+                    || (version.is_prerelease() && self.matches_prerelease(version))
+            }
+        }
+    }
+
+    fn is_exact(&self) -> bool {
+        self.comparators.len() == 1 && {
+            let cmp = &self.comparators[0];
+            cmp.op == Op::Exact && cmp.minor.is_some() && cmp.patch.is_some()
+        }
     }
 }
 
@@ -68,41 +89,10 @@ pub enum OptVersionReq {
 }
 
 impl OptVersionReq {
-    pub fn exact(version: &Version) -> Self {
-        OptVersionReq::Req(version.to_exact_req())
-    }
-
     // Since some registries have allowed crate versions to differ only by build metadata,
-    // A query using OptVersionReq::exact return nondeterministic results.
-    // So we `lock_to` the exact version were interested in.
+    // we support locking to the exact version we're interested in.
     pub fn lock_to_exact(version: &Version) -> Self {
         OptVersionReq::Locked(version.clone(), version.to_exact_req())
-    }
-
-    pub fn is_exact(&self) -> bool {
-        match self {
-            OptVersionReq::Any => false,
-            OptVersionReq::Req(req) | OptVersionReq::Precise(_, req) => {
-                req.comparators.len() == 1 && {
-                    let cmp = &req.comparators[0];
-                    cmp.op == Op::Exact && cmp.minor.is_some() && cmp.patch.is_some()
-                }
-            }
-            OptVersionReq::Locked(..) => true,
-        }
-    }
-
-    pub fn lock_to(&mut self, version: &Version, mode: VersionReqMatchMode) {
-        assert!(
-            self.matches(version, mode),
-            "cannot lock {self} to {version}"
-        );
-        use OptVersionReq::*;
-        let version = version.clone();
-        *self = match self {
-            Any => Locked(version, VersionReq::STAR),
-            Req(req) | Locked(_, req) | Precise(_, req) => Locked(version, req.clone()),
-        };
     }
 
     /// Makes the requirement precise to the requested version.
@@ -113,7 +103,7 @@ impl OptVersionReq {
         let version = version.clone();
         *self = match self {
             Any => Precise(version, VersionReq::STAR),
-            Req(req) | Locked(_, req) | Precise(_, req) => Precise(version, req.clone()),
+            Req(req) | Locked(_, req) | Precise(_, req) => Precise(version, std::mem::take(req)),
         };
     }
 
@@ -133,24 +123,10 @@ impl OptVersionReq {
         matches!(self, OptVersionReq::Locked(..))
     }
 
-    /// Gets the version to which this req is locked, if any.
-    pub fn locked_version(&self) -> Option<&Version> {
-        match self {
-            OptVersionReq::Locked(version, _) => Some(version),
-            _ => None,
-        }
-    }
-
     pub fn matches(&self, version: &Version, mode: VersionReqMatchMode) -> bool {
         match self {
             OptVersionReq::Any => true,
-            OptVersionReq::Req(req) => match mode {
-                VersionReqMatchMode::Default => req.matches(version),
-                VersionReqMatchMode::Prerelease => {
-                    req.matches(version)
-                        || (version.is_prerelease() && req.matches_prerelease(version))
-                }
-            },
+            OptVersionReq::Req(req) => req.matches_with_mode(version, mode),
             OptVersionReq::Locked(v, _) => {
                 // Generally, cargo is of the opinion that semver metadata should be ignored.
                 // If your registry has two versions that only differing metadata you get the bugs you deserve.

@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
-use crate::util::data_structures::IndexSet;
+use cargo_util::collections::IndexSet;
 use cargo_util_schemas::manifest::PathBaseName;
 use itertools::Itertools;
 use toml_edit::KeyMut;
@@ -1027,10 +1027,10 @@ impl Display for WorkspaceSource {
 
 #[cfg(test)]
 mod tests {
-    use crate::workspace::editor::manifest::LocalManifest;
     use cargo_util::paths;
 
     use super::*;
+    use crate::workspace::editor::manifest::LocalManifest;
 
     #[test]
     fn to_toml_simple_dep() {
@@ -1250,8 +1250,8 @@ mod tests {
         let mut local = LocalManifest {
             path: crate_root.clone(),
             manifest,
-            embedded: None,
             raw: toml.to_owned(),
+            embedded: None,
         };
         assert_eq!(local.manifest.to_string(), toml);
         let gctx = GlobalContext::default().unwrap();

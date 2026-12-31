@@ -1,10 +1,12 @@
 //! Common executables that can be reused by various tests.
 
-use crate::prelude::*;
-use cargo_test_support::{Project, basic_manifest, paths, project};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::OnceLock;
+
+use cargo_test_support::{Project, basic_manifest, paths, project};
+
+use crate::prelude::*;
 
 static ECHO_WRAPPER: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 static ECHO: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();

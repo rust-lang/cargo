@@ -1,9 +1,13 @@
 //! See [`JobState`].
 
-use std::{cell::Cell, marker, sync::Arc};
+use std::cell::Cell;
+use std::marker;
+use std::mem::DropGuard;
+use std::sync::Arc;
 
 use cargo_util::ProcessBuilder;
 
+use super::{Artifact, DiagDedupe, Job, JobId, Message};
 use crate::compiler::future_incompat::FutureBreakageItem;
 use crate::compiler::locking::LockKey;
 use crate::compiler::timings::SectionTiming;
@@ -11,8 +15,6 @@ use crate::context::WarningHandling;
 use crate::util::Queue;
 use crate::util::interning::InternedString;
 use crate::{CargoResult, compiler::locking::LockManager};
-
-use super::{Artifact, DiagDedupe, Job, JobId, Message};
 
 /// A `JobState` is constructed by `JobQueue::run` and passed to `Job::run`. It includes everything
 /// necessary to communicate between the main thread and the execution of the job.
@@ -70,9 +72,9 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
         warning_handling: WarningHandling,
     ) -> Self {
         Self {
-            id,
             messages,
             output,
+            id,
             rmeta_required: Cell::new(rmeta_required),
             lock_manager,
             warning_handling,
@@ -167,6 +169,10 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
         self.messages.push(Message::SectionTiming(self.id, section));
     }
 
+    pub fn add_object_storage_output(&self, hash: String) {
+        self.messages.push(Message::ObjectStorageOutput(hash));
+    }
+
     /// Reports the peak resident set size (in bytes) of this unit's process,
     /// for the `--timings` report.
     pub fn peak_memory(&self, bytes: u64) {
@@ -176,12 +182,16 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
     /// Drives a [`Job`] to finish. This ensures that a [`Message::Finish`] is
     /// sent even if our job panics.
     pub(super) fn run_to_finish(self, job: Job) {
-        let mut sender = FinishOnDrop {
-            messages: &self.messages,
-            id: self.id,
-            result: None,
-        };
-        sender.result = Some(job.run(&self));
+        // Use a DropGuard to guarantee that
+        // a `Finish` message is sent even if our job panics.
+        // We shouldn't panic unless there's a bug in Cargo,
+        // so we just need to make sure nothing hangs by accident.
+        let on_panic = DropGuard::new((), |()| {
+            let err = Err(anyhow::format_err!("worker panicked"));
+            self.messages
+                .push(Message::Finish(self.id, Artifact::All, err));
+        });
+        let result = job.run(&self);
 
         // If the `rmeta_required` wasn't consumed but it was set
         // previously, then we either have:
@@ -195,31 +205,14 @@ impl<'a, 'gctx> JobState<'a, 'gctx> {
         // we'll just naturally abort the compilation operation but for 1
         // we need to make sure that the metadata is flagged as produced so
         // send a synthetic message here.
-        if self.rmeta_required.get() && sender.result.as_ref().unwrap().is_ok() {
+        if self.rmeta_required.get() && result.is_ok() {
             self.messages
                 .push(Message::Finish(self.id, Artifact::Metadata, Ok(())));
         }
 
-        // Use a helper struct with a `Drop` implementation to guarantee
-        // that a `Finish` message is sent even if our job panics. We
-        // shouldn't panic unless there's a bug in Cargo, so we just need
-        // to make sure nothing hangs by accident.
-        struct FinishOnDrop<'a> {
-            messages: &'a Queue<Message>,
-            id: JobId,
-            result: Option<CargoResult<()>>,
-        }
-
-        impl Drop for FinishOnDrop<'_> {
-            fn drop(&mut self) {
-                let result = self
-                    .result
-                    .take()
-                    .unwrap_or_else(|| Err(anyhow::format_err!("worker panicked")));
-                self.messages
-                    .push(Message::Finish(self.id, Artifact::All, result));
-            }
-        }
+        DropGuard::dismiss(on_panic);
+        self.messages
+            .push(Message::Finish(self.id, Artifact::All, result));
     }
 
     pub fn future_incompat_report(&self, report: Vec<FutureBreakageItem>) {

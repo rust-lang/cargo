@@ -1,37 +1,42 @@
 //! Utilities for handling git repositories, mainly around
 //! authentication/cloning.
 
-use crate::context::ProgressWhen;
-use crate::sources::git::fetch::RemoteKind;
-use crate::sources::git::oxide;
-use crate::sources::git::oxide::cargo_config_to_gitoxide_overrides;
-use crate::sources::git::source::GitSource;
-use crate::sources::source::Source as _;
-use crate::util::HumanBytes;
-use crate::util::errors::{CargoResult, GitCliError};
-use crate::util::network::http::http_handle;
-use crate::util::network::http::needs_custom_http_transport;
-use crate::util::{GlobalContext, IntoUrl, MetricsCounter, Progress, network};
-use crate::workspace::{GitReference, SourceId};
-
-use anyhow::{Context as _, anyhow};
-use cargo_util::{ProcessBuilder, Stdio, paths};
-use cargo_util_terminal::Verbosity;
-use git2::{ErrorClass, ObjectType, Oid};
-use http::{Request, StatusCode};
-use tracing::{debug, info};
-use url::Url;
-
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str;
-use std::sync::Once;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+
+use anyhow::{Context as _, anyhow};
+use cargo_util::paths;
+use http::{Request, StatusCode};
+use tracing::debug;
+use url::Url;
+
+use crate::sources::git::cli::checkout_with_cli;
+use crate::sources::git::cli::contains_with_cli;
+use crate::sources::git::cli::fetch_with_cli;
+use crate::sources::git::cli::git_version;
+use crate::sources::git::cli::resolve_ref_with_cli;
+use crate::sources::git::cli::short_id_with_cli;
+use crate::sources::git::cli::should_checkout_with_cli;
+use crate::sources::git::cli::should_resolve_ref_with_cli;
+use crate::sources::git::fetch::RemoteKind;
+use crate::sources::git::libgit2::checkout_with_libgit2;
+use crate::sources::git::libgit2::contains_with_libgit2;
+use crate::sources::git::libgit2::fetch_with_libgit2;
+use crate::sources::git::libgit2::resolve_ref_with_libgit2;
+use crate::sources::git::libgit2::short_id_with_libgit2;
+use crate::sources::git::oxide::fetch_with_gitoxide;
+use crate::sources::git::source::GitSource;
+use crate::sources::source::Source as _;
+use crate::util::GlobalContext;
+use crate::util::IntoUrl;
+use crate::util::errors::CargoResult;
+use crate::util::errors::GitCliError;
+use crate::workspace::{GitReference, SourceId};
 
 /// A file indicates that if present, `git reset` has been done and a repo
-/// checkout is ready to go. See [`GitCheckout::reset`] for why we need this.
+/// checkout is ready to go. See [`CheckoutGuard`] for why we need this.
 const CHECKOUT_READY_LOCK: &str = ".cargo-ok";
 
 /// A remote repository. It gets cloned into a local [`GitDatabase`].
@@ -105,7 +110,7 @@ impl GitRemote {
         manifest_reference: &GitReference,
         reference: &GitReference,
         gctx: &GlobalContext,
-    ) -> CargoResult<(GitDatabase, git2::Oid)> {
+    ) -> CargoResult<(GitDatabase, gix::ObjectId)> {
         if let Some(mut db) = db {
             fetch(
                 &mut db.repo,
@@ -117,7 +122,7 @@ impl GitRemote {
             )
             .with_context(|| format!("failed to fetch into: {}", into.display()))?;
 
-            if let Some(rev) = resolve_ref(reference, &db.repo).ok() {
+            if let Ok(rev) = resolve_ref(reference, &db.repo, gctx) {
                 return Ok((db, rev));
             }
         }
@@ -139,7 +144,7 @@ impl GitRemote {
             RemoteKind::GitDependency,
         )
         .with_context(|| format!("failed to clone into: {}", into.display()))?;
-        let rev = resolve_ref(reference, &repo)?;
+        let rev = resolve_ref(reference, &repo, gctx)?;
 
         Ok((
             GitDatabase {
@@ -163,15 +168,26 @@ impl GitRemote {
 }
 
 impl GitDatabase {
+    /// Path to the root of the underlying Git repository on the local filesystem.
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Underlying Git repository instance for this database.
+    pub(crate) fn repo(&self) -> &git2::Repository {
+        &self.repo
+    }
+
     /// Checkouts to a revision at `dest`ination from this database.
     #[tracing::instrument(skip(self, gctx))]
     pub fn copy_to(
         &self,
-        rev: git2::Oid,
+        rev: gix::ObjectId,
         dest: &Path,
         gctx: &GlobalContext,
         quiet: bool,
     ) -> CargoResult<GitCheckout<'_>> {
+        let rev = gix_to_git2_oid(rev)?;
         // If the existing checkout exists, and it is fresh, use it.
         // A non-fresh checkout can happen if the checkout operation was
         // interrupted. In that case, the checkout gets deleted and a new
@@ -197,77 +213,40 @@ impl GitDatabase {
     ///
     /// Like [`git2::Object::short_id`]
     /// but ignores the user's `core.abbrev` git config.
-    pub fn to_short_id(&self, rev: git2::Oid) -> CargoResult<String> {
-        const MIN_ABBREV_LEN: usize = 7; // this is git/libgit2's default
-        let odb = self.repo.odb()?;
-        let mut len = MIN_ABBREV_LEN;
-        let mut hex = rev.to_string();
-        // quasi- re-implementation of
-        // https://github.com/libgit2/libgit2/blob/26055f5af74ab/src/libgit2/object.c#L523-L573
-        while len < hex.len() {
-            match odb.exists_prefix(rev, len) {
-                Ok(_) => break,
-                Err(err) if err.code() == git2::ErrorCode::Ambiguous => len += 1,
-                Err(err) => return Err(err.into()),
-            }
+    pub fn to_short_id(&self, rev: gix::ObjectId, gctx: &GlobalContext) -> CargoResult<String> {
+        if should_resolve_ref_with_cli(gctx) {
+            short_id_with_cli(self.repo.path(), rev)
+        } else {
+            short_id_with_libgit2(&self.repo, rev)
         }
-        hex.truncate(len);
-        Ok(hex)
     }
 
     /// Checks if the database contains the object of this `oid`..
-    pub fn contains(&self, oid: git2::Oid) -> bool {
-        self.repo.revparse_single(&oid.to_string()).is_ok()
+    pub fn contains(&self, oid: gix::ObjectId, gctx: &GlobalContext) -> bool {
+        if should_resolve_ref_with_cli(gctx) {
+            contains_with_cli(self.repo.path(), oid)
+        } else {
+            contains_with_libgit2(&self.repo, oid)
+        }
     }
 
     /// [`resolve_ref`]s this reference with this database.
-    pub fn resolve(&self, r: &GitReference) -> CargoResult<git2::Oid> {
-        resolve_ref(r, &self.repo)
+    pub fn resolve(&self, r: &GitReference, gctx: &GlobalContext) -> CargoResult<gix::ObjectId> {
+        resolve_ref(r, &self.repo, gctx)
     }
 }
 
 /// Resolves [`GitReference`] to an object ID with objects the `repo` currently has.
-pub fn resolve_ref(gitref: &GitReference, repo: &git2::Repository) -> CargoResult<git2::Oid> {
-    let id = match gitref {
-        // Note that we resolve the named tag here in sync with where it's
-        // fetched into via `fetch` below.
-        GitReference::Tag(s) => (|| -> CargoResult<git2::Oid> {
-            let refname = format!("refs/remotes/origin/tags/{}", s);
-            let id = repo.refname_to_id(&refname)?;
-            let obj = repo.find_object(id, None)?;
-            let obj = obj.peel(ObjectType::Commit)?;
-            Ok(obj.id())
-        })()
-        .with_context(|| format!("failed to find tag `{}`", s))?,
-
-        // Resolve the remote name since that's all we're configuring in
-        // `fetch` below.
-        GitReference::Branch(s) => {
-            let name = format!("origin/{}", s);
-            let b = repo
-                .find_branch(&name, git2::BranchType::Remote)
-                .with_context(|| format!("failed to find branch `{}`", s))?;
-            b.get()
-                .target()
-                .ok_or_else(|| anyhow::format_err!("branch `{}` did not have a target", s))?
-        }
-
-        // We'll be using the HEAD commit
-        GitReference::DefaultBranch => {
-            let head_id = repo.refname_to_id("refs/remotes/origin/HEAD")?;
-            let head = repo.find_object(head_id, None)?;
-            head.peel(ObjectType::Commit)?.id()
-        }
-
-        GitReference::Rev(s) => {
-            let obj = repo.revparse_single(s)?;
-            match obj.as_tag() {
-                Some(tag) => tag.target_id(),
-                None => obj.id(),
-            }
-        }
-    };
-    Ok(id)
+pub fn resolve_ref(
+    gitref: &GitReference,
+    repo: &git2::Repository,
+    gctx: &GlobalContext,
+) -> CargoResult<gix::ObjectId> {
+    if should_resolve_ref_with_cli(gctx) {
+        resolve_ref_with_cli(gitref, repo.path())
+    } else {
+        resolve_ref_with_libgit2(gitref, repo)
+    }
 }
 
 impl<'a> GitCheckout<'a> {
@@ -283,8 +262,8 @@ impl<'a> GitCheckout<'a> {
     ) -> GitCheckout<'a> {
         let path = repo.workdir().unwrap_or_else(|| repo.path());
         GitCheckout {
-            path: path.to_path_buf(),
             database,
+            path: path.to_path_buf(),
             revision,
             repo,
         }
@@ -309,49 +288,22 @@ impl<'a> GitCheckout<'a> {
             paths::remove_dir_all(into)?;
         }
 
-        // we're doing a local filesystem-to-filesystem clone so there should
-        // be no need to respect global configuration options, so pass in
-        // an empty instance of `git2::Config` below.
-        let git_config = git2::Config::new()?;
-
-        // Clone the repository, but make sure we use the "local" option in
-        // libgit2 which will attempt to use hardlinks to set up the database.
-        // This should speed up the clone operation quite a bit if it works.
-        //
-        // Note that we still use the same fetch options because while we don't
-        // need authentication information we may want progress bars and such.
-        let url = database.path.into_url()?;
-        let mut repo = None;
-        with_fetch_options(&git_config, url.as_str(), gctx, &mut |fopts| {
-            let mut checkout = git2::build::CheckoutBuilder::new();
-            checkout.dry_run(); // we'll do this below during a `reset`
-
-            let r = git2::build::RepoBuilder::new()
-                // use hard links and/or copy the database, we're doing a
-                // filesystem clone so this'll speed things up quite a bit.
-                .clone_local(git2::build::CloneLocal::Local)
-                .with_checkout(checkout)
-                .fetch_options(fopts)
-                .clone(url.as_str(), into)?;
-            // `git2` doesn't seem to handle shallow repos correctly when doing
-            // a local clone. Fortunately all that's needed is the copy of the
-            // one file that defines the shallow boundary, the commits which
-            // have their parents omitted as part of the shallow clone.
-            //
-            // TODO(git2): remove this when git2 supports shallow clone correctly
-            if database.repo.is_shallow() {
-                std::fs::copy(
-                    database.repo.path().join("shallow"),
-                    r.path().join("shallow"),
-                )?;
-            }
-            repo = Some(r);
-            Ok(())
-        })?;
-        let repo = repo.unwrap();
-
+        let repo = if should_checkout_with_cli(gctx) {
+            checkout_with_cli(into, database, revision, gctx).map_err(|err| {
+                GitCliError::new(err.context(format!(
+                    "failed to check out `{revision}` into `{}`",
+                    into.display()
+                )))
+                .workaround(
+                    "help: re-try without `-Zgit` to check out with the built-in git support
+note: please report this at <https://github.com/rust-lang/cargo/issues/17758>",
+                )
+            })?
+        } else {
+            checkout_with_libgit2(into, database, revision, gctx)?
+        };
         let checkout = GitCheckout::new(database, revision, repo);
-        let guard = checkout.reset(gctx)?;
+        let guard = CheckoutGuard::guard(&checkout.path);
         Ok((checkout, guard))
     }
 
@@ -359,41 +311,11 @@ impl<'a> GitCheckout<'a> {
     fn is_fresh(&self) -> bool {
         match self.repo.revparse_single("HEAD") {
             Ok(ref head) if head.id() == self.revision => {
-                // See comments in reset() for why we check this
+                // See `CheckoutGuard` for why we check this
                 self.path.join(CHECKOUT_READY_LOCK).exists()
             }
             _ => false,
         }
-    }
-
-    /// Similar to [`reset()`]. This roughly performs `git reset --hard` to the
-    /// revision of this checkout, with additional interrupt protection by a
-    /// dummy file [`CHECKOUT_READY_LOCK`].
-    ///
-    /// If we're interrupted while performing a `git reset` (e.g., we die
-    /// because of a signal) Cargo needs to be sure to try to check out this
-    /// repo again on the next go-round.
-    ///
-    /// To enable this we have a dummy file in our checkout, [`.cargo-ok`],
-    /// which if present means that the repo has been successfully reset and is
-    /// ready to go. Hence if we start to do a reset, we make sure this file
-    /// *doesn't* exist. The caller of [`reset`] has an option to perform additional operations
-    /// (e.g. submodule update) before marking the check-out as ready.
-    ///
-    /// [`.cargo-ok`]: CHECKOUT_READY_LOCK
-    fn reset(&self, gctx: &GlobalContext) -> CargoResult<CheckoutGuard> {
-        let guard = CheckoutGuard::guard(&self.path);
-        info!("reset {} to {}", self.repo.path().display(), self.revision);
-
-        // Ensure libgit2 won't mess with newlines when we vendor.
-        if let Ok(mut git_config) = self.repo.config() {
-            git_config.set_bool("core.autocrlf", false)?;
-        }
-
-        let object = self.repo.find_object(self.revision, None)?;
-        reset(&self.repo, &object, gctx)?;
-
-        Ok(guard)
     }
 
     /// Like `git submodule update --recursive` but for this git checkout.
@@ -525,13 +447,25 @@ impl<'a> GitCheckout<'a> {
                 let url = fetch_url.unwrap_or_else(|| source_url.to_string());
                 format!("failed to fetch submodule `{name}` from {url}")
             })?;
-            db.copy_to(actual_rev, repo.path(), gctx, quiet)?;
+            db.copy_to(actual_rev, repo.workdir().unwrap(), gctx, quiet)?;
             Ok(())
         }
     }
 }
 
-/// See [`GitCheckout::reset`] for rationale on this type.
+/// Guards against interrupted checkouts.
+///
+/// If we're interrupted while checking out (e.g., we die
+/// because of a signal) Cargo needs to be sure to try to check out this
+/// repo again on the next go-round.
+///
+/// To enable this we have a dummy file in our checkout, [`.cargo-ok`],
+/// which if present means that the repo has been successfully checked out and is
+/// ready to go. Hence the guard makes sure this file *doesn't* exist,
+/// and the caller has an option to perform additional operations
+/// (e.g. submodule update) before marking the check-out as ready.
+///
+/// [`.cargo-ok`]: CHECKOUT_READY_LOCK
 #[must_use]
 struct CheckoutGuard {
     ok_file: PathBuf,
@@ -548,6 +482,17 @@ impl CheckoutGuard {
         let _ = paths::create(self.ok_file)?;
         Ok(())
     }
+}
+
+/// Configures the repository of a fresh checkout before files are checked out.
+pub(crate) fn set_checkout_config(repo: &git2::Repository) -> CargoResult<()> {
+    if let Ok(mut git_config) = repo.config() {
+        // Ensure git won't mess with newlines when we vendor.
+        git_config.set_bool("core.autocrlf", false)?;
+        // Allow checking out paths longer than `MAX_PATH` on Windows.
+        git_config.set_bool("core.longpaths", true)?;
+    }
+    Ok(())
 }
 
 /// Constructs an absolute URL for a child submodule URL with its parent base URL.
@@ -625,390 +570,6 @@ pub(super) fn ssh_url_for_source_id(mut url: gix::Url) -> String {
         url.path.insert(0, b'/');
     }
     url.to_bstring().to_string()
-}
-
-/// Prepare the authentication callbacks for cloning a git repository.
-///
-/// The main purpose of this function is to construct the "authentication
-/// callback" which is used to clone a repository. This callback will attempt to
-/// find the right authentication on the system (without user input) and will
-/// guide libgit2 in doing so.
-///
-/// The callback is provided `allowed` types of credentials, and we try to do as
-/// much as possible based on that:
-///
-/// * Prioritize SSH keys from the local ssh agent as they're likely the most
-///   reliable. The username here is prioritized from the credential
-///   callback, then from whatever is configured in git itself, and finally
-///   we fall back to the generic user of `git`.
-///
-/// * If a username/password is allowed, then we fallback to git2-rs's
-///   implementation of the credential helper. This is what is configured
-///   with `credential.helper` in git, and is the interface for the macOS
-///   keychain, for example.
-///
-/// * After the above two have failed, we just kinda grapple attempting to
-///   return *something*.
-///
-/// If any form of authentication fails, libgit2 will repeatedly ask us for
-/// credentials until we give it a reason to not do so. To ensure we don't
-/// just sit here looping forever we keep track of authentications we've
-/// attempted and we don't try the same ones again.
-fn with_authentication<T, F>(
-    gctx: &GlobalContext,
-    url: &str,
-    cfg: &git2::Config,
-    mut f: F,
-) -> CargoResult<T>
-where
-    F: FnMut(&mut git2::Credentials<'_>) -> CargoResult<T>,
-{
-    let mut cred_helper = git2::CredentialHelper::new(url);
-    cred_helper.config(cfg);
-
-    let mut ssh_username_requested = false;
-    let mut cred_helper_bad = None;
-    let mut ssh_agent_attempts = Vec::new();
-    let mut any_attempts = false;
-    let mut tried_sshkey = false;
-    let mut url_attempt = None;
-
-    let orig_url = url;
-    let mut res = f(&mut |url, username, allowed| {
-        any_attempts = true;
-        if url != orig_url {
-            url_attempt = Some(url.to_string());
-        }
-        // libgit2's "USERNAME" authentication actually means that it's just
-        // asking us for a username to keep going. This is currently only really
-        // used for SSH authentication and isn't really an authentication type.
-        // The logic currently looks like:
-        //
-        //      let user = ...;
-        //      if (user.is_null())
-        //          user = callback(USERNAME, null, ...);
-        //
-        //      callback(SSH_KEY, user, ...)
-        //
-        // So if we're being called here then we know that (a) we're using ssh
-        // authentication and (b) no username was specified in the URL that
-        // we're trying to clone. We need to guess an appropriate username here,
-        // but that may involve a few attempts. Unfortunately we can't switch
-        // usernames during one authentication session with libgit2, so to
-        // handle this we bail out of this authentication session after setting
-        // the flag `ssh_username_requested`, and then we handle this below.
-        if allowed.contains(git2::CredentialType::USERNAME) {
-            debug_assert!(username.is_none());
-            ssh_username_requested = true;
-            return Err(git2::Error::from_str("gonna try usernames later"));
-        }
-
-        // An "SSH_KEY" authentication indicates that we need some sort of SSH
-        // authentication. This can currently either come from the ssh-agent
-        // process or from a raw in-memory SSH key. Cargo only supports using
-        // ssh-agent currently.
-        //
-        // If we get called with this then the only way that should be possible
-        // is if a username is specified in the URL itself (e.g., `username` is
-        // Some), hence the unwrap() here. We try custom usernames down below.
-        if allowed.contains(git2::CredentialType::SSH_KEY) && !tried_sshkey {
-            // If ssh-agent authentication fails, libgit2 will keep
-            // calling this callback asking for other authentication
-            // methods to try. Make sure we only try ssh-agent once,
-            // to avoid looping forever.
-            tried_sshkey = true;
-            let username = username.unwrap();
-            debug_assert!(!ssh_username_requested);
-            ssh_agent_attempts.push(username.to_string());
-            return git2::Cred::ssh_key_from_agent(username);
-        }
-
-        // Sometimes libgit2 will ask for a username/password in plaintext. This
-        // is where Cargo would have an interactive prompt if we supported it,
-        // but we currently don't! Right now the only way we support fetching a
-        // plaintext password is through the `credential.helper` support, so
-        // fetch that here.
-        //
-        // If ssh-agent authentication fails, libgit2 will keep calling this
-        // callback asking for other authentication methods to try. Check
-        // cred_helper_bad to make sure we only try the git credential helper
-        // once, to avoid looping forever.
-        if allowed.contains(git2::CredentialType::USER_PASS_PLAINTEXT) && cred_helper_bad.is_none()
-        {
-            let r = git2::Cred::credential_helper(cfg, url, username);
-            cred_helper_bad = Some(r.is_err());
-            return r;
-        }
-
-        // I'm... not sure what the DEFAULT kind of authentication is, but seems
-        // easy to support?
-        if allowed.contains(git2::CredentialType::DEFAULT) {
-            return git2::Cred::default();
-        }
-
-        // Whelp, we tried our best
-        Err(git2::Error::from_str("no authentication methods succeeded"))
-    });
-
-    // Ok, so if it looks like we're going to be doing ssh authentication, we
-    // want to try a few different usernames as one wasn't specified in the URL
-    // for us to use. In order, we'll try:
-    //
-    // * A credential helper's username for this URL, if available.
-    // * This account's username.
-    // * "git"
-    //
-    // We have to restart the authentication session each time (due to
-    // constraints in libssh2 I guess? maybe this is inherent to ssh?), so we
-    // call our callback, `f`, in a loop here.
-    if ssh_username_requested {
-        debug_assert!(res.is_err());
-        let mut attempts = vec![String::from("git")];
-        if let Ok(s) = gctx.get_env("USER").or_else(|_| gctx.get_env("USERNAME")) {
-            attempts.push(s.to_string());
-        }
-        if let Some(ref s) = cred_helper.username {
-            attempts.push(s.clone());
-        }
-
-        while let Some(s) = attempts.pop() {
-            // We should get `USERNAME` first, where we just return our attempt,
-            // and then after that we should get `SSH_KEY`. If the first attempt
-            // fails we'll get called again, but we don't have another option so
-            // we bail out.
-            let mut attempts = 0;
-            res = f(&mut |_url, username, allowed| {
-                if allowed.contains(git2::CredentialType::USERNAME) {
-                    return git2::Cred::username(&s);
-                }
-                if allowed.contains(git2::CredentialType::SSH_KEY) {
-                    debug_assert_eq!(Some(&s[..]), username);
-                    attempts += 1;
-                    if attempts == 1 {
-                        ssh_agent_attempts.push(s.to_string());
-                        return git2::Cred::ssh_key_from_agent(&s);
-                    }
-                }
-                Err(git2::Error::from_str("no authentication methods succeeded"))
-            });
-
-            // If we made two attempts then that means:
-            //
-            // 1. A username was requested, we returned `s`.
-            // 2. An ssh key was requested, we returned to look up `s` in the
-            //    ssh agent.
-            // 3. For whatever reason that lookup failed, so we were asked again
-            //    for another mode of authentication.
-            //
-            // Essentially, if `attempts == 2` then in theory the only error was
-            // that this username failed to authenticate (e.g., no other network
-            // errors happened). Otherwise something else is funny so we bail
-            // out.
-            if attempts != 2 {
-                break;
-            }
-        }
-    }
-    let mut err = match res {
-        Ok(e) => return Ok(e),
-        Err(e) => e,
-    };
-
-    // In the case of an authentication failure (where we tried something) then
-    // we try to give a more helpful error message about precisely what we
-    // tried.
-    if any_attempts {
-        let mut msg = "failed to authenticate when downloading \
-                       repository"
-            .to_string();
-
-        if let Some(attempt) = &url_attempt {
-            if url != attempt {
-                msg.push_str(": ");
-                msg.push_str(attempt);
-            }
-        }
-        msg.push('\n');
-        if !ssh_agent_attempts.is_empty() {
-            let names = ssh_agent_attempts
-                .iter()
-                .map(|s| format!("`{}`", s))
-                .collect::<Vec<_>>()
-                .join(", ");
-            msg.push_str(&format!(
-                "\n* attempted ssh-agent authentication, but \
-                 no usernames succeeded: {}",
-                names
-            ));
-        }
-        if let Some(failed_cred_helper) = cred_helper_bad {
-            if failed_cred_helper {
-                msg.push_str(
-                    "\n* attempted to find username/password via \
-                     git's `credential.helper` support, but failed",
-                );
-            } else {
-                msg.push_str(
-                    "\n* attempted to find username/password via \
-                     `credential.helper`, but maybe the found \
-                     credentials were incorrect",
-                );
-            }
-        }
-        msg.push_str("\n\n");
-        msg.push_str("if the git CLI succeeds then `net.git-fetch-with-cli` may help here\n");
-        msg.push_str("https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli");
-        err = err.context(msg);
-
-        // Otherwise if we didn't even get to the authentication phase them we may
-        // have failed to set up a connection, in these cases hint on the
-        // `net.git-fetch-with-cli` configuration option.
-    } else if let Some(e) = err.downcast_ref::<git2::Error>() {
-        match e.class() {
-            ErrorClass::Net
-            | ErrorClass::Ssl
-            | ErrorClass::Submodule
-            | ErrorClass::FetchHead
-            | ErrorClass::Ssh
-            | ErrorClass::Http => {
-                let msg = format!(
-                    concat!(
-                        "network failure seems to have happened\n",
-                        "if a proxy or similar is necessary `net.git-fetch-with-cli` may help here\n",
-                        "https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli",
-                        "{}"
-                    ),
-                    note_github_pull_request(url).unwrap_or_default()
-                );
-                err = err.context(msg);
-            }
-            ErrorClass::Callback => {
-                // This unwraps the git2 error. We're using the callback error
-                // specifically to convey errors from Rust land through the C
-                // callback interface. We don't need the `; class=Callback
-                // (26)` that gets tacked on to the git2 error message.
-                err = anyhow::format_err!("{}", e.message());
-            }
-            _ => {}
-        }
-    }
-
-    Err(err)
-}
-
-/// `git reset --hard` to the given `obj` for the `repo`.
-///
-/// The `obj` is a commit-ish to which the head should be moved.
-#[tracing::instrument(skip_all)]
-fn reset(repo: &git2::Repository, obj: &git2::Object<'_>, gctx: &GlobalContext) -> CargoResult<()> {
-    let mut pb = Progress::new("Checkout", gctx);
-    let mut opts = git2::build::CheckoutBuilder::new();
-    opts.progress(|_, cur, max| {
-        drop(pb.tick(cur, max, ""));
-    });
-    debug!("doing reset");
-    repo.reset(obj, git2::ResetType::Hard, Some(&mut opts))?;
-    debug!("reset done");
-    Ok(())
-}
-
-/// Prepares the callbacks for fetching a git repository.
-///
-/// The main purpose of this function is to construct everything before a fetch.
-/// This will attempt to setup a progress bar, the authentication for git,
-/// ssh known hosts check, and the network retry mechanism.
-///
-/// The callback is provided a fetch options, which can be used by the actual
-/// git fetch.
-pub fn with_fetch_options(
-    git_config: &git2::Config,
-    url: &str,
-    gctx: &GlobalContext,
-    cb: &mut dyn FnMut(git2::FetchOptions<'_>) -> CargoResult<()>,
-) -> CargoResult<()> {
-    let mut progress = Progress::new("Fetch", gctx);
-    let ssh_config = gctx.net_config()?.ssh.as_ref();
-    let config_known_hosts = ssh_config.and_then(|ssh| ssh.known_hosts.as_ref());
-    let diagnostic_home_config = gctx.diagnostic_home_config();
-    network::retry::with_retry(gctx, || {
-        // Hack: libgit2 disallows overriding the error from check_cb since v1.8.0,
-        // so we store the error additionally and unwrap it later
-        let mut check_cb_result = Ok(());
-        let auth_result = with_authentication(gctx, url, git_config, |f| {
-            let port = Url::parse(url).ok().and_then(|url| url.port());
-            let mut last_update = Instant::now();
-            let mut rcb = git2::RemoteCallbacks::new();
-            // We choose `N=10` here to make a `300ms * 10slots ~= 3000ms`
-            // sliding window for tracking the data transfer rate (in bytes/s).
-            let mut counter = MetricsCounter::<10>::new(0, last_update);
-            rcb.credentials(f);
-            rcb.certificate_check(|cert, host| {
-                match super::known_hosts::certificate_check(
-                    gctx,
-                    cert,
-                    host,
-                    port,
-                    config_known_hosts,
-                    &diagnostic_home_config,
-                ) {
-                    Ok(status) => Ok(status),
-                    Err(e) => {
-                        check_cb_result = Err(e);
-                        // This is not really used because it'll be overridden by libgit2
-                        // See https://github.com/libgit2/libgit2/commit/9a9f220119d9647a352867b24b0556195cb26548
-                        Err(git2::Error::from_str(
-                            "invalid or unknown remote ssh hostkey",
-                        ))
-                    }
-                }
-            });
-            rcb.transfer_progress(|stats| {
-                let indexed_deltas = stats.indexed_deltas();
-                let msg = if indexed_deltas > 0 {
-                    // Resolving deltas.
-                    format!(
-                        ", ({}/{}) resolving deltas",
-                        indexed_deltas,
-                        stats.total_deltas()
-                    )
-                } else {
-                    // Receiving objects.
-                    //
-                    // # Caveat
-                    //
-                    // Progress bar relies on git2 calling `transfer_progress`
-                    // to update its transfer rate, but we cannot guarantee a
-                    // periodic call of that callback. Thus if we don't receive
-                    // any data for, say, 10 seconds, the rate will get stuck
-                    // and never go down to 0B/s.
-                    // In the future, we need to find away to update the rate
-                    // even when the callback is not called.
-                    let now = Instant::now();
-                    // Scrape a `received_bytes` to the counter every 300ms.
-                    if now - last_update > Duration::from_millis(300) {
-                        counter.add(stats.received_bytes(), now);
-                        last_update = now;
-                    }
-                    let rate = HumanBytes(counter.rate() as u64);
-                    format!(", {rate:.2}/s")
-                };
-                progress
-                    .tick(stats.indexed_objects(), stats.total_objects(), &msg)
-                    .is_ok()
-            });
-
-            // Create a local anonymous remote in the repository to fetch the
-            // url
-            let mut opts = git2::FetchOptions::new();
-            opts.remote_callbacks(rcb);
-            cb(opts)
-        });
-        if auth_result.is_err() {
-            check_cb_result?;
-        }
-        auth_result?;
-        Ok(())
-    })
 }
 
 /// Attempts to fetch the given git `reference` for a Git repository.
@@ -1146,476 +707,6 @@ https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli"
     result
 }
 
-/// `gitoxide` uses shallow locks to assure consistency when fetching to and to avoid races, and to write
-/// files atomically.
-/// Cargo has its own lock files and doesn't need that mechanism for race protection, so a stray lock means
-/// a signal interrupted a previous shallow fetch and doesn't mean a race is happening.
-fn has_shallow_lock_file(err: &crate::sources::git::fetch::Error, repo_path: &Path) -> bool {
-    err.downcast_any_ref::<std::io::Error>()
-        .is_some_and(|err| err.kind() == std::io::ErrorKind::AlreadyExists)
-        && repo_path.join("shallow.lock").is_file()
-}
-
-fn git_version() -> Option<GitVersion> {
-    #[tracing::instrument(skip_all)]
-    fn git_version() -> Option<GitVersion> {
-        use std::process::Stdio;
-
-        let output = std::process::Command::new("git")
-            .arg("--version")
-            .stdin(Stdio::null())
-            .output()
-            .ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        let Ok(stdout) = String::from_utf8(output.stdout) else {
-            return None;
-        };
-        // All else fails, we can at least report the lowest common denominator of what we support
-        let default_version = GitVersion {
-            major: 2,
-            minor: 0,
-            patch: 0,
-        };
-        Some(GitVersion::from_version_stdout(&stdout).unwrap_or(default_version))
-    }
-
-    static CACHE: std::sync::OnceLock<Option<GitVersion>> = std::sync::OnceLock::new();
-    *CACHE.get_or_init(git_version)
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-#[allow(unused)]
-struct GitVersion {
-    major: usize,
-    minor: usize,
-    patch: usize,
-}
-
-impl GitVersion {
-    fn from_version_stdout(stdout: &str) -> Result<Self, anyhow::Error> {
-        // See https://github.com/git/git/blob/f78ce2f7b6df702f93d40b85d6bda92a3f65da79/help.c#L779-L784
-        let Some(version) = stdout.strip_prefix("git version ") else {
-            anyhow::bail!("unrecognized `git --version` output: {stdout}")
-        };
-        let (version, _) = version.split_once(" ").unwrap_or((version, ""));
-        let (version, _) = version.split_once("\n").unwrap_or((version, ""));
-        version.parse()
-    }
-}
-
-impl std::str::FromStr for GitVersion {
-    type Err = anyhow::Error;
-
-    fn from_str(version: &str) -> Result<Self, Self::Err> {
-        let unreleased = "GIT";
-
-        let s = version;
-        let (major, s) = s.split_once(".").unwrap_or((s, ""));
-        let mut major: usize = major.parse().map_err(|_err| {
-            anyhow::format_err!("unrecognized major version `{major}` in `{version}`")
-        })?;
-        let (minor, s) = s.split_once(".").unwrap_or((s, ""));
-        let mut minor: usize = if minor == unreleased {
-            0
-        } else {
-            minor.parse().map_err(|_err| {
-                anyhow::format_err!("unrecognized minor version `{minor}` in `{version}`")
-            })?
-        };
-        let (patch, s) = s.split_once(".").unwrap_or((s, ""));
-        let mut patch: usize = if patch == unreleased {
-            0
-        } else {
-            patch.parse().map_err(|_err| {
-                anyhow::format_err!("unrecognized patch version `{patch}` in `{version}`")
-            })?
-        };
-
-        let more = s;
-        if !more.is_empty() {
-            // `more` can be either pre-release or post-release.
-            // The difference should be minimal, so be conservative and assume they are pre-release
-            if let Some(sub) = patch.checked_sub(1) {
-                patch = sub;
-            } else if let Some(sub) = minor.checked_sub(1) {
-                minor = sub;
-            } else if let Some(sub) = major.checked_sub(1) {
-                major = sub;
-            }
-        }
-
-        Ok(Self {
-            major,
-            minor,
-            patch,
-        })
-    }
-}
-
-/// Attempts to use `git` CLI installed on the system to fetch a repository,
-/// when the config value [`net.git-fetch-with-cli`][1] is set.
-///
-/// Unfortunately `libgit2` is notably lacking in the realm of authentication
-/// when compared to the `git` command line. As a result, allow an escape
-/// hatch for users that would prefer to use `git`-the-CLI for fetching
-/// repositories instead of `libgit2`-the-library. This should make more
-/// flavors of authentication possible while also still giving us all the
-/// speed and portability of using `libgit2`.
-///
-/// [1]: https://doc.rust-lang.org/nightly/cargo/reference/config.html#netgit-fetch-with-cli
-#[tracing::instrument(skip(repo, gctx))]
-fn fetch_with_cli(
-    repo: &git2::Repository,
-    url: &str,
-    refspecs: &[String],
-    tags: bool,
-    shallow: gix::remote::fetch::Shallow,
-    gctx: &GlobalContext,
-) -> CargoResult<()> {
-    debug!(target: "git-fetch", backend = "git-cli");
-
-    let Some(git_version) = git_version() else {
-        anyhow::bail!(
-            "`git` is not available
-help: to still use `git` for fetching, please install it
-help: to use Cargo's native git support, re-try with `net.git-fetch-with-cli = false`
-https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli"
-        );
-    };
-
-    let mut cmd = ProcessBuilder::new("git");
-    // Avoid potential for unused work that may also hang (#15775)
-    cmd.arg("-c").arg("core.fsmonitor=false");
-    // Avoid warnings with `--no-show-forced-updates`
-    cmd.arg("-c").arg("advice.fetchShowForcedUpdates=false");
-    // Have 429's retried in git, where supported
-    let max_retries = gctx
-        .net_config()?
-        .retry
-        .unwrap_or(network::retry::MAX_RETRY_DEFAULT);
-    cmd.arg("-c").arg(format!("http.maxRetries={max_retries}"));
-    cmd.arg("-c").arg("http.retryAfter=1"); // `network::retry` has a growing value starting with 500ms, so choosing 1s
-    cmd.arg("-c").arg(format!(
-        "http.maxRetryTime={}",
-        network::retry::MAX_RETRY_SLEEP_S
-    ));
-
-    cmd.arg("fetch");
-    if tags {
-        cmd.arg("--tags");
-    } else {
-        cmd.arg("--no-tags");
-    }
-    if let gix::remote::fetch::Shallow::DepthAtRemote(depth) = shallow {
-        let depth = 0i32.saturating_add_unsigned(depth.get());
-        cmd.arg(format!("--depth={depth}"));
-    }
-
-    let progress_config = gctx.progress_config();
-    let progress = match progress_config.when {
-        ProgressWhen::Always => true,
-        ProgressWhen::Never => false,
-        ProgressWhen::Auto => {
-            // Recreate the same conditions used with `Progress`
-            let width = progress_config
-                .width
-                .or_else(|| gctx.shell().err_width().progress_max_width());
-            gctx.shell().progress_supported() && width.is_some()
-        }
-    };
-    if gctx.shell().verbosity() == Verbosity::Verbose {
-        cmd.arg("--verbose");
-    } else if progress {
-        cmd.arg("--progress");
-        // https://github.com/git/git/blob/1630431f326e15fcde608827b5ff38422528eb59/Documentation/RelNotes/2.41.0.adoc?plain=1#L113-L114
-        let min_version_porcelain = GitVersion {
-            major: 2,
-            minor: 41,
-            patch: 0,
-        };
-        if min_version_porcelain <= git_version {
-            // Move ref update status to `stdout` and silence it
-            cmd.arg("--porcelain").stdout(Stdio::Null);
-        }
-    } else {
-        cmd.arg("--quiet");
-    }
-
-    // https://github.com/git/git/blob/1630431f326e15fcde608827b5ff38422528eb59/Documentation/RelNotes/2.23.0.adoc?plain=1#L56-L59
-    let min_version_no_show_forced_update = GitVersion {
-        major: 2,
-        minor: 23,
-        patch: 0,
-    };
-    if min_version_no_show_forced_update <= git_version {
-        // skip unneeded expensive calculations
-        cmd.arg("--no-show-forced-updates");
-    }
-
-    cmd.arg("--force") // handle force pushes
-        .arg("--update-head-ok") // see discussion in #2078
-        .arg("--recurse-submodules=no") // we handle this, incompatible with `--porcelain`
-        .arg(url)
-        .args(refspecs)
-        // If cargo is run by git (for example, the `exec` command in `git
-        // rebase`), the GIT_DIR is set by git and will point to the wrong
-        // location. This makes sure GIT_DIR is always the repository path.
-        .env("GIT_DIR", repo.path())
-        // The reset of these may not be necessary, but I'm including them
-        // just to be extra paranoid and avoid any issues.
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_OBJECT_DIRECTORY")
-        .env_remove("GIT_ALTERNATE_OBJECT_DIRECTORIES")
-        .cwd(repo.path());
-    gctx.shell()
-        .verbose(|s| s.status("Running", &cmd.to_string()))?;
-    // https://github.com/git/git/blob/1630431f326e15fcde608827b5ff38422528eb59/Documentation/RelNotes/2.54.0.adoc?plain=1#L107
-    let min_version_max_retries = GitVersion {
-        major: 2,
-        minor: 54,
-        patch: 0,
-    };
-    network::retry::with_retry(gctx, || {
-        cmd.exec().map_err(|_error| {
-            let spurious = git_version < min_version_max_retries;
-            let pr_hint = note_github_pull_request(url).unwrap_or_default();
-            let ssh_config_hint = note_ssh_config(gctx).unwrap_or_default().unwrap_or_default();
-            let git_config_hint = note_git_config(gctx).unwrap_or_default().unwrap_or_default();
-            let with_depth = if let gix::remote::fetch::Shallow::DepthAtRemote(depth) = shallow {
-                format!(" with depth={depth}")
-            } else {
-                "".to_owned()
-            };
-            GitCliError::new(anyhow::format_err!("`git fetch` failed for {url}{with_depth}{pr_hint}{ssh_config_hint}{git_config_hint}"))
-                .spurious(spurious)
-                .workaround(
-                    "help: re-try with `net.git-fetch-with-cli = false` to see if it resolves the problem
-https://doc.rust-lang.org/cargo/reference/config.html#netgit-fetch-with-cli",
-                )
-                .into()
-        })
-    })?;
-
-    Ok(())
-}
-
-#[tracing::instrument(skip(repo, gctx))]
-fn fetch_with_gitoxide(
-    repo: &mut git2::Repository,
-    remote_url: &str,
-    refspecs: Vec<String>,
-    tags: bool,
-    shallow: gix::remote::fetch::Shallow,
-    gctx: &GlobalContext,
-) -> CargoResult<()> {
-    debug!(target: "git-fetch", backend = "gitoxide");
-
-    let git2_repo = repo;
-    let config_overrides = cargo_config_to_gitoxide_overrides(gctx)?;
-    let repo_reinitialized = AtomicBool::default();
-    let res = oxide::with_retry_and_progress(
-        git2_repo.path(),
-        gctx,
-        remote_url,
-        &|repo_path,
-          should_interrupt,
-          mut progress,
-          url_for_authentication: &mut dyn FnMut(&gix::bstr::BStr)| {
-            // The `fetch` operation here may fail spuriously due to a corrupt
-            // repository. It could also fail, however, for a whole slew of other
-            // reasons (aka network related reasons). We want Cargo to automatically
-            // recover from corrupt repositories, but we don't want Cargo to stomp
-            // over other legitimate errors.
-            //
-            // Consequently we save off the error of the `fetch` operation and if it
-            // looks like a "corrupt repo" error then we blow away the repo and try
-            // again. If it looks like any other kind of error, or if we've already
-            // blown away the repository, then we want to return the error as-is.
-            loop {
-                let res = oxide::open_repo(
-                    repo_path,
-                    config_overrides.clone(),
-                    oxide::OpenMode::ForFetch,
-                )
-                .and_then(|repo| {
-                    debug!("initiating fetch of {refspecs:?} from {remote_url}");
-                    let url_for_authentication = &mut *url_for_authentication;
-                    let remote = repo
-                        .remote_at(remote_url)?
-                        .with_fetch_tags(if tags {
-                            gix::remote::fetch::Tags::All
-                        } else {
-                            gix::remote::fetch::Tags::Included
-                        })
-                        .with_refspecs(
-                            refspecs.iter().map(|s| s.as_str()),
-                            gix::remote::Direction::Fetch,
-                        )?;
-                    let url = remote
-                        .url(gix::remote::Direction::Fetch)
-                        .expect("set at init")
-                        .to_owned();
-                    let connection = remote.connect(gix::remote::Direction::Fetch)?;
-                    let mut authenticate = connection.configured_credentials(url)?;
-                    let connection = connection.with_credentials(
-                        move |action: gix::protocol::credentials::helper::Action| {
-                            if let Some(url) = action
-                                .context()
-                                .and_then(|gctx| gctx.url.as_ref().filter(|url| *url != remote_url))
-                            {
-                                url_for_authentication(url.as_ref());
-                            }
-                            authenticate(action)
-                                .map_err(|err| gix::Error::from_error(oxide::CredentialError(err)))
-                        },
-                    );
-                    let outcome = connection
-                        .prepare_fetch(&mut progress, gix::remote::ref_map::Options::default())?
-                        .with_shallow(shallow.clone())
-                        .receive(&mut progress, should_interrupt)?;
-                    Ok(outcome)
-                });
-                let err = match res {
-                    Ok(_) => break,
-                    Err(e) => e,
-                };
-                debug!("fetch failed: {}", err);
-
-                if !repo_reinitialized.load(Ordering::Relaxed)
-                        // We check for errors that could occur if the configuration, refs or odb files are corrupted.
-                        // We don't check for errors related to writing as `gitoxide` is expected to create missing leading
-                        // folder before writing files into it, or else not even open a directory as git repository (which is
-                        // also handled here).
-                        && err.is_corrupted()
-                    || has_shallow_lock_file(&err, repo_path)
-                {
-                    repo_reinitialized.store(true, Ordering::Relaxed);
-                    debug!(
-                        "looks like this is a corrupt repository, reinitializing \
-                     and trying again"
-                    );
-                    if oxide::reinitialize(repo_path).is_ok() {
-                        continue;
-                    }
-                }
-
-                return Err(err.into());
-            }
-            Ok(())
-        },
-    );
-    if repo_reinitialized.load(Ordering::Relaxed) {
-        *git2_repo = git2::Repository::open(git2_repo.path())?;
-    }
-    res
-}
-
-#[tracing::instrument(skip(repo, gctx))]
-fn fetch_with_libgit2(
-    repo: &mut git2::Repository,
-    remote_url: &str,
-    refspecs: Vec<String>,
-    tags: bool,
-    shallow: gix::remote::fetch::Shallow,
-    gctx: &GlobalContext,
-) -> CargoResult<()> {
-    debug!(target: "git-fetch", backend = "libgit2");
-
-    static INIT: Once = Once::new();
-    INIT.call_once(|| {
-        // SAFETY:
-        //
-        // The unsafety of the registration function derives from two aspects:
-        //
-        // 1. This call must be synchronized with all other registration calls as
-        //    well as construction of new transports.
-        // 2. The argument is leaked.
-        //
-        // We're clear on point (1) because this is the only `register` call we make in the
-        // cargo-binary and cargo-library is not officially supported and it is under a lock.
-        // Technically, `git2_curl` also has a lock but that isn't part of their API guarantees.
-        //
-        // We're mostly clear on point (2) because we'd only free it after everything is done anyway
-        unsafe { init_git_transports(gctx) };
-    });
-
-    let git_config = git2::Config::open_default()?;
-    with_fetch_options(&git_config, remote_url, gctx, &mut |mut opts| {
-        if tags {
-            opts.download_tags(git2::AutotagOption::All);
-        }
-        if let gix::remote::fetch::Shallow::DepthAtRemote(depth) = shallow {
-            opts.depth(0i32.saturating_add_unsigned(depth.get()));
-        }
-        // The `fetch` operation here may fail spuriously due to a corrupt
-        // repository. It could also fail, however, for a whole slew of other
-        // reasons (aka network related reasons). We want Cargo to automatically
-        // recover from corrupt repositories, but we don't want Cargo to stomp
-        // over other legitimate errors.
-        //
-        // Consequently we save off the error of the `fetch` operation and if it
-        // looks like a "corrupt repo" error then we blow away the repo and try
-        // again. If it looks like any other kind of error, or if we've already
-        // blown away the repository, then we want to return the error as-is.
-        let mut repo_reinitialized = false;
-        loop {
-            debug!("initiating fetch of {refspecs:?} from {remote_url}");
-            let res = repo
-                .remote_anonymous(remote_url)?
-                .fetch(&refspecs, Some(&mut opts), None);
-            let err = match res {
-                Ok(()) => break,
-                Err(e) => e,
-            };
-            debug!("fetch failed: {}", err);
-
-            if !repo_reinitialized && matches!(err.class(), ErrorClass::Reference | ErrorClass::Odb)
-            {
-                repo_reinitialized = true;
-                debug!(
-                    "looks like this is a corrupt repository, reinitializing \
-                     and trying again"
-                );
-                if reinitialize(repo).is_ok() {
-                    continue;
-                }
-            }
-
-            return Err(err.into());
-        }
-        Ok(())
-    })
-}
-
-/// Configure libgit2 to use libcurl if necessary.
-///
-/// If the user has a non-default network configuration, then libgit2 will be
-/// configured to use libcurl instead of the built-in networking support so
-/// that those configuration settings can be used.
-///
-/// # Safety
-///
-/// See [git2_curl::register]
-#[tracing::instrument(skip_all)]
-unsafe fn init_git_transports(gctx: &GlobalContext) {
-    match needs_custom_http_transport(gctx) {
-        Ok(true) => {}
-        _ => return,
-    }
-
-    let handle = match http_handle(gctx) {
-        Ok(handle) => handle,
-        Err(..) => return,
-    };
-
-    unsafe {
-        git2_curl::register(handle);
-    }
-}
-
 /// Attempts to `git gc` a repository.
 ///
 /// Cargo has a bunch of long-lived git repositories in its global cache and
@@ -1642,8 +733,11 @@ fn maybe_gc_repo(repo: &mut git2::Repository, gctx: &GlobalContext) -> CargoResu
     // gc.autoPackLimit, which has the same meaning. This lets tests force gc
     // to run by setting a low threshold without depending on git's defaults.
     let mut cmd = Command::new("git");
+    // Run gc in the foreground, so gc doesn't outlive Cargo cache lock.
+    // Otherwise it may modify the database while it is in use.
+    cmd.arg("-c").arg("gc.autoDetach=false");
     if let Ok(limit) = gctx.get_env("__CARGO_PACKFILE_LIMIT") {
-        cmd.arg(format!("-c gc.autoPackLimit={}", limit));
+        cmd.arg("-c").arg(format!("gc.autoPackLimit={limit}"));
     }
     cmd.arg("gc")
         .arg("--auto")
@@ -1709,7 +803,7 @@ fn clean_repo_temp_files(repo: &git2::Repository) {
 
 /// Reinitializes a given Git repository. This is useful when a Git repository
 /// seems corrupted and we want to start over.
-fn reinitialize(repo: &mut git2::Repository) -> CargoResult<()> {
+pub(crate) fn reinitialize(repo: &mut git2::Repository) -> CargoResult<()> {
     // Here we want to drop the current repository object pointed to by `repo`,
     // so we initialize temporary repository in a sub-folder, blow away the
     // existing git folder, and then recreate the git repo. Finally we blow away
@@ -1750,7 +844,7 @@ enum FastPathRev {
     UpToDate,
     /// The following SHA must be fetched in order for the local rev to become
     /// up to date.
-    NeedsFetch(Oid),
+    NeedsFetch(gix::ObjectId),
     /// Don't know whether local rev is up to date. We'll fetch _all_ branches
     /// and tags from the server and see what happens.
     Indeterminate,
@@ -1781,7 +875,7 @@ fn github_fast_path(
         return Ok(FastPathRev::Indeterminate);
     }
 
-    let local_object = resolve_ref(reference, repo).ok();
+    let local_object = resolve_ref(reference, repo, gctx).ok();
 
     let github_branch_name = match reference {
         GitReference::Branch(branch) => branch,
@@ -1847,7 +941,7 @@ fn github_fast_path(
 
     // Trim off the `.git` from the repository, if present, since that's
     // optional for GitHub and won't work when we try to use the API as well.
-    let repository = repository.strip_suffix(".git").unwrap_or(repository);
+    let repository = repository.trim_suffix(".git");
 
     let url = format!(
         "https://api.github.com/repos/{}/{}/commits/{}",
@@ -1971,7 +1065,7 @@ fn looks_like_commit_hash(rev: &str) -> bool {
 }
 
 /// Whether `rev` is a shorter hash of `oid`.
-fn is_short_hash_of(rev: &str, oid: Oid) -> bool {
+fn is_short_hash_of(rev: &str, oid: gix::ObjectId) -> bool {
     let long_hash = oid.to_string();
     match long_hash.get(..rev.len()) {
         Some(truncated_long_hash) => truncated_long_hash.eq_ignore_ascii_case(rev),
@@ -2015,19 +1109,6 @@ mod tests {
             assert_eq!(source_id.url().as_str(), expected);
         }
         assert!(scp_to_ssh("https://github.com/foo/bar.git").is_none());
-    }
-
-    #[test]
-    fn shallow_lock_recovery_requires_existing_lock_and_matching_io_error() {
-        use gix::error::ErrorExt;
-
-        let dir = tempfile::TempDir::new().unwrap();
-        let locked = std::io::Error::from(std::io::ErrorKind::AlreadyExists).raise();
-        assert!(!has_shallow_lock_file(&locked, dir.path()));
-        std::fs::write(dir.path().join("shallow.lock"), []).unwrap();
-        assert!(has_shallow_lock_file(&locked, dir.path()));
-        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied).raise();
-        assert!(!has_shallow_lock_file(&denied, dir.path()));
     }
 
     #[test]
@@ -2161,103 +1242,232 @@ mod tests {
         // Unparsable input should also return None.
         assert_eq!(scp_to_ssh("not-a-url"), None);
     }
+
+    const FULL_SHA1: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn rev_to_oid_accepts_full_sha1() {
+        assert_eq!(rev_to_oid(FULL_SHA1).unwrap().to_string(), FULL_SHA1);
+    }
+
+    #[test]
+    fn rev_to_oid_accepts_uppercase_sha1() {
+        let upper = FULL_SHA1.to_ascii_uppercase();
+        assert_eq!(rev_to_oid(&upper).unwrap().to_string(), FULL_SHA1);
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_short_hash() {
+        // libgit2 used to zero-pad these (#13188)
+        assert!(rev_to_oid("0123456").is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_wrong_length() {
+        assert!(rev_to_oid(&FULL_SHA1[..39]).is_none());
+        assert!(rev_to_oid(&format!("{FULL_SHA1}8")).is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_rejects_non_hex() {
+        let bad = format!("{}g", &FULL_SHA1[..39]);
+        assert!(rev_to_oid(&bad).is_none());
+    }
+
+    #[test]
+    fn rev_to_oid_sha256_length() {
+        // only SHA1 is enabled for now
+        let sha256 = "0123456789abcdef".repeat(4);
+        assert!(rev_to_oid(&sha256).is_none());
+    }
+
+    #[test]
+    fn is_short_hash_of_matches_prefix() {
+        let oid = rev_to_oid(FULL_SHA1).unwrap();
+        assert!(is_short_hash_of("0123456", oid));
+        assert!(is_short_hash_of("0123456789ABCDEF", oid));
+        assert!(is_short_hash_of(FULL_SHA1, oid));
+    }
+
+    #[test]
+    fn is_short_hash_of_rejects_mismatch() {
+        let oid = rev_to_oid(FULL_SHA1).unwrap();
+        assert!(!is_short_hash_of("1234567", oid));
+        assert!(!is_short_hash_of(&format!("{FULL_SHA1}0"), oid));
+    }
+
+    struct ResolveFixture {
+        _dir: tempfile::TempDir,
+        repo: git2::Repository,
+        first: gix::ObjectId,
+        second: gix::ObjectId,
+        annotated_tag: git2::Oid,
+    }
+
+    fn resolve_fixture() -> ResolveFixture {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = git2::Repository::init_bare(dir.path()).unwrap();
+        let (first, second, annotated_tag) = {
+            let sig = git2::Signature::new("t", "t@example.com", &git2::Time::new(0, 0)).unwrap();
+            let tree_id = repo.treebuilder(None).unwrap().write().unwrap();
+            let tree = repo.find_tree(tree_id).unwrap();
+            let first = repo.commit(None, &sig, &sig, "first", &tree, &[]).unwrap();
+            let parent = repo.find_commit(first).unwrap();
+            let second = repo
+                .commit(None, &sig, &sig, "second", &tree, &[&parent])
+                .unwrap();
+            repo.reference("refs/remotes/origin/main", second, false, "")
+                .unwrap();
+            repo.reference_symbolic(
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/main",
+                false,
+                "",
+            )
+            .unwrap();
+            repo.reference("refs/remotes/origin/tags/light", first, false, "")
+                .unwrap();
+            let tag = repo
+                .tag_annotation_create("annotated", parent.as_object(), &sig, "msg")
+                .unwrap();
+            repo.reference("refs/remotes/origin/tags/annotated", tag, false, "")
+                .unwrap();
+            (first, second, tag)
+        };
+        ResolveFixture {
+            _dir: dir,
+            repo,
+            first: gix::ObjectId::try_from(first.as_bytes()).unwrap(),
+            second: gix::ObjectId::try_from(second.as_bytes()).unwrap(),
+            annotated_tag,
+        }
+    }
+
+    /// Resolves `r` with libgit2 and, if `git` is installed, with the git
+    /// CLI too, and checks that both agree.
+    fn resolve(f: &ResolveFixture, r: GitReference) -> Option<gix::ObjectId> {
+        let libgit2 = resolve_ref_with_libgit2(&r, &f.repo).ok();
+        if git_version().is_some() {
+            let cli = resolve_ref_with_cli(&r, f.repo.path()).ok();
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {r:?}");
+        }
+        libgit2
+    }
+    #[test]
+    fn resolve_ref_cases() {
+        let f = resolve_fixture();
+        let full = f.first.to_string();
+        let cases = [
+            // Branches and default branch
+            (GitReference::Branch("main".into()), Some(f.second)),
+            (GitReference::DefaultBranch, Some(f.second)),
+            // Tags peel to the tagged commit
+            (GitReference::Tag("light".into()), Some(f.first)),
+            (GitReference::Tag("annotated".into()), Some(f.first)),
+            // Revs - hash, ref names, tag objects
+            (GitReference::Rev(full.clone()), Some(f.first)),
+            (GitReference::Rev(full[..7].into()), Some(f.first)),
+            (
+                GitReference::Rev("refs/remotes/origin/main".into()),
+                Some(f.second),
+            ),
+            (
+                GitReference::Rev(f.annotated_tag.to_string()),
+                Some(f.first),
+            ),
+            // libgit2 already accepts revision syntax in `rev`.
+            (
+                GitReference::Rev("refs/remotes/origin/main~1".into()),
+                Some(f.first),
+            ),
+            // Missing refs
+            (GitReference::Branch("nope".into()), None),
+            (GitReference::Tag("nope".into()), None),
+            (GitReference::Rev("nope".into()), None),
+            // ~, ^ and : aren't valid in branch or tag names
+            (GitReference::Branch("main~1".into()), None),
+            (GitReference::Branch("main^".into()), None),
+            (GitReference::Branch("main:filename".into()), None),
+            (GitReference::Tag("light~1".into()), None),
+        ];
+        for (r, expected) in cases {
+            assert_eq!(resolve(&f, r.clone()), expected, "{r:?}");
+        }
+    }
+
+    /// `contains` via libgit2, checked against the git CLI if installed.
+    fn contains(f: &ResolveFixture, oid: gix::ObjectId) -> bool {
+        let libgit2 = contains_with_libgit2(&f.repo, oid);
+        if git_version().is_some() {
+            let cli = contains_with_cli(f.repo.path(), oid);
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {oid}");
+        }
+        libgit2
+    }
+
+    /// `short_id` via libgit2, checked against the git CLI if installed.
+    fn short_id(f: &ResolveFixture, oid: gix::ObjectId) -> String {
+        let libgit2 = short_id_with_libgit2(&f.repo, oid).unwrap();
+        if git_version().is_some() {
+            let cli = short_id_with_cli(f.repo.path(), oid).unwrap();
+            assert_eq!(cli, libgit2, "git CLI and libgit2 disagree on {oid}");
+        }
+        libgit2
+    }
+
+    #[test]
+    fn contains_cases() {
+        let f = resolve_fixture();
+        let tag = gix::ObjectId::try_from(f.annotated_tag.as_bytes()).unwrap();
+        let missing = rev_to_oid(FULL_SHA1).unwrap();
+        let cases = [
+            (f.first, true),
+            (f.second, true),
+            (tag, true),
+            (missing, false),
+        ];
+        for (oid, expected) in cases {
+            assert_eq!(contains(&f, oid), expected, "{oid}");
+        }
+    }
+
+    #[test]
+    fn short_id_cases() {
+        let f = resolve_fixture();
+        for oid in [f.first, f.second] {
+            assert_eq!(short_id(&f, oid), oid.to_string()[..7], "{oid}");
+        }
+    }
+
+    #[test]
+    fn short_id_ambiguous_prefix() {
+        let f = resolve_fixture();
+        // Both blob ids start with `6a9bdd0`.
+        let a = f.repo.blob(b"cargo-5063").unwrap();
+        let b = f.repo.blob(b"cargo-8732").unwrap();
+        for id in [a, b] {
+            let oid = gix::ObjectId::try_from(id.as_bytes()).unwrap();
+            assert_eq!(short_id(&f, oid), oid.to_string()[..8], "{oid}");
+        }
+    }
 }
 
-/// Turns a full commit hash revision into an oid.
+/// Parses a full hex object ID
 ///
-/// Git object ID is supposed to be a hex string of 20 (SHA1) or 32 (SHA256) bytes.
-/// Its length must be double to the underlying bytes (40 or 64),
-/// otherwise libgit2 would happily zero-pad the returned oid.
+/// Unlike `libgit2`, `gix` rejects inputs that aren't exactly the length of a
+/// full hash rather than zero-padding it.
 ///
 /// See:
 ///
 /// * <https://github.com/rust-lang/cargo/issues/13188>
 /// * <https://github.com/rust-lang/cargo/issues/13968>
-pub(super) fn rev_to_oid(rev: &str) -> Option<Oid> {
-    Oid::from_str(rev)
-        .ok()
-        .filter(|oid| oid.as_bytes().len() * 2 == rev.len())
+pub(super) fn rev_to_oid(rev: &str) -> Option<gix::ObjectId> {
+    gix::ObjectId::from_hex(rev.as_bytes()).ok()
 }
 
-#[cfg(test)]
-mod test {
-    use super::*;
-
-    #[test]
-    fn git_version_empty() {
-        let input = "";
-        GitVersion::from_version_stdout(input).unwrap_err();
-    }
-
-    #[test]
-    fn git_version_version() {
-        let input = "git version 2.19.0";
-        let actual = GitVersion::from_version_stdout(input).unwrap();
-        let expected = GitVersion {
-            major: 2,
-            minor: 19,
-            patch: 0,
-        };
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn git_version_version_nl() {
-        let input = "git version 2.19.0\n";
-        let actual = GitVersion::from_version_stdout(input).unwrap();
-        let expected = GitVersion {
-            major: 2,
-            minor: 19,
-            patch: 0,
-        };
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn git_version_version_platform() {
-        let input = "git version 2.19.0 (Apple Git-117)";
-        let actual = GitVersion::from_version_stdout(input).unwrap();
-        let expected = GitVersion {
-            major: 2,
-            minor: 19,
-            patch: 0,
-        };
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn git_version_version_vendor() {
-        let input = "git version 2.19.0.windows.1";
-        let actual = GitVersion::from_version_stdout(input).unwrap();
-        let expected = GitVersion {
-            major: 2,
-            minor: 18,
-            patch: 0,
-        };
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn git_version_version_rc() {
-        let input = "git version 2.19.0.rc0";
-        let actual = GitVersion::from_version_stdout(input).unwrap();
-        let expected = GitVersion {
-            major: 2,
-            minor: 18,
-            patch: 0,
-        };
-        assert_eq!(actual, expected);
-    }
-
-    #[test]
-    fn git_version_version_unreleased() {
-        let input = "git version 2.55.GIT";
-        let actual = GitVersion::from_version_stdout(input).unwrap();
-        let expected = GitVersion {
-            major: 2,
-            minor: 55,
-            patch: 0,
-        };
-        assert_eq!(actual, expected);
-    }
+/// Converts a `gix` object ID to a `git2` one, for code still on libgit2.
+///
+/// Temporary while migrating off libgit2; see #17824.
+pub(crate) fn gix_to_git2_oid(id: gix::ObjectId) -> CargoResult<git2::Oid> {
+    Ok(git2::Oid::from_bytes(id.as_slice())?)
 }

@@ -1,7 +1,9 @@
-use crate::prelude::*;
+use std::fs;
+
 use cargo_test_support::project;
 use cargo_test_support::registry;
-use std::fs;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn symlink_case() {

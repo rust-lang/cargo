@@ -2,10 +2,11 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::registry::{self, api_path};
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 fn setup(name: &str, content: Option<&str>) {
     let dir = api_path().join(format!("api/v1/crates/{}", name));

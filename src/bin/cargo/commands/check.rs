@@ -1,6 +1,6 @@
-use crate::command_prelude::*;
-
 use cargo::ops;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("check")
@@ -29,6 +29,7 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
+        .arg_debug("Check artifacts in debug mode instead of dev mode")
         .arg_release("Check artifacts in release mode, with optimizations")
         .arg_profile("Check artifacts with the specified profile")
         .arg_target_tuple("Check for the target tuple")

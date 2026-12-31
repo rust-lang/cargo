@@ -1,8 +1,9 @@
 //! Tests for `panic = "immediate-abort"`.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn gated_manifest() {
@@ -85,7 +86,7 @@ fn manifest_gate_works() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc [..]-C panic=immediate-abort -Z unstable-options[..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -115,7 +116,7 @@ fn cli_gate_works() {
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc [..]-C panic=immediate-abort -Z unstable-options[..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

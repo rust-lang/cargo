@@ -1,18 +1,20 @@
 //! See [`CompilationFiles`].
 
-use crate::util::data_structures::HashMap;
 use std::cell::OnceCell;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use cargo_util::collections::HashMap;
+use cargo_util_schemas::core::CrateType;
 use cargo_util_schemas::manifest::TomlTrimPaths;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::{BuildContext, BuildRunner, CompileKind, FileFlavor, Layout};
+use crate::compiler::shared_storage::SharedStorage;
 use crate::compiler::trim_paths;
-use crate::compiler::{CompileMode, CompileTarget, CrateType, FileType, Unit};
+use crate::compiler::{CompileMode, CompileTarget, FileType, Unit};
 use crate::util::{self, CargoResult, OnceExt, StableHasher};
 use crate::workspace::Target;
 use crate::workspace::TargetKind;
@@ -140,6 +142,8 @@ pub struct CompilationFiles<'a, 'gctx> {
     metas: HashMap<Unit, Metadata>,
     /// For each Unit, a list all files produced.
     outputs: HashMap<Unit, OnceCell<Arc<Vec<OutputFile>>>>,
+    /// The shared object storage
+    shared_storage: Option<Arc<SharedStorage>>,
 }
 
 /// Info about a single file emitted by the compiler.
@@ -171,7 +175,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         build_runner: &BuildRunner<'a, 'gctx>,
         host: Layout,
         target: HashMap<CompileTarget, Layout>,
-    ) -> CompilationFiles<'a, 'gctx> {
+    ) -> CargoResult<CompilationFiles<'a, 'gctx>> {
         let mut metas = HashMap::default();
         for unit in &build_runner.bcx.roots {
             metadata_of(unit, build_runner, &mut metas);
@@ -181,15 +185,28 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             .cloned()
             .map(|unit| (unit, OnceCell::new()))
             .collect();
-        CompilationFiles {
-            ws: build_runner.bcx.ws,
+        let shared_storage = build_runner
+            .bcx
+            .gctx
+            .shared_storage_dir()
+            .and_then(|shared| {
+                SharedStorage::new(shared, build_runner.bcx.ws.build_dir().as_path_unlocked())
+                    .inspect_err(|err| {
+                        warn!(?err, "Could not initialize object storage, disabling")
+                    })
+                    .ok()
+            })
+            .map(Arc::new);
+        Ok(CompilationFiles {
             host,
             target,
             export_dir: build_runner.bcx.build_config.export_dir.clone(),
             roots: build_runner.bcx.roots.clone(),
+            ws: build_runner.bcx.ws,
             metas,
             outputs,
-        }
+            shared_storage,
+        })
     }
 
     /// Returns the appropriate directory layout for either a plugin or not.
@@ -210,7 +227,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     }
 
     /// Gets the short hash based only on the `PackageId`.
-    /// Used for the metadata when `c_extra_filename` returns `None`.
+    /// Used for the directory hash when `Metadata::pkg_dir` returns `None`.
     fn target_short_hash(&self, unit: &Unit) -> String {
         let hashable = unit.pkg.package_id().stable_hash(self.ws.root(), false);
         util::short_hash(&(METADATA_VERSION, hashable))
@@ -220,7 +237,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     /// initially created.
     pub fn output_dir(&self, unit: &Unit) -> PathBuf {
         // Docscrape units need to have doc/ set as the out_dir so sources for reverse-dependencies
-        // will be put into doc/ and not into deps/ where the *.examples files are stored.
+        // will be put into doc/ and not into the unit's out/ where the *.examples files are stored.
         if unit.mode.is_doc() || unit.mode.is_doc_scrape() {
             self.layout(unit.kind)
                 .artifact_dir()
@@ -231,12 +248,10 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             panic!("doc tests do not have an out dir");
         } else if unit.target.is_custom_build() {
             self.build_script_dir(unit)
-        } else if unit.target.is_example() && !self.ws.gctx().cli_unstable().build_dir_new_layout {
-            self.layout(unit.kind).build_dir().examples().to_path_buf()
         } else if unit.artifact.is_true() {
             self.artifact_dir(unit)
         } else {
-            self.deps_dir(unit).to_path_buf()
+            self.out_dir(unit).to_path_buf()
         }
     }
 
@@ -250,10 +265,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     /// Note that some units may share the same directory, so care should be
     /// taken in those cases!
     fn pkg_dir(&self, unit: &Unit) -> String {
-        let separator = match self.ws.gctx().cli_unstable().build_dir_new_layout {
-            true => "/",
-            false => "-",
-        };
+        let separator = "/";
         let name = unit.pkg.package_id().name();
         let hash = self.unit_hash(unit);
         // This function can be somewhat hot, so try to not cause unnecessary allocations here.
@@ -283,34 +295,22 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         self.host.build_dir().root()
     }
 
-    /// Returns the host `deps` directory path for a given build unit.
-    pub fn host_deps(&self, unit: &Unit) -> PathBuf {
+    /// Returns the `out` directory for the specified unit.
+    pub fn out_dir(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
-        self.host.build_dir().deps(&dir)
-    }
-
-    /// Returns the directories where Rust crate dependencies are found for the
-    /// specified unit.
-    pub fn deps_dir(&self, unit: &Unit) -> PathBuf {
-        let dir = self.pkg_dir(unit);
-        self.layout(unit.kind).build_dir().deps(&dir)
-    }
-
-    /// Returns the directories where Rust crate dependencies are found for the
-    /// specified unit. (new layout)
-    ///
-    /// New features should consider using this so we can avoid their migrations.
-    pub fn out_dir_new_layout(&self, unit: &Unit) -> PathBuf {
-        let dir = self.pkg_dir(unit);
-        self.layout(unit.kind)
-            .build_dir()
-            .out_force_new_layout(&dir)
+        self.layout(unit.kind).build_dir().out(&dir)
     }
 
     /// Directory where the fingerprint for the given unit should go.
     pub fn fingerprint_dir(&self, unit: &Unit) -> PathBuf {
         let dir = self.pkg_dir(unit);
         self.layout(unit.kind).build_dir().fingerprint(&dir)
+    }
+
+    /// The file that stores the timestamp of a build in it's mtime
+    pub fn timestamp_file(&self, unit: &Unit) -> PathBuf {
+        self.fingerprint_file_path(unit, "")
+            .with_added_extension("timestamp")
     }
 
     /// The lock location for a given build unit.
@@ -358,19 +358,17 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     }
 
     /// Returns the directory where a compiled build script is stored.
-    /// `/path/to/target/{debug,release}/build/PKG-HASH`
+    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH/out`
     pub fn build_script_dir(&self, unit: &Unit) -> PathBuf {
         assert!(unit.target.is_custom_build());
         assert!(!unit.mode.is_run_custom_build());
         assert!(self.metas.contains_key(unit));
         let dir = self.pkg_dir(unit);
-        self.layout(CompileKind::Host)
-            .build_dir()
-            .build_script(&dir)
+        self.layout(CompileKind::Host).build_dir().out(&dir)
     }
 
     /// Returns the directory for compiled artifacts files.
-    /// `/path/to/target/{debug,release}/deps/artifact/KIND/PKG-HASH`
+    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH/artifact/KIND`
     fn artifact_dir(&self, unit: &Unit) -> PathBuf {
         assert!(self.metas.contains_key(unit));
         assert!(unit.artifact.is_true());
@@ -395,7 +393,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
 
     /// Returns the directory where information about running a build script
     /// is stored.
-    /// `/path/to/target/{debug,release}/build/PKG-HASH`
+    /// `/path/to/build-dir/{debug,release}/build/PKG/HASH/run`
     pub fn build_script_run_dir(&self, unit: &Unit) -> PathBuf {
         assert!(unit.target.is_custom_build());
         assert!(unit.mode.is_run_custom_build());
@@ -403,12 +401,6 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         self.layout(unit.kind)
             .build_dir()
             .build_script_execution(&dir)
-    }
-
-    /// Returns the "`OUT_DIR`" directory for running a build script.
-    /// `/path/to/target/{debug,release}/build/PKG-HASH/out`
-    pub fn build_script_out_dir(&self, unit: &Unit) -> PathBuf {
-        self.build_script_run_dir(unit).join("out")
     }
 
     /// Returns the path to the executable binary for the given bin target.
@@ -459,13 +451,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
     ///
     /// Returns `None` if the unit shouldn't be uplifted (for example, a
     /// dependent rlib).
-    fn uplift_to(
-        &self,
-        unit: &Unit,
-        file_type: &FileType,
-        from_path: &Path,
-        bcx: &BuildContext<'_, '_>,
-    ) -> Option<PathBuf> {
+    fn uplift_to(&self, unit: &Unit, file_type: &FileType, from_path: &Path) -> Option<PathBuf> {
         // Tests, check, doc, etc. should not be uplifted.
         if unit.mode != CompileMode::Build || file_type.flavor == FileFlavor::Rmeta {
             return None;
@@ -477,17 +463,17 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         }
 
         // Build script bins are never uplifted.
-        if bcx.gctx.cli_unstable().build_dir_new_layout && unit.target.is_custom_build() {
+        if unit.target.is_custom_build() {
             return None;
         }
 
-        // We plan to stop the uplift for rlibs in future versions.
-        // Currently we do it for nightly channel only.
+        // rlibs are intermediate artifacts.
+        // They are unusable without rlibs of their dependencies,
+        // which are never uplifted.
+        // Their contents are also an implementation detail of rustc as of as of 2026-11.
         //
-        // See https://rust-lang.zulipchat.com/#narrow/channel/246057-t-cargo/topic/Usage.20of.20-Zno-embed-metadata/near/633481654
-        if file_type.crate_type == Some(CrateType::Rlib)
-            && features::is_nightly_toolchain(&bcx.rustc().version)
-            && !features::is_stop_rlib_uplift_opt_out()
+        // See https://github.com/rust-lang/cargo/issues/17278
+        if file_type.crate_type == Some(CrateType::Rlib) && !features::is_stop_rlib_uplift_opt_out()
         {
             return None;
         }
@@ -498,9 +484,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         //   latest copies (even if the dylib was built from a previous cargo
         //   build). There are complex reasons for this, see #8139, #6167, #6162.
         // - Things directly requested from the command-line (the "roots").
-        //   This one is a little questionable for rlibs (see #6131), but is
-        //   historically how Cargo has operated. This is primarily useful to
-        //   give the user access to staticlibs and cdylibs.
+        //   This is primarily useful to give the user access to staticlibs and cdylibs.
         if !unit.target.is_bin()
             && !unit.target.is_custom_build()
             && file_type.crate_type != Some(CrateType::Dylib)
@@ -547,17 +531,15 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                 let wants_json_doc = bcx.build_config.intent.wants_doc_json_output();
 
                 let path = if wants_json_doc {
-                    // Always use 'new' layout for '--output-format=json'.
                     let crate_name = unit.target.crate_name();
-                    self.out_dir_new_layout(unit)
-                        .join(format!("{crate_name}.json"))
+                    self.out_dir(unit).join(format!("{crate_name}.json"))
                 } else {
                     self.output_dir(unit)
                         .join(unit.target.crate_name())
                         .join("index.html")
                 };
 
-                // Uplift if output is json, from 'new' layout location for backward compatibility
+                // Uplift JSON output from the unit's out/ to doc/ for backward compatibility.
                 // See #16773.
                 let hardlink = if wants_json_doc {
                     Some(
@@ -576,10 +558,9 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                 }];
 
                 if bcx.gctx.cli_unstable().rustdoc_mergeable_info && !wants_json_doc {
-                    // `-Zrustdoc-mergeable-info` always uses the new layout.
                     outputs.push(OutputFile {
                         path: self
-                            .out_dir_new_layout(unit)
+                            .out_dir(unit)
                             .join(unit.target.crate_name())
                             .with_extension("json"),
                         hardlink: None,
@@ -610,7 +591,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
                     unit.pkg.name(),
                     self.metadata(unit).unit_id()
                 );
-                let path = self.deps_dir(unit).join(file_name);
+                let path = self.out_dir(unit).join(file_name);
                 vec![OutputFile {
                     path,
                     hardlink: None,
@@ -660,6 +641,10 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
         debug!("Target filenames: {:?}", ret);
 
         Ok(Arc::new(ret))
+    }
+
+    pub fn shared_storage(&self) -> Option<Arc<SharedStorage>> {
+        self.shared_storage.clone()
     }
 
     /// Append the SBOM suffix to the file name.
@@ -713,7 +698,7 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
 
             // If, the `different_binary_name` feature is enabled, the name of the hardlink will
             // be the name of the binary provided by the user in `Cargo.toml`.
-            let hardlink = self.uplift_to(unit, &file_type, &path, bcx);
+            let hardlink = self.uplift_to(unit, &file_type, &path);
             let export_path = if unit.target.is_custom_build() {
                 None
             } else {
@@ -767,7 +752,7 @@ fn compute_metadata(
         .map(|dep| *metadata_of(&dep.unit, build_runner, metas))
         .collect::<Vec<_>>();
     let c_extra_filename = use_extra_filename(bcx, unit);
-    let pkg_dir = use_pkg_dir(bcx, unit);
+    let pkg_dir = use_pkg_dir(unit);
 
     let mut shared_hasher = StableHasher::new();
 
@@ -978,100 +963,19 @@ fn use_extra_filename(bcx: &BuildContext<'_, '_>, unit: &Unit) -> bool {
         // Doc tests do not have metadata.
         return false;
     }
-    if bcx.gctx.cli_unstable().build_dir_new_layout {
-        if unit.mode.is_any_test() || unit.mode.is_check() {
-            // These always use metadata.
-            return true;
-        }
-
-        if unit.target.is_custom_build() {
-            // Build scripts never use metadata
-            return false;
-        }
-        // No metadata in these cases:
-        //
-        // - dylib, cdylib, executable: `pkg_dir` avoids collisions for us and rustc isn't
-        // looking these up by `-Cextra-filename`
-        //
-        // The __CARGO_DEFAULT_LIB_METADATA env var is used to override this to
-        // force metadata in the hash. This is only used for building libstd. For
-        // example, if libstd is placed in a common location, we don't want a file
-        // named /usr/lib/libstd.so which could conflict with other rustc
-        // installs. In addition it prevents accidentally loading a libstd of a
-        // different compiler at runtime.
-        // See https://github.com/rust-lang/cargo/issues/3005
-        if (unit.target.is_dylib() || unit.target.is_cdylib() || unit.target.is_executable())
-            && bcx.gctx.get_env("__CARGO_DEFAULT_LIB_METADATA").is_err()
-        {
-            return false;
-        }
-    } else {
-        if unit.mode.is_any_test() || unit.mode.is_check() {
-            // These always use metadata.
-            return true;
-        }
-        // No metadata in these cases:
-        //
-        // - dylibs:
-        //   - if any dylib names are encoded in executables, so they can't be renamed.
-        //   - TODO: Maybe use `-install-name` on macOS or `-soname` on other UNIX systems
-        //     to specify the dylib name to be used by the linker instead of the filename.
-        // - Windows MSVC executables: The path to the PDB is embedded in the
-        //   executable, and we don't want the PDB path to include the hash in it.
-        // - wasm32-unknown-emscripten executables: When using emscripten, the path to the
-        //   .wasm file is embedded in the .js file, so we don't want the hash in there.
-        //
-        // This is only done for local packages, as we don't expect to export
-        // dependencies.
-        //
-        // The __CARGO_DEFAULT_LIB_METADATA env var is used to override this to
-        // force metadata in the hash. This is only used for building libstd. For
-        // example, if libstd is placed in a common location, we don't want a file
-        // named /usr/lib/libstd.so which could conflict with other rustc
-        // installs. In addition it prevents accidentally loading a libstd of a
-        // different compiler at runtime.
-        // See https://github.com/rust-lang/cargo/issues/3005
-        let short_name = bcx.target_data.short_name(&unit.kind);
-        if (unit.target.is_dylib()
-            || unit.target.is_cdylib()
-            || (unit.target.is_executable() && short_name == "wasm32-unknown-emscripten")
-            || (unit.target.is_executable() && short_name.contains("msvc")))
-            && unit.pkg.package_id().source_id().is_path()
-            && bcx.gctx.get_env("__CARGO_DEFAULT_LIB_METADATA").is_err()
-        {
-            return false;
-        }
-    }
-    true
-}
-
-/// Returns whether or not this unit should use a hash in the pkg_dir to make it unique.
-fn use_pkg_dir(bcx: &BuildContext<'_, '_>, unit: &Unit) -> bool {
-    if unit.mode.is_doc_test() || unit.mode.is_doc() {
-        // Doc tests do not have metadata.
-        return false;
-    }
-    if bcx.gctx.cli_unstable().build_dir_new_layout {
-        // These always use metadata.
-        return true;
-    }
     if unit.mode.is_any_test() || unit.mode.is_check() {
         // These always use metadata.
         return true;
     }
+
+    if unit.target.is_custom_build() {
+        // Build scripts never use metadata
+        return false;
+    }
     // No metadata in these cases:
     //
-    // - dylibs:
-    //   - if any dylib names are encoded in executables, so they can't be renamed.
-    //   - TODO: Maybe use `-install-name` on macOS or `-soname` on other UNIX systems
-    //     to specify the dylib name to be used by the linker instead of the filename.
-    // - Windows MSVC executables: The path to the PDB is embedded in the
-    //   executable, and we don't want the PDB path to include the hash in it.
-    // - wasm32-unknown-emscripten executables: When using emscripten, the path to the
-    //   .wasm file is embedded in the .js file, so we don't want the hash in there.
-    //
-    // This is only done for local packages, as we don't expect to export
-    // dependencies.
+    // - dylib, cdylib, executable: `pkg_dir` avoids collisions for us and rustc isn't
+    // looking these up by `-Cextra-filename`
     //
     // The __CARGO_DEFAULT_LIB_METADATA env var is used to override this to
     // force metadata in the hash. This is only used for building libstd. For
@@ -1080,15 +984,20 @@ fn use_pkg_dir(bcx: &BuildContext<'_, '_>, unit: &Unit) -> bool {
     // installs. In addition it prevents accidentally loading a libstd of a
     // different compiler at runtime.
     // See https://github.com/rust-lang/cargo/issues/3005
-    let short_name = bcx.target_data.short_name(&unit.kind);
-    if (unit.target.is_dylib()
-        || unit.target.is_cdylib()
-        || (unit.target.is_executable() && short_name == "wasm32-unknown-emscripten")
-        || (unit.target.is_executable() && short_name.contains("msvc")))
-        && unit.pkg.package_id().source_id().is_path()
+    if (unit.target.is_dylib() || unit.target.is_cdylib() || unit.target.is_executable())
         && bcx.gctx.get_env("__CARGO_DEFAULT_LIB_METADATA").is_err()
     {
         return false;
     }
     true
+}
+
+/// Returns whether or not this unit should use a hash in the pkg_dir to make it unique.
+fn use_pkg_dir(unit: &Unit) -> bool {
+    if unit.mode.is_doc_test() || unit.mode.is_doc() {
+        // Doc tests do not have metadata.
+        return false;
+    }
+    // These always use metadata.
+    return true;
 }

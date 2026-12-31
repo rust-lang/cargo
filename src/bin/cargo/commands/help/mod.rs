@@ -1,13 +1,13 @@
-use crate::aliased_command;
-use crate::command_prelude::*;
+use std::ffi::OsStr;
+use std::io::Write;
+use std::path::Path;
 
 use cargo::drop_println;
 use cargo::util::errors::CargoResult;
 use cargo_util::paths::resolve_executable;
 
-use std::ffi::OsStr;
-use std::io::Write;
-use std::path::Path;
+use crate::aliased_command;
+use crate::command_prelude::*;
 
 mod man_pages;
 use man_pages::extract_man;

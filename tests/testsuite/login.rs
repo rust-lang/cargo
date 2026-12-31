@@ -3,12 +3,13 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::paths;
 use cargo_test_support::registry::{self, RegistryBuilder};
 use cargo_test_support::str;
 use cargo_test_support::t;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 const TOKEN: &str = "test-token";
 const TOKEN2: &str = "test-token2";

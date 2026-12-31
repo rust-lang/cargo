@@ -1,5 +1,3 @@
-use crate::util::data_structures::HashMap;
-use cargo_util_terminal::report::{AnnotationKind, Group, Level, Snippet};
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,31 +7,33 @@ use std::rc::Rc;
 use std::str::{self, FromStr};
 use std::sync::Arc;
 
-use crate::AlreadyPrintedError;
-use crate::workspace::summary::MissingDependencyError;
 use anyhow::{Context as _, anyhow, bail};
 use cargo_platform::Platform;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use cargo_util_schemas::manifest::{
     self, FeatureDefinition, FeatureMetadata, FeatureName, PackageName, PathBaseName,
     TomlDependency, TomlDetailedDependency, TomlManifest, TomlPackageBuild, TomlWorkspace,
 };
 use cargo_util_schemas::manifest::{RustVersion, StringOrBool};
+use cargo_util_terminal::report::{AnnotationKind, Group, Level, Snippet};
 use itertools::Itertools;
 use pathdiff::diff_paths;
 use url::Url;
 
+use crate::AlreadyPrintedError;
 use crate::compiler::{CompileKind, CompileTarget};
-use crate::context::{ConfigRelativePath, TOP_LEVEL_CONFIG_KEYS};
+use crate::context::{ConfigRootRelativePath, TOP_LEVEL_CONFIG_KEYS};
 use crate::diagnostics::cwd_rel_path;
 use crate::diagnostics::get_key_value_span;
 use crate::resolver::ResolveBehavior;
 use crate::sources::{CRATES_IO_INDEX, CRATES_IO_REGISTRY};
 use crate::util::errors::{CargoResult, ManifestError};
 use crate::util::interning::InternedString;
-use crate::util::{self, GlobalContext, IntoUrl, OnceExt, OptVersionReq};
+use crate::util::{self, GlobalContext, IntoUrl, OnceExt, VersionExt};
 use crate::workspace::dependency::{Artifact, ArtifactTarget, DepKind};
 use crate::workspace::manifest::{ManifestMetadata, TargetSourcePath};
+use crate::workspace::summary::MissingDependencyError;
 use crate::workspace::{
     CliUnstable, FeatureValue, Patch, PatchLocation, find_workspace_root, resolve_relative_path,
 };
@@ -78,7 +78,11 @@ pub fn read_manifest(
     let original_toml = deserialize_toml(&document)
         .map_err(|e| emit_toml_diagnostic(e.into(), &contents, path, gctx))?;
 
-    let document = make_document_owned(document);
+    let document = if source_id.is_path() {
+        Some(make_document_owned(document))
+    } else {
+        None
+    };
 
     let mut manifest = (|| {
         let empty = Vec::new();
@@ -105,7 +109,7 @@ pub fn read_manifest(
         if normalized_toml.package().is_some() {
             to_real_manifest(
                 Some(contents),
-                Some(document),
+                document,
                 original_toml,
                 normalized_toml,
                 features,
@@ -122,7 +126,7 @@ pub fn read_manifest(
             assert!(!is_embedded);
             to_virtual_manifest(
                 Some(contents),
-                Some(document),
+                document,
                 original_toml,
                 normalized_toml,
                 features,
@@ -1228,9 +1232,9 @@ fn inner_dependency_inherit_with<'a>(
         workspace: _,
 
         features,
-        optional,
         default_features,
         default_features2,
+        optional,
         public,
 
         _unused_keys: _,
@@ -1693,24 +1697,18 @@ pub fn to_real_manifest(
     let hints = normalized_toml.hints.clone();
 
     let metadata = ManifestMetadata {
-        description: normalized_package
-            .normalized_description()
-            .expect("previously normalized")
-            .cloned(),
-        homepage: normalized_package
-            .normalized_homepage()
-            .expect("previously normalized")
-            .cloned(),
-        documentation: normalized_package
-            .normalized_documentation()
-            .expect("previously normalized")
-            .cloned(),
-        readme: normalized_package
-            .normalized_readme()
-            .expect("previously normalized")
-            .cloned(),
         authors: normalized_package
             .normalized_authors()
+            .expect("previously normalized")
+            .cloned()
+            .unwrap_or_default(),
+        keywords: normalized_package
+            .normalized_keywords()
+            .expect("previously normalized")
+            .cloned()
+            .unwrap_or_default(),
+        categories: normalized_package
+            .normalized_categories()
             .expect("previously normalized")
             .cloned()
             .unwrap_or_default(),
@@ -1722,20 +1720,26 @@ pub fn to_real_manifest(
             .normalized_license_file()
             .expect("previously normalized")
             .cloned(),
+        description: normalized_package
+            .normalized_description()
+            .expect("previously normalized")
+            .cloned(),
+        readme: normalized_package
+            .normalized_readme()
+            .expect("previously normalized")
+            .cloned(),
+        homepage: normalized_package
+            .normalized_homepage()
+            .expect("previously normalized")
+            .cloned(),
         repository: normalized_package
             .normalized_repository()
             .expect("previously normalized")
             .cloned(),
-        keywords: normalized_package
-            .normalized_keywords()
+        documentation: normalized_package
+            .normalized_documentation()
             .expect("previously normalized")
-            .cloned()
-            .unwrap_or_default(),
-        categories: normalized_package
-            .normalized_categories()
-            .expect("previously normalized")
-            .cloned()
-            .unwrap_or_default(),
+            .cloned(),
         badges: normalized_toml.badges.clone().unwrap_or_default(),
         links: normalized_package.links.clone(),
         rust_version: rust_version.clone(),
@@ -1856,7 +1860,10 @@ note: only a feature named `default` will be enabled by default"
     let custom_metadata = normalized_package.metadata.clone();
     let im_a_teapot = normalized_package.im_a_teapot;
     let default_run = normalized_package.default_run.clone();
-    let metabuild = normalized_package.metabuild.clone().map(|sov| sov.0);
+    let metabuild = normalized_package
+        .metabuild
+        .clone()
+        .map(manifest::StringOrVec::into_vec);
     let manifest = Manifest::new(
         contents.map(Rc::new),
         document.map(Arc::new),
@@ -2193,7 +2200,7 @@ fn replace(
             replacement.unused_keys(),
             &mut manifest_ctx.warnings,
         );
-        dep.set_version_req(OptVersionReq::exact(&version));
+        dep.set_version_req(Some(version.to_exact_req()));
         replace.push((spec, dep));
     }
     Ok(replace)
@@ -2368,7 +2375,7 @@ fn dep_to_dependency<P: ResolveToPath + Clone>(
     ) {
         if manifest_ctx.gctx.cli_unstable().bindeps {
             let artifact = Artifact::parse(
-                &artifact.0,
+                artifact.as_slice(),
                 is_lib,
                 target,
                 manifest_ctx.gctx.cli_unstable().json_target_spec,
@@ -2590,9 +2597,9 @@ pub(crate) fn lookup_path_base<'a>(
 
     // Look up the relevant base in the Config and use that as the root.
     if let Some(path_bases) =
-        gctx.get::<Option<ConfigRelativePath>>(["path-bases", base.as_str()])?
+        gctx.get::<Option<ConfigRootRelativePath>>(["path-bases", base.as_str()])?
     {
-        Ok(path_bases.resolve_path(gctx))
+        Ok(path_bases.resolve(gctx.cwd()))
     } else {
         // Otherwise, check the built-in bases.
         match base.as_str() {
@@ -2615,9 +2622,9 @@ impl ResolveToPath for String {
     }
 }
 
-impl ResolveToPath for ConfigRelativePath {
+impl ResolveToPath for ConfigRootRelativePath {
     fn resolve(&self, gctx: &GlobalContext) -> PathBuf {
-        self.resolve_path(gctx)
+        self.resolve(gctx.cwd())
     }
 }
 

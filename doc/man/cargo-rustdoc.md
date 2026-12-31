@@ -63,6 +63,8 @@ if its name is the same as the lib target. Binaries are skipped if they have
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{> options-profile }}

@@ -1,11 +1,13 @@
-use crate::command_prelude::*;
 use cargo::ops::cargo_config;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("config")
         .about("Inspect configuration values")
         .subcommand_required(true)
         .arg_required_else_help(true)
+        .flatten_help(true)
         .subcommand(
             subcommand("get")
                 .arg(

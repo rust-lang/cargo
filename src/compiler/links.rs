@@ -1,7 +1,8 @@
+use cargo_util::collections::{HashMap, HashSet};
+
 use super::unit_graph::UnitGraph;
 use crate::resolver::Resolve;
 use crate::resolver::errors::describe_path;
-use crate::util::data_structures::{HashMap, HashSet};
 use crate::util::errors::CargoResult;
 use crate::workspace::PackageId;
 

@@ -1,16 +1,16 @@
 //! dep-info files for external build system integration.
 //! See [`output_depinfo`] for more.
 
-use crate::util::data_structures::HashSet;
-use cargo_util::paths::normalize_path;
 use std::collections::BTreeSet;
-use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+
+use cargo_util::collections::HashSet;
+use cargo_util::paths;
+use cargo_util::paths::normalize_path;
+use tracing::debug;
 
 use super::{BuildRunner, FileFlavor, Unit, fingerprint};
 use crate::util::{CargoResult, internal};
-use cargo_util::paths;
-use tracing::debug;
 
 /// Basically just normalizes a given path and converts it to a string.
 fn render_filename<P: AsRef<Path>>(path: P, basedir: Option<&str>) -> CargoResult<String> {
@@ -140,7 +140,7 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
     let basedir = match bcx.gctx.build_config()?.dep_info_basedir.clone() {
         Some(value) => {
             basedir_string = value
-                .resolve_path(bcx.gctx)
+                .resolve(bcx.gctx.cwd())
                 .as_os_str()
                 .to_str()
                 .ok_or_else(|| anyhow::format_err!("build.dep-info-basedir path not utf-8"))?
@@ -154,6 +154,7 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         .map(|f| render_filename(f, basedir))
         .collect::<CargoResult<Vec<_>>>()?;
 
+    let mut seen = HashSet::default();
     for output in build_runner.outputs(unit)?.iter().filter(|o| {
         !matches!(
             o.flavor,
@@ -162,29 +163,29 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
     }) {
         if let Some(ref link_dst) = output.hardlink {
             let output_path = link_dst.with_extension("d");
+            // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
+            // Only the first one is named in it, otherwise they would overwrite
+            // each other on every build.
+            if !seen.insert(output_path.clone()) {
+                continue;
+            }
             if success {
-                let target_fn = render_filename(link_dst, basedir)?;
+                let mut contents = render_filename(link_dst, basedir)?;
+                contents.push(':');
+                for dep in &deps {
+                    contents.push(' ');
+                    contents.push_str(dep);
+                }
+                contents.push('\n');
 
                 // If nothing changed don't recreate the file which could alter
-                // its mtime
-                if let Ok(previous) = fingerprint::parse_rustc_dep_info(&output_path) {
-                    if previous
-                        .files
-                        .iter()
-                        .map(|(path, _checksum)| path)
-                        .eq(deps.iter().map(Path::new))
-                    {
-                        continue;
-                    }
+                // its mtime. Read it separately instead of opening it for
+                // writing, as an unchanged file may be read-only.
+                let unchanged = paths::read_bytes(&output_path)
+                    .is_ok_and(|previous| previous == contents.as_bytes());
+                if !unchanged {
+                    paths::write(&output_path, contents)?;
                 }
-
-                // Otherwise write it all out
-                let mut outfile = BufWriter::new(paths::create(output_path)?);
-                write!(outfile, "{}:", target_fn)?;
-                for dep in &deps {
-                    write!(outfile, " {}", dep)?;
-                }
-                writeln!(outfile)?;
 
             // dep-info generation failed, so delete output file. This will
             // usually cause the build system to always rerun the build

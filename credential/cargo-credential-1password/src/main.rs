@@ -8,12 +8,13 @@
 #![allow(clippy::disallowed_methods)]
 #![allow(clippy::print_stderr)]
 
+use std::io::Read;
+use std::process::{Command, Stdio};
+
 use cargo_credential::{
     Action, CacheControl, Credential, CredentialResponse, Error, RegistryInfo, Secret,
 };
 use serde::Deserialize;
-use std::io::Read;
-use std::process::{Command, Stdio};
 
 const CARGO_TAG: &str = "cargo-registry";
 

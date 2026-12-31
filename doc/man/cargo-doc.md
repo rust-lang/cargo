@@ -76,6 +76,8 @@ and supports common Unix glob patterns.
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{> options-profile }}

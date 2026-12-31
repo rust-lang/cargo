@@ -1,10 +1,11 @@
 #![allow(clippy::print_stderr)]
 #![allow(clippy::disallowed_types)]
 
-use anyhow::{Context, Error, bail, format_err};
-use mdman::{Format, ManMap};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Error, bail, format_err};
+use mdman::{Format, ManMap};
 use url::Url;
 
 /// Command-line options.

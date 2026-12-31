@@ -1,5 +1,14 @@
 //! See [`GitSource`].
 
+use std::cell::OnceCell;
+use std::cell::RefCell;
+use std::fmt::{self, Debug, Formatter};
+
+use anyhow::Context as _;
+use cargo_util::paths::exclude_from_backups_and_indexing;
+use tracing::trace;
+use url::Url;
+
 use crate::sources::IndexSummary;
 use crate::sources::RecursivePathSource;
 use crate::sources::git::utils::GitDatabase;
@@ -17,12 +26,6 @@ use crate::workspace::GitReference;
 use crate::workspace::SourceId;
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{Dependency, Package, PackageId};
-use anyhow::Context as _;
-use cargo_util::paths::exclude_from_backups_and_indexing;
-use std::cell::RefCell;
-use std::fmt::{self, Debug, Formatter};
-use tracing::trace;
-use url::Url;
 
 /// `GitSource` contains one or more packages gathering from a Git repository.
 /// Under the hood it uses [`RecursivePathSource`] to discover packages inside the
@@ -78,9 +81,9 @@ pub struct GitSource<'gctx> {
     source_id: RefCell<SourceId>,
     /// The underlying path source to discover packages inside the Git repository.
     ///
-    /// This gets set to `Some` after the git repo has been checked out
+    /// This gets initialized after the git repo has been checked out
     /// (automatically handled via [`GitSource::update`]).
-    path_source: RefCell<Option<RecursivePathSource<'gctx>>>,
+    path_source: OnceCell<RecursivePathSource<'gctx>>,
     /// A short string that uniquely identifies the version of the checkout.
     ///
     /// This is typically a 7-character string of the OID hash, automatically
@@ -140,7 +143,7 @@ impl<'gctx> GitSource<'gctx> {
             remote,
             locked_rev: RefCell::new(locked_rev),
             source_id: RefCell::new(source_id),
-            path_source: RefCell::new(None),
+            path_source: OnceCell::new(),
             short_id: RefCell::new(None),
             ident: ident.into(),
             gctx,
@@ -159,11 +162,11 @@ impl<'gctx> GitSource<'gctx> {
     /// repository as well as walk the filesystem if package information
     /// haven't yet updated.
     pub fn read_packages(&self) -> CargoResult<Vec<Package>> {
-        if self.path_source.borrow().is_none() {
+        if self.path_source.get().is_none() {
             self.invalidate_cache();
             self.update()?;
         }
-        self.path_source.borrow().as_ref().unwrap().read_packages()
+        self.path_source.get().unwrap().read_packages()
     }
 
     fn mark_used(&self) -> CargoResult<()> {
@@ -182,7 +185,7 @@ impl<'gctx> GitSource<'gctx> {
     ///
     /// This won't fetch anything if the required revision is
     /// already available locally.
-    pub(crate) fn fetch_db(&self, is_submodule: bool) -> CargoResult<(GitDatabase, git2::Oid)> {
+    pub(crate) fn fetch_db(&self, is_submodule: bool) -> CargoResult<(GitDatabase, gix::ObjectId)> {
         let db_path = self.gctx.git_db_path().join(&self.ident);
         let db_path = db_path.into_path_unlocked();
 
@@ -191,7 +194,7 @@ impl<'gctx> GitSource<'gctx> {
         let (db, actual_rev) = match (&*self.locked_rev.borrow(), db) {
             // If we have a locked revision, and we have a preexisting database
             // which has that revision, then no update needs to happen.
-            (Revision::Locked(oid), Some(db)) if db.contains(*oid) => (db, *oid),
+            (Revision::Locked(oid), Some(db)) if db.contains(*oid, self.gctx) => (db, *oid),
 
             // If we're in offline mode, we're not locked, and we have a
             // database, then try to resolve our reference with the preexisting
@@ -201,7 +204,7 @@ impl<'gctx> GitSource<'gctx> {
                     .gctx
                     .offline_flag()
                     .expect("always present when `!network_allowed`");
-                let rev = db.resolve(&git_ref).with_context(|| {
+                let rev = db.resolve(&git_ref, self.gctx).with_context(|| {
                     format!(
                         "failed to lookup reference in preexisting repository, and \
                          can't check for updates in offline mode ({offline_flag})"
@@ -245,7 +248,7 @@ impl<'gctx> GitSource<'gctx> {
     }
 
     fn update(&self) -> CargoResult<()> {
-        if self.path_source.borrow().is_some() {
+        if self.path_source.get().is_some() {
             self.mark_used()?;
             return Ok(());
         }
@@ -273,7 +276,7 @@ impl<'gctx> GitSource<'gctx> {
         // Don’t use the full hash, in order to contribute less to reaching the
         // path length limit on Windows. See
         // <https://github.com/servo/servo/pull/14397>.
-        let short_id = db.to_short_id(actual_rev)?;
+        let short_id = db.to_short_id(actual_rev, self.gctx)?;
 
         // Check out `actual_rev` from the database to a scoped location on the
         // filesystem. This will use hard links and such to ideally make the
@@ -292,10 +295,10 @@ impl<'gctx> GitSource<'gctx> {
             .with_git_precise(Some(actual_rev.to_string()));
         let path_source = RecursivePathSource::new(&checkout_path, source_id, self.gctx);
 
-        self.path_source.replace(Some(path_source));
+        self.path_source.set(path_source).unwrap();
         self.short_id.replace(Some(short_id.as_str().into()));
         self.locked_rev.replace(Revision::Locked(actual_rev));
-        self.path_source.borrow().as_ref().unwrap().load()?;
+        self.path_source.get().unwrap().load()?;
 
         self.mark_used()?;
         Ok(())
@@ -312,7 +315,7 @@ enum Revision {
     /// [Git reference]: https://git-scm.com/book/en/v2/Git-Internals-Git-References
     Deferred(GitReference),
     /// A locked revision of the actual Git commit object ID.
-    Locked(git2::Oid),
+    Locked(gix::ObjectId),
 }
 
 impl Revision {
@@ -389,12 +392,10 @@ impl<'gctx> Source for GitSource<'gctx> {
         kind: QueryKind,
         f: &mut dyn FnMut(IndexSummary),
     ) -> CargoResult<()> {
-        if self.path_source.borrow().is_none() {
+        if self.path_source.get().is_none() {
             self.update()?;
         }
-        let src = self.path_source.borrow();
-        let src = src.as_ref().unwrap();
-        src.query(dep, kind, f).await
+        self.path_source.get().unwrap().query(dep, kind, f).await
     }
 
     fn supports_checksums(&self) -> bool {
@@ -416,8 +417,7 @@ impl<'gctx> Source for GitSource<'gctx> {
         );
         self.mark_used()?;
         self.path_source
-            .borrow_mut()
-            .as_mut()
+            .get()
             .expect("BUG: `update()` must be called before `get()`")
             .download(id)
             .await

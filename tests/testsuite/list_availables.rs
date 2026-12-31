@@ -1,10 +1,11 @@
 //! Tests for packages/target filter flags giving suggestions on which
 //! packages/targets are available.
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::str;
 use snapbox::IntoData;
+
+use crate::prelude::*;
 
 fn list_availables_test(command: &str, expected: ExpectedSnapshots<impl IntoData>) {
     let full_project = project()

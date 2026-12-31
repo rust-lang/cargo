@@ -17,9 +17,10 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use cargo_test_support::{Execs, basic_manifest, paths, project, str};
+
 use crate::prelude::*;
 use crate::utils::tools;
-use cargo_test_support::{Execs, basic_manifest, paths, project, str};
 
 /// The action that the `rustc` shim should take in the current sequence of
 /// events.
@@ -384,7 +385,7 @@ fn fix_no_suggestions() {
         |_execs| {},
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 0",
@@ -400,7 +401,7 @@ fn fix_one_suggestion() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [FIXED] src/lib.rs (1 fix)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 1",
@@ -416,7 +417,7 @@ fn fix_one_overlapping() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [FIXED] src/lib.rs (1 fix)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 2",
@@ -439,15 +440,15 @@ fn fix_overlapping_max() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [ERROR] error applying suggestions
- --> src/lib.rs
-  = cause: cannot replace slice of data that was already replaced
+--> src/lib.rs
+ = cause: cannot replace slice of data that was already replaced
 [HELP] to report this as a bug, open an issue at https://github.com/rust-lang/rust/issues, quoting the full output of this command
 [HELP] to possibly apply more fixes, pass in the `--broken-code` flag
 [FIXED] src/lib.rs (4 fixes)
 rustc fix shim comment 5
 rustc fix shim comment 6
 [WARNING] `foo` (lib) generated 2 warnings (run `cargo fix --lib -p foo` to apply 2 suggestions)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 5",
@@ -464,14 +465,14 @@ fn fix_verification_failed() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [ERROR] errors present after applying fixes to crate `foo`
- --> src/lib.rs
-  = cause: rustc fix shim error count=2
+--> src/lib.rs
+ = cause: rustc fix shim error count=2
 [HELP] to report this as a bug, open an issue at https://github.com/rust-lang/rust/issues, quoting the full output of this command
 [HELP] to possibly apply more fixes, pass in the `--broken-code` flag
 [NOTE] original diagnostics will follow:
 rustc fix shim comment 1
 [WARNING] `foo` (lib) generated 1 warning (run `cargo fix --lib -p foo` to apply 1 suggestion)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 0",
@@ -491,14 +492,14 @@ fn fix_verification_failed_clippy() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [ERROR] errors present after applying fixes to crate `foo`
- --> src/lib.rs
-  = cause: rustc fix shim error count=2
+--> src/lib.rs
+ = cause: rustc fix shim error count=2
 [HELP] to report this as a bug, open an issue at https://github.com/rust-lang/rust-clippy/issues, quoting the full output of this command
 [HELP] to possibly apply more fixes, pass in the `--broken-code` flag
 [NOTE] original diagnostics will follow:
 rustc fix shim comment 1
 [WARNING] `foo` (lib) generated 1 warning (run `cargo clippy --fix --lib -p foo` to apply 1 suggestion)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 0",
@@ -515,7 +516,7 @@ fn warnings() {
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 rustc fix shim warning count=1
 [WARNING] `foo` (lib) generated 1 warning
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 0",
@@ -569,8 +570,8 @@ fn broken_code_one_suggestion() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [ERROR] errors present after applying fixes to crate `foo`
- --> src/lib.rs
-  = cause: rustc fix shim error count=2
+--> src/lib.rs
+ = cause: rustc fix shim error count=2
 [HELP] to report this as a bug, open an issue at https://github.com/rust-lang/rust/issues, quoting the full output of this command
 [HELP] to possibly apply more fixes, pass in the `--broken-code` flag
 [NOTE] original diagnostics will follow:
@@ -598,14 +599,14 @@ fn fix_exclusive_suggestions() {
         str![[r#"
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [ERROR] error applying suggestions
- --> src/lib.rs
-  = cause: cannot replace slice of data that was already replaced
+--> src/lib.rs
+ = cause: cannot replace slice of data that was already replaced
 [HELP] to report this as a bug, open an issue at https://github.com/rust-lang/rust/issues, quoting the full output of this command
 [HELP] to possibly apply more fixes, pass in the `--broken-code` flag
 [FIXED] src/lib.rs (0 fixes)
 [..]
 [WARNING] `foo` (lib) generated 1 warning (run `cargo fix --lib -p foo` to apply 1 suggestion)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]],
         "// fix-count 0",

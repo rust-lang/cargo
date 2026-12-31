@@ -2,18 +2,18 @@ use std::fmt;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use crate::sources::IndexSummary;
-use crate::sources::path::RecursivePathSource;
-use crate::sources::source::QueryKind;
-use crate::util::edit_distance::{closest, edit_distance};
-use crate::util::errors::CargoResult;
-use crate::util::{GlobalContext, OptVersionReq, VersionExt};
-use crate::workspace::{Dependency, PackageId, Registry, Summary};
 use anyhow::Error;
 
 use super::VersionPreferences;
 use super::context::ResolverContext;
 use super::types::{ConflictMap, ConflictReason};
+use crate::sources::IndexSummary;
+use crate::sources::path::RecursivePathSource;
+use crate::sources::source::QueryKind;
+use crate::util::edit_distance::{closest, edit_distance};
+use crate::util::errors::CargoResult;
+use crate::util::{GlobalContext, VersionExt};
+use crate::workspace::{Dependency, PackageId, Registry, Summary};
 
 /// Error during resolution providing a path of `PackageId`s.
 pub struct ResolveError {
@@ -106,10 +106,10 @@ pub(super) fn activation_error(
         ));
 
         msg.push_str("\nversions that meet the requirements `");
-        msg.push_str(&dep.version_req().to_string());
+        msg.push_str(&dep.version_req_display().to_string());
         msg.push_str("` ");
 
-        if let Some(v) = dep.version_req().locked_version() {
+        if let Some(v) = dep.locked_version() {
             msg.push_str("(locked to ");
             msg.push_str(&v.to_string());
             msg.push_str(") ");
@@ -247,7 +247,6 @@ pub(super) fn activation_error(
         };
 
         let locked_version = dep
-            .version_req()
             .locked_version()
             .map(|v| format!(" (locked to {})", v))
             .unwrap_or_default();
@@ -255,10 +254,10 @@ pub(super) fn activation_error(
             &mut msg,
             "failed to select a version for the requirement `{} = \"{}\"`{}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             locked_version
         );
-        for candidate in version_candidates {
+        for candidate in &version_candidates {
             match candidate {
                 IndexSummary::Candidate(summary) => {
                     if let Some(violation) = version_prefs.too_new(&summary) {
@@ -271,10 +270,17 @@ pub(super) fn activation_error(
                         );
                     } else {
                         // HACK: If this was a real candidate, we wouldn't hit this case.
-                        // so it must be a patch which get normalized to being a candidate
-                        let _ =
-                            writeln!(&mut msg, "  version {} is unavailable", summary.version());
+                        // so it must be a patch which get normalized to being a candidate,
+                        // or a version filtered out by --publish-time constraints
+                        let _ = writeln!(
+                            &mut msg,
+                            "  version {} was excluded from resolution",
+                            summary.version()
+                        );
                     }
+                }
+                IndexSummary::Unavailable(summary) => {
+                    let _ = writeln!(&mut msg, "  version {} is unavailable", summary.version());
                 }
                 IndexSummary::Yanked(summary) => {
                     let _ = writeln!(&mut msg, "  version {} is yanked", summary.version());
@@ -310,6 +316,49 @@ pub(super) fn activation_error(
                 }
             }
         }
+
+        if dep.source_id().is_crates_io() {
+            // Per RFC 4016, unavailable versions should have a reason shown on their
+            // crate page, so link it. Yanked versions have no such requirement.
+            let newest_unavailable = version_candidates
+                .iter()
+                .filter_map(|s| match s {
+                    IndexSummary::Unavailable(s) => Some(s),
+                    _ => None,
+                })
+                .max_by_key(|s| s.package_id());
+            if let Some(s) = newest_unavailable {
+                let name = s.name();
+                let version = s.version();
+                let _ = write!(
+                    &mut hints,
+                    "\nnote: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
+                );
+            }
+        }
+
+        // Suggest `cargo update <name>@<version>` if three conditions hold:
+        // - The version is locked (otherwise re-resolving wouldn't change things)
+        // - The locked version is unavailable
+        // - The root is a local package (otherwise the lockfile came from a remote package,
+        // for instance via `cargo install`, and the user can't update it)
+        if let Some(v) = dep.locked_version()
+            && version_candidates
+                .iter()
+                .any(|s| s.is_unavailable() && s.package_id().version() == v)
+            && resolver_ctx
+                .parents
+                .path_to_bottom(&parent.package_id())
+                .last()
+                .is_some_and(|(root, _)| root.source_id().is_path())
+        {
+            let name = dep.package_name();
+            let _ = write!(
+                &mut hints,
+                "\nhelp: to select a different version, run `cargo update {name}@{v}`\
+                \nhelp: alternatively, change the requirement in Cargo.toml",
+            );
+        }
     } else if let Some(candidates) = alt_versions(registry, dep) {
         let candidates = match candidates {
             Ok(c) => c,
@@ -330,7 +379,6 @@ pub(super) fn activation_error(
         };
 
         let locked_version = dep
-            .version_req()
             .locked_version()
             .map(|v| format!(" (locked to {})", v))
             .unwrap_or_default();
@@ -339,7 +387,7 @@ pub(super) fn activation_error(
             &mut msg,
             "failed to select a version for the requirement `{} = \"{}\"`{}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             locked_version,
         );
         let _ = writeln!(
@@ -364,7 +412,7 @@ pub(super) fn activation_error(
         // If we have a path dependency with a locked version, then this may
         // indicate that we updated a sub-package and forgot to run `cargo
         // update`. In this case try to print a helpful error!
-        if dep.source_id().is_path() && dep.version_req().is_locked() {
+        if dep.source_id().is_path() && dep.is_locked() {
             let _ = write!(
                 &mut hints,
                 "\nhelp: to update a path dependency's locked version, run `cargo update`",
@@ -515,7 +563,7 @@ pub(super) fn activation_error(
 // list a few versions that were actually found.
 fn alt_versions(registry: &impl Registry, dep: &Dependency) -> Option<CargoResult<Vec<Summary>>> {
     let mut wild_dep = dep.clone();
-    wild_dep.set_version_req(OptVersionReq::Any);
+    wild_dep.set_version_req(None);
 
     let candidates = match crate::util::block_on(registry.query_vec(&wild_dep, QueryKind::Exact)) {
         Ok(candidates) => candidates,
@@ -561,7 +609,7 @@ fn alt_names(
     dep: &Dependency,
 ) -> Option<CargoResult<Vec<(usize, Summary)>>> {
     let mut wild_dep = dep.clone();
-    wild_dep.set_version_req(OptVersionReq::Any);
+    wild_dep.set_version_req(None);
 
     let name_candidates =
         match crate::util::block_on(registry.query_vec(&wild_dep, QueryKind::AlternativeNames)) {
@@ -572,6 +620,7 @@ fn alt_names(
         .into_iter()
         .map(|s| match s {
             IndexSummary::Candidate(sum)
+            | IndexSummary::Unavailable(sum)
             | IndexSummary::Yanked(sum)
             | IndexSummary::Offline(sum)
             | IndexSummary::Unsupported(sum, _)
@@ -651,12 +700,11 @@ pub(crate) fn describe_path<'a>(
                 ""
             };
             let requirement = if source_kind.is_empty() {
-                format!("{} = \"{}\"", dep.name_in_toml(), dep.version_req())
+                format!("{} = \"{}\"", dep.name_in_toml(), dep.version_req_display())
             } else {
                 dep.name_in_toml().to_string()
             };
             let locked_version = dep
-                .version_req()
                 .locked_version()
                 .map(|v| format!("(locked to {}) ", v))
                 .unwrap_or_default();

@@ -19,8 +19,8 @@
 //!
 //! ```rust,no_run
 //! use cargo_test_support::prelude::*;
-//! use cargo_test_support::str;
 //! use cargo_test_support::project;
+//! use cargo_test_support::str;
 //!
 //! #[cargo_test]
 //! fn some_test() {
@@ -116,12 +116,13 @@ pub mod publish;
 pub mod registry;
 
 pub mod prelude {
+    pub use snapbox::IntoData;
+
     pub use crate::ArgLineCommandExt;
     pub use crate::ChannelChangerCommandExt;
     pub use crate::TestEnvCommandExt;
     pub use crate::cargo_test;
     pub use crate::paths::CargoPathExt;
-    pub use snapbox::IntoData;
 }
 
 /*
@@ -686,9 +687,9 @@ impl Execs {
     /// # Examples
     ///
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stdout_data(str![r#"
     /// Hello world!
@@ -697,9 +698,9 @@ impl Execs {
     ///
     /// Non-deterministic compiler output
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stdout_data(str![r#"
     /// [COMPILING] foo
@@ -709,9 +710,9 @@ impl Execs {
     ///
     /// jsonlines
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stdout_data(str![r#"
     /// [
@@ -745,9 +746,9 @@ impl Execs {
     /// # Examples
     ///
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stderr_data(str![r#"
     /// Hello world!
@@ -756,9 +757,9 @@ impl Execs {
     ///
     /// Non-deterministic compiler output
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stderr_data(str![r#"
     /// [COMPILING] foo
@@ -768,9 +769,9 @@ impl Execs {
     ///
     /// jsonlines
     /// ```no_run
+    /// use cargo_test_support::execs;
     /// use cargo_test_support::prelude::*;
     /// use cargo_test_support::str;
-    /// use cargo_test_support::execs;
     ///
     /// execs().with_stderr_data(str![r#"
     /// [
@@ -1000,7 +1001,9 @@ impl Execs {
         self
     }
 
-    pub fn overlay_registry(&mut self, url: &Url, path: &str) -> &mut Self {
+    /// Overlay the local registry at `path` on the registry at `url`, the way
+    /// `cargo package` verifies unpublished workspace members.
+    pub fn local_overlay(&mut self, url: &Url, path: &str) -> &mut Self {
         if let Some(ref mut p) = self.process_builder {
             let env_value = format!("{}={}", url, path);
             p.env(
@@ -1131,24 +1134,24 @@ impl Execs {
             Ok(out) => {
                 self.match_output(out.status.code(), &out.stdout, &out.stderr)?;
                 return Ok(RawOutput {
+                    code: out.status.code(),
                     stdout: out.stdout,
                     stderr: out.stderr,
-                    code: out.status.code(),
                 });
             }
             Err(e) => {
                 if let Some(ProcessError {
+                    code,
                     stdout: Some(stdout),
                     stderr: Some(stderr),
-                    code,
                     ..
                 }) = e.downcast_ref::<ProcessError>()
                 {
                     self.match_output(*code, stdout, stderr)?;
                     return Ok(RawOutput {
+                        code: *code,
                         stdout: stdout.to_vec(),
                         stderr: stderr.to_vec(),
-                        code: *code,
                     });
                 }
                 bail!("could not exec process {}: {:?}", process, e)
@@ -1439,6 +1442,9 @@ pub trait TestEnvCommandExt: Sized {
             .current_dir(&paths::root())
             .env("HOME", paths::home())
             .env("CARGO_HOME", paths::cargo_home())
+            // Stop rustup proxies on `PATH` from installing toolchains into the test
+            // `HOME`. See rust-lang/cargo#17928.
+            .env("RUSTUP_AUTO_INSTALL", "0")
             .env("__CARGO_TEST_ROOT", paths::global_root())
             // Force Cargo to think it's on the stable channel for all tests, this
             // should hopefully not surprise us as we add cargo features over time and
@@ -1461,9 +1467,6 @@ pub trait TestEnvCommandExt: Sized {
             .env("CARGO_INCREMENTAL", "0")
             // Don't read the system git config which is out of our control.
             .env("GIT_CONFIG_NOSYSTEM", "1")
-            // Keep uplifting rlibs on masqueraded nightly.
-            // Remove once that behavior is stabilized or reverted.
-            .env("__CARGO_TEMPORARY_STOP_RLIB_UPLIFT_OPT_OUT", "1")
             .env_remove("CI")
             .env_remove("__CARGO_DEFAULT_LIB_METADATA")
             .env_remove("ALL_PROXY")

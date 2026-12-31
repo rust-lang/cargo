@@ -3,10 +3,11 @@
 use std::env;
 use std::fs::{self, File};
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::paths;
 use cargo_test_support::str;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn create_default_gitconfig() {
     // This helps on Windows where libgit2 is very aggressive in attempting to
@@ -588,4 +589,34 @@ It is recommended to use a different name to avoid problems.
 
 "#]])
         .run();
+}
+
+#[cargo_test]
+fn existing_repo_ignores_git_dir_env() {
+    // Git hooks set `GIT_DIR`; detection shouldn't depend on it.
+    cargo_process("new foo").run();
+    cargo_process("new foo/bar")
+        .env("GIT_DIR", paths::root().join("nonexistent"))
+        .run();
+    assert!(!paths::root().join("foo/bar/.git").exists());
+}
+
+#[cargo_test(requires = "git")]
+fn existing_repo_detection_with_git_cli() {
+    cargo_process("new foo").run();
+
+    // Inside the repo - no nested `.git` even with `GIT_DIR` set.
+    cargo_process("new foo/bar -Zgit=vcs-detection")
+        .masquerade_as_nightly_cargo(&["git"])
+        .env("GIT_DIR", paths::root().join("nonexistent"))
+        .run();
+    assert!(!paths::root().join("foo/bar/.git").exists());
+
+    // In an ignored folder, so it gets its own `.git`.
+    fs::write(paths::root().join("foo/.gitignore"), "components\n").unwrap();
+    fs::create_dir(paths::root().join("foo/components")).unwrap();
+    cargo_process("new foo/components/baz -Zgit=vcs-detection")
+        .masquerade_as_nightly_cargo(&["git"])
+        .run();
+    assert!(paths::root().join("foo/components/baz/.git").is_dir());
 }

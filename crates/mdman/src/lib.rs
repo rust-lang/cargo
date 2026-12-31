@@ -5,13 +5,14 @@
 //! > crate may make major changes to its APIs or be deprecated without warning.
 #![allow(clippy::disallowed_types)]
 
-use anyhow::{Context, Error, bail};
-use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead};
 use std::ops::Range;
 use std::path::Path;
+
+use anyhow::{Context, Error, bail};
+use pulldown_cmark::{CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use url::Url;
 
 mod format;

@@ -25,14 +25,13 @@ use cargo::util::{CargoResult, GlobalContext};
 use cargo::workspace::SourceId;
 use cargo::workspace::dependency::DepKind;
 use cargo::workspace::{Dependency, PackageId, Registry, Summary};
-
-use crate::helpers::{ToPkgId, dep_req, dep_req_kind, pkg_dep, pkg_id};
-use crate::sat::SatResolver;
-
 use proptest::collection::{btree_map, vec};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::string::string_regex;
+
+use crate::helpers::{ToPkgId, dep_req, dep_req_kind, pkg_dep, pkg_id};
+use crate::sat::SatResolver;
 
 pub fn resolve(deps: Vec<Dependency>, registry: &[Summary]) -> CargoResult<Vec<PackageId>> {
     Ok(
@@ -233,7 +232,7 @@ impl fmt::Debug for PrettyPrintRegistry {
                 write!(f, "pkg!((\"{}\", \"{}\") => [", s.name(), s.version())?;
                 for d in s.dependencies() {
                     if d.kind() == DepKind::Normal
-                        && &d.version_req().to_string() == "*"
+                        && &d.version_req_display().to_string() == "*"
                         && !d.is_public()
                     {
                         write!(f, "dep(\"{}\"),", d.name_in_toml())?;
@@ -242,14 +241,14 @@ impl fmt::Debug for PrettyPrintRegistry {
                             f,
                             "dep_req(\"{}\", \"{}\"),",
                             d.name_in_toml(),
-                            d.version_req()
+                            d.version_req_display()
                         )?;
                     } else {
                         write!(
                             f,
                             "dep_req_kind(\"{}\", \"{}\", {}, {}),",
                             d.name_in_toml(),
-                            d.version_req(),
+                            d.version_req_display(),
                             match d.kind() {
                                 DepKind::Development => "DepKind::Development",
                                 DepKind::Build => "DepKind::Build",

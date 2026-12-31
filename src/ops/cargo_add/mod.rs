@@ -8,13 +8,14 @@ use std::collections::VecDeque;
 use std::fmt::Write;
 use std::path::Path;
 
-use crate::util::data_structures::IndexSet;
 use anyhow::Context as _;
+use cargo_util::collections::IndexSet;
 use cargo_util::paths;
 use cargo_util_schemas::core::PartialVersion;
 use cargo_util_schemas::manifest::PathBaseName;
 use cargo_util_schemas::manifest::RustVersion;
 use cargo_util_terminal::Shell;
+use crate_spec::CrateSpec;
 use itertools::Itertools;
 use toml_edit::Item as TomlItem;
 
@@ -50,7 +51,6 @@ use crate::workspace::editor::manifest::DepTable;
 use crate::workspace::editor::manifest::LocalManifest;
 use crate::workspace::parser::lookup_path_base;
 use crate::workspace::registry::PackageRegistry;
-use crate_spec::CrateSpec;
 
 const MAX_FEATURE_PRINTS: usize = 30;
 
@@ -573,9 +573,7 @@ fn get_public_dependency(
             .package_ids()
             .filter(|package_id| {
                 package_id.name() == dep.package_name()
-                    && dep
-                        .version_req()
-                        .matches(package_id.version(), VersionReqMatchMode::Default)
+                    && dep.matches_version(package_id.version(), VersionReqMatchMode::Default)
             })
             .max_by_key(|x| x.version())
         else {
@@ -596,7 +594,7 @@ fn get_public_dependency(
 
             for (pkg_id, got_dep) in got_deps {
                 if got_dep.package_name() == dependency.name.as_str() {
-                    pkg_ids_and_reqs.push((pkg_id, got_dep.version_req().clone()));
+                    pkg_ids_and_reqs.push((pkg_id, got_dep.effective_version_req()));
                 }
 
                 if examined.insert(pkg_id.clone()) {

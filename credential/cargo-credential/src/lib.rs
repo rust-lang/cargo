@@ -43,17 +43,19 @@
 #![allow(clippy::print_stderr)]
 #![allow(clippy::print_stdout)]
 
-use serde::{Deserialize, Serialize};
 use std::{fmt::Display, io};
-use time::OffsetDateTime;
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
 
 mod error;
 mod secret;
 mod stdio;
 
+use stdio::stdin_stdout_to_console;
+
 pub use error::Error;
 pub use secret::Secret;
-use stdio::stdin_stdout_to_console;
 
 /// Message sent by the credential helper on startup
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -202,8 +204,9 @@ pub enum CacheControl {
     Never,
     /// Cache this result and use it for subsequent requests in the current Cargo invocation until the specified time.
     Expires {
-        #[serde(with = "time::serde::timestamp")]
-        expiration: OffsetDateTime,
+        /// Serialized as integer Unix seconds.
+        #[serde(with = "jiff::fmt::serde::timestamp::second::required")]
+        expiration: Timestamp,
     },
     /// Cache this result and use it for all subsequent requests in the current Cargo invocation.
     Session,
@@ -320,7 +323,7 @@ mod tests {
     #[test]
     fn cache_control() {
         let cc = CacheControl::Expires {
-            expiration: OffsetDateTime::from_unix_timestamp(1693928537).unwrap(),
+            expiration: Timestamp::from_second(1693928537).unwrap(),
         };
         let json = serde_json::to_string(&cc).unwrap();
         assert_eq!(json, r#"{"cache":"expires","expiration":1693928537}"#);
@@ -380,13 +383,13 @@ mod tests {
     fn credential_request() {
         let get_oweners = CredentialRequest {
             v: PROTOCOL_VERSION_1,
-            args: vec![],
             registry: RegistryInfo {
                 index_url: "url",
                 name: None,
                 headers: vec![],
             },
             action: Action::Get(Operation::Owners { name: "pkg" }),
+            args: vec![],
         };
 
         let json = serde_json::to_string(&get_oweners).unwrap();
@@ -404,13 +407,13 @@ mod tests {
     fn credential_request_logout() {
         let unknown = CredentialRequest {
             v: PROTOCOL_VERSION_1,
-            args: vec![],
             registry: RegistryInfo {
                 index_url: "url",
                 name: None,
                 headers: vec![],
             },
             action: Action::Logout,
+            args: vec![],
         };
 
         let cr: CredentialRequest<'_> = serde_json::from_str(
@@ -424,13 +427,13 @@ mod tests {
     fn credential_request_unknown() {
         let unknown = CredentialRequest {
             v: PROTOCOL_VERSION_1,
-            args: vec![],
             registry: RegistryInfo {
                 index_url: "",
                 name: None,
                 headers: vec![],
             },
             action: Action::Unknown,
+            args: vec![],
         };
 
         let cr: CredentialRequest<'_> = serde_json::from_str(

@@ -19,17 +19,18 @@
     clippy::print_stderr
 )]
 
-use anyhow::{Context, Error, anyhow};
-use rustfix::apply_suggestions;
-use serde_json::Value;
-use snapbox::data::DataFormat;
-use snapbox::{Assert, Data};
 use std::collections::HashSet;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
+
+use anyhow::{Context, Error, anyhow};
+use rustfix::apply_suggestions;
+use serde_json::Value;
+use snapbox::data::DataFormat;
+use snapbox::{Assert, Data};
 use tempfile::tempdir;
 
 mod fixmode {

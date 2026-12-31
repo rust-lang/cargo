@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use crate::util::data_structures::{HashMap, HashSet};
 use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util_schemas::manifest::{FeatureDefinition, Hints, RustVersion};
 use futures::FutureExt;
 use futures::TryStreamExt;
@@ -36,9 +36,7 @@ use crate::workspace::{
 };
 use crate::workspace::{Summary, Workspace};
 
-/// Information about a package that is available somewhere in the file system.
-///
-/// A package is a `Cargo.toml` file plus all the files that are part of it.
+/// Information about a package, i.e. a `Cargo.toml` file plus all the files that are part of it.
 #[derive(Clone)]
 pub struct Package {
     inner: Rc<PackageInner>,
@@ -131,6 +129,10 @@ impl Package {
         &mut Rc::make_mut(&mut self.inner).manifest
     }
     /// Gets the path to the manifest.
+    ///
+    /// If this is a "builtin" [`Package`], cargo will create an in-memory representation of it. In
+    /// this case, the path will not exist on the filesystem. It is the caller's responsibility to
+    /// check this.
     pub fn manifest_path(&self) -> &Path {
         &self.inner.manifest_path
     }
@@ -262,6 +264,7 @@ impl Package {
             features_v2,
             manifest_path: self.manifest_path().to_path_buf(),
             metadata: self.manifest().custom_metadata().cloned(),
+            publish: self.publish().as_ref().cloned(),
             authors: manmeta.authors.clone(),
             categories: manmeta.categories.clone(),
             keywords: manmeta.keywords.clone(),
@@ -272,7 +275,6 @@ impl Package {
             edition: self.manifest().edition().to_string(),
             links: self.manifest().links().map(|s| s.to_owned()),
             metabuild: self.manifest().metabuild().cloned(),
-            publish: self.publish().as_ref().cloned(),
             default_run: self.manifest().default_run().map(|s| s.to_owned()),
             rust_version: self.rust_version().cloned(),
             hints: self.hints().cloned(),
@@ -777,6 +779,8 @@ impl<'gctx> PackageSet<'gctx> {
                     dep.artifact()
                         .map(|artifact| artifact.is_lib())
                         .unwrap_or(true)
+                        && !dep.source_id().is_builtin()
+                    // The synthetic builtin packages do not have any targets
                 }) {
                     ws.gctx().shell().warn(&format!(
                         "{} ignoring invalid dependency `{}` which is missing a lib target",

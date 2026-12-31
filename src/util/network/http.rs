@@ -1,11 +1,11 @@
 //! Configures libcurl's http handles.
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 use std::str;
 use std::time::Duration;
 
 use anyhow::bail;
-use curl::easy::Easy;
 use curl::easy::Easy2;
 use curl::easy::InfoType;
 use curl::easy::SslOpt;
@@ -17,23 +17,6 @@ use crate::CargoResult;
 use crate::GlobalContext;
 use crate::context::SslVersionConfig;
 use crate::context::SslVersionConfigRange;
-
-/// Creates a new HTTP handle with appropriate global configuration for cargo.
-pub fn http_handle(gctx: &GlobalContext) -> CargoResult<Easy> {
-    let (mut handle, timeout) = http_handle_and_timeout(gctx)?;
-    timeout.configure(&mut handle)?;
-    Ok(handle)
-}
-
-pub fn http_handle_and_timeout(gctx: &GlobalContext) -> CargoResult<(Easy, HttpTimeout)> {
-    // The timeout option for libcurl by default times out the entire transfer,
-    // but we probably don't want this. Instead we only set timeouts for the
-    // connect phase as well as a "low speed" timeout so if we don't receive
-    // many bytes in a large-ish period of time then we time out.
-    let mut handle = Easy::new();
-    let timeout = configure_http_handle(gctx, &mut handle)?;
-    Ok((handle, timeout))
-}
 
 // Only use a custom transport if any HTTP options are specified,
 // such as proxies or custom certificate authorities.
@@ -56,12 +39,6 @@ pub struct HandleConfiguration {
     pub timeout: HttpTimeout,
     pub verbose: bool,
     pub multiplexing: bool,
-}
-
-pub fn configure_http_handle(gctx: &GlobalContext, handle: &mut Easy) -> CargoResult<HttpTimeout> {
-    let configuration = HandleConfiguration::new(gctx)?;
-    configuration.configure(handle)?;
-    Ok(configuration.timeout)
 }
 
 impl HandleConfiguration {
@@ -89,20 +66,20 @@ impl HandleConfiguration {
             useragent,
             ssl_version: None,
             ssl_min_max_version: None,
-            verbose: false,
             timeout,
+            verbose: false,
             multiplexing,
         };
         if let Some(proxy) = super::proxy::http_proxy(http) {
             handle.proxy = Some(proxy);
         }
         if let Some(cainfo) = &http.cainfo {
-            let cainfo = cainfo.resolve_path(gctx);
+            let cainfo = cainfo.resolve(gctx.cwd());
             handle.cainfo = Some(cainfo);
         }
         // Use `proxy_cainfo` if explicitly set; otherwise, fall back to `cainfo` as curl does #15376.
         if let Some(proxy_cainfo) = http.proxy_cainfo.as_ref().or(http.cainfo.as_ref()) {
-            let proxy_cainfo = proxy_cainfo.resolve_path(gctx);
+            let proxy_cainfo = proxy_cainfo.resolve(gctx.cwd());
             handle.proxy_cainfo = Some(format!("{}", proxy_cainfo.display()));
         }
         if let Some(check) = http.check_revoke {
@@ -143,24 +120,6 @@ impl HandleConfiguration {
                     handle.ssl_min_max_version = Some((min_version, max_version));
                 }
             }
-        } else if cfg!(windows) {
-            // This is a temporary workaround for some bugs with libcurl and
-            // schannel and TLS 1.3.
-            //
-            // Our libcurl on Windows is usually built with schannel.
-            // On Windows 11 (or Windows Server 2022), libcurl recently (late
-            // 2022) gained support for TLS 1.3 with schannel, and it now defaults
-            // to 1.3. Unfortunately there have been some bugs with this.
-            // https://github.com/curl/curl/issues/9431 is the most recent. Once
-            // that has been fixed, and some time has passed where we can be more
-            // confident that the 1.3 support won't cause issues, this can be
-            // removed.
-            //
-            // Windows 10 is unaffected. libcurl does not support TLS 1.3 on
-            // Windows 10. (Windows 10 sorta had support, but it required enabling
-            // an advanced option in the registry which was buggy, and libcurl
-            // does runtime checks to prevent it.)
-            handle.ssl_min_max_version = Some((SslVersion::Default, SslVersion::Tlsv12));
         }
 
         if let Some(true) = http.debug {
@@ -168,36 +127,6 @@ impl HandleConfiguration {
         }
 
         Ok(handle)
-    }
-
-    pub fn configure(&self, handle: &mut Easy) -> Result<(), curl::Error> {
-        if let Some(v) = &self.proxy {
-            handle.proxy(&v)?;
-        }
-        if let Some(v) = &self.cainfo {
-            handle.cainfo(&v)?;
-        }
-        if let Some(v) = &self.proxy_cainfo {
-            handle.proxy_cainfo(&v)?;
-        }
-        if let Some(v) = &self.ssl_options {
-            handle.ssl_options(&v)?;
-        }
-        handle.useragent(&self.useragent)?;
-        // Empty string accept encoding expands to the encodings supported by the current libcurl.
-        handle.accept_encoding("")?;
-        if let Some(v) = &self.ssl_version {
-            handle.ssl_version(v.clone())?;
-        }
-        if let Some((min, max)) = &self.ssl_min_max_version {
-            handle.ssl_min_max_version(min.clone(), max.clone())?;
-        }
-        if self.verbose {
-            handle.verbose(true)?;
-            tracing::debug!(target: "network", "{:#?}", curl::Version::get());
-            handle.debug_function(debug)?;
-        }
-        Ok(())
     }
 
     pub fn configure2<T>(&self, handle: &mut Easy2<T>) -> Result<(), curl::Error> {
@@ -226,9 +155,6 @@ impl HandleConfiguration {
             handle.verbose(true)?;
             tracing::debug!(target: "network", "{:#?}", curl::Version::get());
         }
-
-        // Enable HTTP/2 if possible.
-        crate::try_old_curl_http2_pipewait!(self.multiplexing, handle);
         Ok(())
     }
 }
@@ -248,21 +174,9 @@ pub(crate) fn debug(kind: InfoType, data: &[u8]) {
         InfoType::SslDataIn | InfoType::SslDataOut => return,
         _ => return,
     };
-    let starts_with_ignore_case = |line: &str, text: &str| -> bool {
-        let line = line.as_bytes();
-        let text = text.as_bytes();
-        line[..line.len().min(text.len())].eq_ignore_ascii_case(text)
-    };
     match str::from_utf8(data) {
         Ok(s) => {
-            for mut line in s.lines() {
-                if starts_with_ignore_case(line, "authorization:") {
-                    line = "Authorization: [REDACTED]";
-                } else if starts_with_ignore_case(line, "h2h3 [authorization:") {
-                    line = "h2h3 [Authorization: [REDACTED]]";
-                } else if starts_with_ignore_case(line, "set-cookie") {
-                    line = "set-cookie: [REDACTED]";
-                }
+            for line in s.lines().map(redact_header) {
                 match level {
                     Debug => debug!(target: "network", "http-debug: {prefix} {line}"),
                     Trace => trace!(target: "network", "http-debug: {prefix} {line}"),
@@ -281,6 +195,28 @@ pub(crate) fn debug(kind: InfoType, data: &[u8]) {
             }
         }
     }
+}
+
+fn redact_header(line: &str) -> Cow<'_, str> {
+    const HEADERS: &[&str] = &[
+        "Authorization",
+        "Proxy-Authorization",
+        "Cookie",
+        "set-cookie",
+    ];
+
+    for field in line.split_inclusive(|c: char| c == '[' || c.is_ascii_whitespace()) {
+        if let Some((name, _)) = field.split_once(':')
+            && let Some(header) = HEADERS
+                .iter()
+                .find(|header| name.eq_ignore_ascii_case(header))
+            && let Some(prefix) = line.substr_range(name).map(|r| &line[..r.start])
+        {
+            let closing_bracket = if prefix.ends_with('[') { "]" } else { "" };
+            return Cow::Owned(format!("{prefix}{header}: [REDACTED]{closing_bracket}"));
+        }
+    }
+    Cow::Borrowed(line)
 }
 
 #[must_use]
@@ -308,18 +244,6 @@ impl HttpTimeout {
         })
     }
 
-    pub fn configure(&self, handle: &mut Easy) -> CargoResult<()> {
-        // The timeout option for libcurl by default times out the entire
-        // transfer, but we probably don't want this. Instead we only set
-        // timeouts for the connect phase as well as a "low speed" timeout so
-        // if we don't receive many bytes in a large-ish period of time then we
-        // time out.
-        handle.connect_timeout(self.dur)?;
-        handle.low_speed_time(self.dur)?;
-        handle.low_speed_limit(self.low_speed_limit)?;
-        Ok(())
-    }
-
     pub fn configure2<T>(&self, handle: &mut Easy2<T>) -> Result<(), curl::Error> {
         // The timeout option for libcurl by default times out the entire
         // transfer, but we probably don't want this. Instead we only set
@@ -330,5 +254,68 @@ impl HttpTimeout {
         handle.low_speed_time(self.dur)?;
         handle.low_speed_limit(self.low_speed_limit)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use snapbox::assert_data_eq;
+    use snapbox::str;
+
+    #[test]
+    fn redact_sensitive_headers() {
+        let actual = [
+            "Authorization: token",
+            "h2h3 [authorization: token]",
+            "[HTTP/2] [1] [authorization: token]",
+            "[HTTP/3] [0] [authorization: token]",
+            "proxy-authorization: secret",
+            "h2h3 [proxy-authorization: secret]",
+            "[HTTP/2] [1] [proxy-authorization: secret]",
+            "[HTTP/3] [0] [proxy-authorization: secret]",
+            "cookie: secret",
+            "h2h3 [cookie: secret]",
+            "[HTTP/2] [1] [cookie: secret]",
+            "[HTTP/3] [0] [cookie: secret]",
+            "set-cookie: secret",
+            "h2h3 [set-cookie: secret]",
+            "[HTTP/2] [1] [set-cookie: secret]",
+            "[HTTP/3] [0] [set-cookie: secret]",
+            "[0-1] Proxy-Authorization: secret",
+            "[HTTP/2] [1] header: set-cookie: secret",
+            "[HTTP/2] [1] trailer: set-cookie: secret",
+            "[x-x] AUTHORIZATION: secret",
+            "[0-1] [HTTP/3] [0] header: SeT-CoOkIe: secret",
+        ]
+        .map(redact_header)
+        .join("\n");
+
+        assert_data_eq!(
+            actual,
+            str![[r#"
+Authorization: [REDACTED]
+h2h3 [Authorization: [REDACTED]]
+[HTTP/2] [1] [Authorization: [REDACTED]]
+[HTTP/3] [0] [Authorization: [REDACTED]]
+Proxy-Authorization: [REDACTED]
+h2h3 [Proxy-Authorization: [REDACTED]]
+[HTTP/2] [1] [Proxy-Authorization: [REDACTED]]
+[HTTP/3] [0] [Proxy-Authorization: [REDACTED]]
+Cookie: [REDACTED]
+h2h3 [Cookie: [REDACTED]]
+[HTTP/2] [1] [Cookie: [REDACTED]]
+[HTTP/3] [0] [Cookie: [REDACTED]]
+set-cookie: [REDACTED]
+h2h3 [set-cookie: [REDACTED]]
+[HTTP/2] [1] [set-cookie: [REDACTED]]
+[HTTP/3] [0] [set-cookie: [REDACTED]]
+[0-1] Proxy-Authorization: [REDACTED]
+[HTTP/2] [1] header: set-cookie: [REDACTED]
+[HTTP/2] [1] trailer: set-cookie: [REDACTED]
+[x-x] Authorization: [REDACTED]
+[0-1] [HTTP/3] [0] header: set-cookie: [REDACTED]
+"#]]
+        );
     }
 }

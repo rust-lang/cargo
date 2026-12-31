@@ -1,3 +1,18 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::{Sha256, paths};
+use cargo_util_schemas::core::SourceKind;
+use cargo_util_schemas::manifest::TomlPackageBuild;
+use cargo_util_terminal::Verbosity;
+use serde::Serialize;
+use walkdir::WalkDir;
+
 use crate::ops;
 use crate::sources::CRATES_IO_REGISTRY;
 use crate::sources::RegistrySource;
@@ -7,21 +22,6 @@ use crate::util::cache_lock::CacheLockMode;
 use crate::util::{CargoResult, GlobalContext, try_canonicalize};
 use crate::workspace::SourceId;
 use crate::workspace::{GitReference, Package, Workspace};
-
-use anyhow::{Context as _, bail};
-use cargo_util::{Sha256, paths};
-use cargo_util_schemas::core::SourceKind;
-use cargo_util_schemas::manifest::TomlPackageBuild;
-use cargo_util_terminal::Verbosity;
-use serde::Serialize;
-use walkdir::WalkDir;
-
-use crate::util::data_structures::{HashMap, HashSet};
-use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsStr;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
 
 pub struct VendorOptions<'a> {
     pub no_delete: bool,
@@ -640,7 +640,6 @@ fn copy_and_checksum<T: Read>(
 /// Filters files we want to vendor.
 ///
 /// `relative` is a path relative to the package root.
-
 fn vendor_this(relative: &Path) -> bool {
     // Skip git config files as they're not relevant to builds most of
     // the time and if we respect them (e.g. in git) then it'll

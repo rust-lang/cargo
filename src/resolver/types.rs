@@ -1,13 +1,14 @@
-use super::features::{CliFeatures, RequestedFeatures};
-use crate::util::GlobalContext;
-use crate::util::errors::CargoResult;
-use crate::util::interning::InternedString;
-use crate::workspace::{Dependency, PackageId, SourceId, Summary};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+
+use super::features::{CliFeatures, RequestedFeatures};
+use crate::util::GlobalContext;
+use crate::util::errors::CargoResult;
+use crate::util::interning::InternedString;
+use crate::workspace::{Dependency, PackageId, SourceId, Summary};
 
 pub struct ResolverProgress {
     ticks: u16,
@@ -51,12 +52,13 @@ impl ResolverProgress {
         //
         // Also note that we hit this loop a lot, so it's fairly performance
         // sensitive. As a result try to defer a possibly expensive operation
-        // like `Instant::now` by only checking every N iterations of this loop
-        // to amortize the cost of the current time lookup.
+        // like `Instant::now` or the `gctx.shell()` mutex by only checking
+        // every N iterations of this loop to amortize the cost of the current
+        // time lookup.
         self.ticks += 1;
-        if gctx.shell().is_err_tty()
-            && !self.printed
+        if !self.printed
             && self.ticks % 1000 == 0
+            && gctx.shell().is_err_tty()
             && self.start.elapsed() - self.deps_time > self.time_to_print
         {
             self.printed = true;

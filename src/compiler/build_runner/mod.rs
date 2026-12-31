@@ -1,16 +1,12 @@
 //! [`BuildRunner`] is the mutable state used during the build process.
 
-use crate::util::data_structures::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use crate::compiler::compilation::{self, UnitOutput};
-use crate::compiler::locking::LockManager;
-use crate::compiler::{self, Unit, UserIntent, artifact};
-use crate::util::cache_lock::CacheLockMode;
-use crate::util::errors::CargoResult;
-use crate::workspace::PackageId;
 use anyhow::{Context as _, bail};
+use cargo_util::collections::{HashMap, HashSet};
 use cargo_util::paths;
 use cargo_util_terminal::report::{Level, Message};
 use filetime::FileTime;
@@ -26,9 +22,16 @@ use super::lto::Lto;
 use super::unit_graph::UnitDep;
 use super::unused_deps::UnusedDepState;
 use super::{BuildContext, Compilation, CompileKind, CompileMode, Executor, FileFlavor};
+use crate::compiler::compilation::{self, UnitOutput};
+use crate::compiler::locking::LockManager;
+use crate::compiler::{self, Unit, UserIntent, artifact};
+use crate::util::cache_lock::CacheLockMode;
+use crate::util::errors::CargoResult;
+use crate::workspace::PackageId;
 
 mod compilation_files;
 use self::compilation_files::CompilationFiles;
+
 pub use self::compilation_files::{Metadata, OutputFile, UnitHash};
 
 /// Collection of all the stuff that is needed to perform a build.
@@ -54,6 +57,9 @@ pub struct BuildRunner<'a, 'gctx> {
     pub mtime_cache: HashMap<PathBuf, FileTime>,
     /// Cache of file checksums to reduce filesystem reads.
     pub checksum_cache: HashMap<PathBuf, Checksum>,
+    /// Cache of canonical path aliases used by path remapping.
+    /// Assumes path resolution remains stable during the build.
+    pub(super) canonical_path_alias_cache: RefCell<HashMap<PathBuf, Option<PathBuf>>>,
     /// A set used to track which units have been compiled.
     /// A unit may appear in the job graph multiple times as a dependency of
     /// multiple packages, but it only needs to run once.
@@ -94,6 +100,10 @@ pub struct BuildRunner<'a, 'gctx> {
 
     /// Manages locks for build units when fine grain locking is enabled.
     pub lock_manager: Arc<LockManager>,
+
+    /// The hashes of the unit outputs (not the individual objects) that were used
+    /// during the build.
+    pub object_storage_outputs: BTreeSet<String>,
 }
 
 impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
@@ -120,12 +130,13 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
             bcx,
             compilation: Compilation::new(bcx)?,
             build_script_outputs: Arc::new(Mutex::new(BuildScriptOutputs::default())),
+            build_explicit_deps: HashMap::default(),
             fingerprints: HashMap::default(),
             mtime_cache: HashMap::default(),
             checksum_cache: HashMap::default(),
+            canonical_path_alias_cache: RefCell::default(),
             compiled: HashSet::default(),
             build_scripts: HashMap::default(),
-            build_explicit_deps: HashMap::default(),
             jobserver,
             primary_packages: HashSet::default(),
             files: None,
@@ -135,6 +146,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
             failed_scrape_units: Arc::new(Mutex::new(HashSet::default())),
             unused_dep_state: UnusedDepState::new(bcx),
             lock_manager: Arc::new(LockManager::new()),
+            object_storage_outputs: BTreeSet::new(),
         })
     }
 
@@ -218,11 +230,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
         for unit in units_with_build_script {
             for dep in &self.bcx.unit_graph[unit] {
                 if dep.unit.mode.is_run_custom_build() {
-                    let out_dir = if self.bcx.gctx.cli_unstable().build_dir_new_layout {
-                        self.files().out_dir_new_layout(&dep.unit)
-                    } else {
-                        self.files().build_script_out_dir(&dep.unit)
-                    };
+                    let out_dir = self.files().out_dir(&dep.unit);
                     let script_meta = self.get_run_build_script_metadata(&dep.unit);
                     self.compilation
                         .extra_env
@@ -455,7 +463,7 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
 
         self.record_units_requiring_metadata();
 
-        let files = CompilationFiles::new(self, host_layout, targets);
+        let files = CompilationFiles::new(self, host_layout, targets)?;
         self.files = Some(files);
         Ok(())
     }
@@ -484,27 +492,19 @@ impl<'a, 'gctx> BuildRunner<'a, 'gctx> {
                     .root_output
                     .insert(kind, artifact_dir.dest().to_path_buf());
             }
-            if self.bcx.gctx.cli_unstable().build_dir_new_layout {
-                for (unit, _) in self.bcx.unit_graph.iter() {
-                    if kind != unit.kind {
-                        continue;
-                    }
-                    let dep_dir = self.files().deps_dir(unit);
-                    paths::create_dir_all(&dep_dir)?;
-                    if unit.target.is_dylib() {
-                        self.compilation
-                            .deps_output
-                            .entry(kind)
-                            .or_default()
-                            .insert(dep_dir);
-                    }
+            for (unit, _) in self.bcx.unit_graph.iter() {
+                if kind != unit.kind {
+                    continue;
                 }
-            } else {
-                self.compilation
-                    .deps_output
-                    .entry(kind)
-                    .or_default()
-                    .insert(layout.build_dir().legacy_deps().to_path_buf());
+                let out_dir = self.files().out_dir(unit);
+                paths::create_dir_all(&out_dir)?;
+                if unit.target.is_dylib() {
+                    self.compilation
+                        .dylibs_path
+                        .entry(kind)
+                        .or_default()
+                        .insert(out_dir);
+                }
             }
         }
         Ok(())

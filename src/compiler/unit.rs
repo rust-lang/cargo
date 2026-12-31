@@ -1,23 +1,25 @@
 //! Types and impls for [`Unit`].
 
-use serde::Deserialize;
-use serde::Serialize;
-
-use super::BuildOutput;
-use crate::compiler::unit_dependencies::IsArtifact;
-use crate::compiler::{CompileKind, CompileMode, CompileTarget, CrateType};
-use crate::util::GlobalContext;
-use crate::util::data_structures::HashSet;
-use crate::util::interning::InternedString;
-use crate::workspace::Package;
-use crate::workspace::manifest::{Target, TargetKind};
-use crate::workspace::profiles::Profile;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::rc::Rc;
+
+use cargo_util::collections::HashSet;
+use cargo_util_schemas::core::CrateType;
+use serde::Deserialize;
+use serde::Serialize;
+
+use super::BuildOutput;
+use crate::compiler::unit_dependencies::IsArtifact;
+use crate::compiler::{CompileKind, CompileMode, CompileTarget};
+use crate::util::GlobalContext;
+use crate::util::interning::InternedString;
+use crate::workspace::Package;
+use crate::workspace::manifest::{Target, TargetKind};
+use crate::workspace::profiles::Profile;
 
 /// Stable identifier for referencing a [`Unit`].
 ///
@@ -265,15 +267,8 @@ impl UnitInterner {
     ) -> Unit {
         let target = match (is_std, target.kind()) {
             // This is a horrible hack to support build-std. `libstd` declares
-            // itself with both rlib and dylib. We don't want the dylib for a
-            // few reasons:
-            //
-            // - dylibs don't have a hash in the filename. If you do something
-            //   (like switch rustc versions), it will stomp on the dylib
-            //   file, invalidating the entire cache (because std is a dep of
-            //   everything).
-            // - We don't want to publicize the presence of dylib for the
-            //   standard library.
+            // itself with both rlib and dylib. We don't want to publicize
+            // the presence of a dylib for the standard library.
             //
             // At some point in the future, it would be nice to have a
             // first-class way of overriding or specifying crate-types.
@@ -294,9 +289,9 @@ impl UnitInterner {
             rustflags,
             rustdocflags,
             links_overrides,
+            artifact,
             is_std,
             dep_hash,
-            artifact,
             artifact_target_for_features,
             skip_non_compile_time_dep,
         });

@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
-use crate::util::data_structures::IndexMap;
-use crate::util::data_structures::IndexSet;
-use tracing::{instrument, trace};
+use cargo_util::collections::HashSet;
+use cargo_util::collections::IndexMap;
+use cargo_util::collections::IndexSet;
+use tracing::{debug, instrument, trace};
 
 use super::BuildContext;
 use super::unit::Unit;
@@ -46,46 +47,38 @@ impl UnusedDepState {
         }
 
         trace!("selected dep kinds: {:?}", bcx.selected_dep_kinds);
+        let normal_roots: HashSet<_> = roots
+            .iter()
+            .filter(|unit| {
+                matches!(
+                    unit.mode,
+                    CompileMode::Build | CompileMode::Check { test: false }
+                )
+            })
+            .map(|unit| (unit.pkg.package_id(), &unit.target, unit.kind))
+            .collect();
         let mut states = IndexMap::<_, IndexMap<_, DependenciesState>>::default();
         for root in roots.iter().chain(root_build_script_builds.iter()) {
             let pkg_id = root.pkg.package_id();
             let dep_kind = dep_kind_of(root);
             if !bcx.selected_dep_kinds.contains(dep_kind) {
-                trace!(
+                debug!(
                     "pkg {} v{} ({dep_kind:?}): ignoring unused deps due to non-exhaustive units",
                     pkg_id.name(),
                     pkg_id.version(),
                 );
                 continue;
             }
-            let sibling_targets = root.pkg.targets();
-            let siibling_lib_exists = || sibling_targets.iter().any(|target| target.is_lib());
-            let linkable_sibling_exists =
-                || sibling_targets.iter().any(|target| target.is_linkable());
-            let sibling_lib_present = || {
-                bcx.unit_graph.keys().any(|unit| {
-                    unit.pkg.package_id() == pkg_id
-                        && unit.target.is_lib()
-                        && matches!(
-                            unit.mode,
-                            CompileMode::Build | CompileMode::Check { test: false }
-                        )
-                })
-            };
             if dep_kind == DepKind::Normal
-                && !root.target.is_lib()
-                && siibling_lib_exists()
-                // don't bother walking all units if all libs are linkable
-                && !linkable_sibling_exists()
-                && !sibling_lib_present()
+                && root.pkg.targets().iter().any(|target| {
+                    (target.is_lib() || target.is_bin())
+                        && !normal_roots.contains(&(pkg_id, target, root.kind))
+                })
             {
-                // In some cases a lib target without an rlib isn't built,
-                // preventing any other normal dep from identifying unused deps,
-                // like bin and staticlib when running `cargo test`
-                //
-                // This would be messier if lib's supported `required-features`
-                trace!(
-                    "pkg {} v{} ({dep_kind:?}): ignoring unused deps due to the lib's build being skipped",
+                // A test build can omit a normal binary or a non-linkable library.
+                // Its unit test cannot tell us which dependencies are used outside cfg(test).
+                debug!(
+                    "pkg {} v{} ({dep_kind:?}): ignoring unused deps due to a missing normal root",
                     pkg_id.name(),
                     pkg_id.version(),
                 );
@@ -182,16 +175,12 @@ pub struct ExternState {
 
 fn dep_kind_of(unit: &Unit) -> DepKind {
     match unit.target.kind() {
-        TargetKind::Lib(_) => match unit.mode {
-            // To support lib.rs with #[cfg(test)] use foo_crate as _;
-            CompileMode::Test => DepKind::Development,
-            _ => DepKind::Normal,
-        },
-        TargetKind::Bin => DepKind::Normal,
-        TargetKind::Test => DepKind::Development,
-        TargetKind::Bench => DepKind::Development,
-        TargetKind::ExampleLib(_) => DepKind::Development,
-        TargetKind::ExampleBin => DepKind::Development,
+        TargetKind::Lib(_) | TargetKind::Bin if unit.mode.is_rustc_test() => DepKind::Development,
+        TargetKind::Lib(_) | TargetKind::Bin => DepKind::Normal,
+        TargetKind::Test
+        | TargetKind::Bench
+        | TargetKind::ExampleLib(_)
+        | TargetKind::ExampleBin => DepKind::Development,
         TargetKind::CustomBuild => DepKind::Build,
     }
 }

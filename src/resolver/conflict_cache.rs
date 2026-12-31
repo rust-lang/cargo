@@ -1,6 +1,6 @@
-use crate::util::data_structures::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
+use cargo_util::collections::{HashMap, HashSet};
 use tracing::trace;
 
 use super::types::ConflictMap;
@@ -203,7 +203,7 @@ impl ConflictCache {
         trace!(
             "{} = \"{}\" adding a skip {:?}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             con
         );
 

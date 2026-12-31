@@ -3,8 +3,8 @@
 //! # Example
 //!
 //! ```no_run
-//! use cargo_test_support::registry::Package;
 //! use cargo_test_support::project;
+//! use cargo_test_support::registry::Package;
 //! use cargo_test_support::str;
 //!
 //! // Publish package "a" depending on "b".
@@ -42,13 +42,6 @@
 //! // p.cargo("run").with_stdout_data(str!["24"]).run();
 //! ```
 
-use crate::git::repo;
-use crate::paths;
-use crate::publish::{create_index_line, write_to_index};
-use cargo_util::Sha256;
-use cargo_util::paths::append;
-use flate2::Compression;
-use flate2::write::GzEncoder;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::fs::{self, File};
@@ -56,8 +49,17 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
+
+use cargo_util::Sha256;
+use cargo_util::paths::append;
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use tar::{Builder, Header};
 use url::Url;
+
+use crate::git::repo;
+use crate::paths;
+use crate::publish::{create_index_line, write_to_index};
 
 /// Path to the local index for pseudo-crates.io.
 ///
@@ -207,11 +209,11 @@ impl RegistryBuilder {
             alternative: None,
             token: None,
             auth_required: false,
-            http_api: false,
             http_index: false,
+            http_api: false,
             api: true,
-            configure_registry: true,
             configure_token: true,
+            configure_registry: true,
             custom_responders: HashMap::new(),
             not_found_handler: Box::new(not_found),
             delayed_index_update: 0,
@@ -364,11 +366,11 @@ impl RegistryBuilder {
         };
 
         let registry = TestRegistry {
-            api_url,
-            index_url,
             server,
-            dl_url,
+            index_url,
             path: registry_path,
+            api_url,
+            dl_url,
             token,
         };
 
@@ -514,6 +516,7 @@ pub struct Package {
     deps: Vec<Dependency>,
     files: Vec<PackageFile>,
     yanked: bool,
+    availability: Option<serde_json::Value>,
     features: FeatureMap,
     local: bool,
     alternative: bool,
@@ -757,12 +760,12 @@ impl HttpServer {
             }
 
             let req = Request {
+                url,
+                method,
+                body,
                 authorization,
                 if_modified_since,
                 if_none_match,
-                method,
-                url,
-                body,
             };
             let response = self.route(&req);
             let buf = buf.get_mut();
@@ -893,9 +896,9 @@ impl HttpServer {
             return self.not_found(req);
         }
         return Response {
-            body: fs::read(&file).unwrap(),
             code: 200,
             headers: vec![],
+            body: fs::read(&file).unwrap(),
         };
     }
 
@@ -933,18 +936,18 @@ impl HttpServer {
 
             if any_match && all_match {
                 return Response {
-                    body: Vec::new(),
                     code: 304,
                     headers: vec![],
+                    body: Vec::new(),
                 };
             } else {
                 return Response {
-                    body: data,
                     code: 200,
                     headers: vec![
                         format!("ETag: \"{}\"", etag),
                         format!("Last-Modified: {}", last_modified),
                     ],
+                    body: data,
                 };
             }
         }
@@ -1045,6 +1048,7 @@ fn save_new_crate(
         &file_cksum,
         new_crate.features,
         false,
+        None,
         new_crate.links,
         new_crate.rust_version.as_deref(),
         None,
@@ -1055,6 +1059,11 @@ fn save_new_crate(
 }
 
 impl Package {
+    /// Registry index value for an explicitly available version.
+    pub const AVAILABLE: &str = "available";
+    /// Registry index value for an unavailable version.
+    pub const UNAVAILABLE: &str = "unavailable";
+
     /// Creates a new package builder.
     /// Call `publish()` to finalize and build the package.
     pub fn new(name: &str, vers: &str) -> Package {
@@ -1068,6 +1077,7 @@ impl Package {
             deps: Vec::new(),
             files: Vec::new(),
             yanked: false,
+            availability: None,
             features: BTreeMap::new(),
             local: false,
             alternative: false,
@@ -1222,6 +1232,12 @@ impl Package {
         self
     }
 
+    /// Sets the value of the "availability" field.
+    pub fn availability(&mut self, availability: impl Into<serde_json::Value>) -> &mut Package {
+        self.availability = Some(availability.into());
+        self
+    }
+
     /// Specifies `package.edition`
     pub fn edition(&mut self, edition: &str) -> &mut Package {
         self.edition = Some(edition.to_owned());
@@ -1358,6 +1374,7 @@ impl Package {
                 &cksum,
                 self.features.clone(),
                 self.yanked,
+                self.availability.clone(),
                 self.links.clone(),
                 self.rust_version.as_deref(),
                 self.pubtime.as_deref(),
@@ -1610,9 +1627,9 @@ impl Dependency {
             lib: false,
             target: None,
             features: Vec::new(),
+            registry: None,
             package: None,
             optional: false,
-            registry: None,
             default_features: true,
             public: false,
         }

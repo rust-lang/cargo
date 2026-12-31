@@ -7,10 +7,11 @@
 #![allow(clippy::disallowed_methods)]
 #![allow(clippy::print_stderr)]
 
-use flate2::{Compression, GzBuilder};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use flate2::{Compression, GzBuilder};
 
 fn main() {
     let force = std::env::args().any(|arg| arg == "-f");

@@ -2,12 +2,12 @@
 
 mod help;
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
-
 use cargo_test_support::basic_manifest;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 #[cargo_test]
 fn gated_stable_channel() {
@@ -42,8 +42,8 @@ fn no_logs() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [ERROR] no sessions found
-  |
-  = [NOTE] run build commands with `-Z build-analysis` to generate log files
+ |
+ = [NOTE] run build commands with `-Z build-analysis` to generate log files
 
 "#]])
         .run();
@@ -62,8 +62,8 @@ fn no_logs_in_workspace() {
         .with_status(101)
         .with_stderr_data(str![[r#"
 [ERROR] no sessions found for workspace at `[ROOT]/foo`
-  |
-  = [NOTE] run build commands with `-Z build-analysis` to generate log files
+ |
+ = [NOTE] run build commands with `-Z build-analysis` to generate log files
 
 "#]])
         .run();

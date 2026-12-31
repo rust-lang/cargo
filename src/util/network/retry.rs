@@ -41,13 +41,15 @@
 //! - <https://en.wikipedia.org/wiki/Exponential_backoff>
 //! - <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Retry-After>
 
+use std::cmp::min;
+use std::time::Duration;
+
+use anyhow::Error;
+use rand::RngExt;
+
 use crate::util::errors::{GitCliError, HttpNotSuccessful};
 use crate::util::network::http_async;
 use crate::{CargoResult, GlobalContext};
-use anyhow::Error;
-use rand::RngExt;
-use std::cmp::min;
-use std::time::Duration;
 
 /// State for managing retrying a network operation.
 pub struct Retry<'a> {
@@ -277,8 +279,9 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::maybe_spurious;
     use gix::error::ErrorExt;
+
+    use super::maybe_spurious;
 
     #[test]
     fn gitoxide_retry_classification_preserves_cancellation() {

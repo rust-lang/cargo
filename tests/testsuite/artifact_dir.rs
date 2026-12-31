@@ -4,10 +4,10 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-use crate::prelude::*;
-use cargo_test_support::sleep_ms;
 use cargo_test_support::str;
 use cargo_test_support::{basic_manifest, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn binary_with_debug() {
@@ -131,13 +131,7 @@ fn rlib_with_debug() {
         .arg("-Zunstable-options")
         .masquerade_as_nightly_cargo(&["artifact-dir"])
         .run();
-    check_dir_contents(
-        &p.root().join("out"),
-        &["libfoo.rlib"],
-        &["libfoo.rlib"],
-        &["libfoo.rlib"],
-        &["libfoo.rlib"],
-    );
+    assert!(!p.root().join("out").exists());
 }
 
 #[cargo_test]
@@ -228,8 +222,8 @@ foo
 "#]])
     .run();
 
-    sleep_ms(1000);
     p.change_file("src/main.rs", r#"fn main() { println!("bar") }"#);
+    p.root().join("src/main.rs").move_into_the_future();
 
     p.cargo("build --artifact-dir out")
         .arg("-Zunstable-options")

@@ -1,7 +1,9 @@
-use crate::manifest::RustVersion;
+use std::{borrow::Cow, collections::BTreeMap};
+
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::BTreeMap};
+
+use crate::manifest::RustVersion;
 
 /// A single line in the index representing a single version of a package.
 #[derive(Deserialize, Serialize)]
@@ -33,6 +35,27 @@ pub struct IndexPackage<'a> {
     /// This was added in 2014. Everything in the crates.io index has this set
     /// now, so this probably doesn't need to be an option anymore.
     pub yanked: Option<bool>,
+    /// The availability status of this package version (optional).
+    ///
+    /// If set to a value besides "available" or not present, Cargo skips this
+    /// version when choosing dependency versions. If the version is pinned
+    /// in a `Cargo.lock`, Cargo fails builds with an error explaining that
+    /// the version is unavailable.
+    ///
+    /// If omitted or null, Cargo treats this version as "available".
+    ///
+    /// For unavailable versions, a `.crate` file is not served from a registry's `dl` endpoint
+    /// while the package version is unavailable.
+    ///
+    /// The current values are:
+    /// * "unavailable": The registry does not serve this package version's
+    ///   `.crate` file from its `dl` endpoint. This may be temporary or permanent.
+    /// * "available": Available without restrictions.
+    ///
+    /// All unknown values are treated as "unavailable".
+    #[cfg_attr(feature = "unstable-schema", schemars(with = "Option<String>"))]
+    #[serde(default, skip_serializing_if = "is_available")]
+    pub availability: Option<serde_json::Value>,
     /// Native library name this package links to.
     ///
     /// Added early 2018 (see <https://github.com/rust-lang/cargo/pull/4978>),
@@ -87,6 +110,32 @@ pub struct IndexPackage<'a> {
     pub v: Option<u32>,
 }
 
+/// The known wire values of index entries' "availability" field.
+/// Unknown values fall back to "unavailable".
+#[derive(Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Availability {
+    #[default]
+    Available,
+    #[serde(other)]
+    Unavailable,
+}
+
+impl Availability {
+    pub const fn as_str(&self) -> &str {
+        match self {
+            Availability::Available => "available",
+            Availability::Unavailable => "unavailable",
+        }
+    }
+}
+
+fn is_available(value: &Option<serde_json::Value>) -> bool {
+    value
+        .as_ref()
+        .is_some_and(|value| value.as_str() == Some(Availability::Available.as_str()))
+}
+
 /// A dependency as encoded in the [`IndexPackage`] index JSON.
 #[derive(Deserialize, Serialize, Clone)]
 #[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
@@ -132,7 +181,7 @@ pub struct RegistryDependency<'a> {
 pub fn parse_pubtime(s: &str) -> Result<jiff::Timestamp, jiff::Error> {
     let dt = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%SZ", s)?;
     if s.len() == 20 {
-        let zoned = dt.to_zoned(jiff::tz::TimeZone::UTC)?;
+        let zoned = dt.to_zoned_datetime(jiff::tz::TimeZone::UTC)?;
         let timestamp = zoned.timestamp();
         Ok(timestamp)
     } else {
@@ -342,5 +391,24 @@ fn pubtime_format() {
         };
         let output = format_pubtime(parsed);
         snapbox::assert_data_eq!(output, expected);
+    }
+}
+
+#[test]
+fn availability_wire_values() {
+    let parse = |value: &str| serde_json::from_str::<Availability>(value).unwrap();
+
+    assert!(parse(r#""available""#) == Availability::Available);
+    assert!(parse(r#""unavailable""#) == Availability::Unavailable);
+    // Unknown values, including differently cased known ones, are unavailable.
+    assert!(parse(r#""Available""#) == Availability::Unavailable);
+    assert!(parse(r#""something-new""#) == Availability::Unavailable);
+
+    // `Serialize` agrees with `Availability::as_str`.
+    for availability in [Availability::Available, Availability::Unavailable] {
+        assert_eq!(
+            serde_json::to_string(&availability).unwrap(),
+            format!("\"{}\"", availability.as_str())
+        );
     }
 }

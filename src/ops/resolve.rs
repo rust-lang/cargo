@@ -55,6 +55,16 @@
 //! [source implementations]: crate::sources
 //! [`Downloads`]: crate::workspace::package::Downloads
 
+use std::rc::Rc;
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::paths;
+use cargo_util_schemas::core::PartialVersion;
+use cargo_util_terminal::report::Group;
+use cargo_util_terminal::report::Level;
+use tracing::{debug, trace};
+
 use crate::compiler::{CompileKind, RustcTargetData};
 use crate::context::FeatureUnification;
 use crate::ops;
@@ -69,7 +79,6 @@ use crate::sources::RecursivePathSource;
 use crate::util::CanonicalUrl;
 use crate::util::VersionReqMatchMode;
 use crate::util::cache_lock::CacheLockMode;
-use crate::util::data_structures::{HashMap, HashSet};
 use crate::util::errors::CargoResult;
 use crate::workspace::Dependency;
 use crate::workspace::GitReference;
@@ -81,13 +90,6 @@ use crate::workspace::SourceId;
 use crate::workspace::Workspace;
 use crate::workspace::registry::{LockedPatchDependency, PackageRegistry};
 use crate::workspace::summary::Summary;
-use anyhow::Context as _;
-use cargo_util::paths;
-use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::report::Group;
-use cargo_util_terminal::report::Level;
-use std::rc::Rc;
-use tracing::{debug, trace};
 
 /// Filter for keep using Package ID from previous lockfile.
 type Keep<'a> = &'a dyn Fn(&PackageId) -> bool;
@@ -478,9 +480,14 @@ pub fn resolve_with_previous<'gctx>(
 
         // Prefer to use anything in the previous lock file, aka we want to have conservative updates.
         let _span = tracing::span!(tracing::Level::TRACE, "prefer_package_id").entered();
-        for id in r.iter().filter(keep) {
-            debug!("attempting to prefer {}", id);
-            version_prefs.prefer_package_id(id);
+        for id in r.iter() {
+            if keep(&id) {
+                debug!("attempting to prefer {}", id);
+                version_prefs.prefer_package_id(id);
+            } else {
+                // It is free to change, but was in lock file, so still allow it.
+                version_prefs.allow_package_id(id);
+            }
         }
     }
 

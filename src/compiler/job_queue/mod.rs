@@ -113,8 +113,8 @@
 mod job;
 mod job_state;
 
-use crate::util::data_structures::{HashMap, HashSet};
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -123,13 +123,13 @@ use std::time::Duration;
 use std::{env, io};
 
 use anyhow::{Context as _, format_err};
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util_schemas::manifest::TomlDebugInfo;
+use cargo_util_terminal::Shell;
 use jobserver::{Acquired, HelperThread};
 use semver::Version;
 use tracing::{debug, trace};
 
-pub use self::job::Freshness::{self, Dirty, Fresh};
-pub use self::job::{Job, Work};
-pub use self::job_state::JobState;
 use super::BuildContext;
 use super::BuildRunner;
 use super::CompileMode;
@@ -152,7 +152,10 @@ use crate::util::machine_message::{self, Message as _};
 use crate::util::{self, internal};
 use crate::util::{DependencyQueue, GlobalContext, Progress, ProgressStyle, Queue};
 use crate::workspace::{PackageId, TargetKind};
-use cargo_util_terminal::Shell;
+
+pub use self::job::Freshness::{self, Dirty, Fresh};
+pub use self::job::{Job, Work};
+pub use self::job_state::JobState;
 
 /// This structure is backed by the `DependencyQueue` type and manages the
 /// queueing of compilation steps for each package. Packages enqueue units of
@@ -210,6 +213,8 @@ struct DrainState<'gctx> {
     /// How many jobs we've finished
     finished: usize,
     per_package_future_incompat_reports: Vec<FutureIncompatReportPackage>,
+
+    object_storage_outputs: BTreeSet<String>,
 }
 
 /// Count of warnings, used to print a summary after the job succeeds
@@ -392,6 +397,7 @@ enum Message {
     /// Peak resident set size (in bytes) of a unit's process, for `--timings`.
     PeakMemory(JobId, u64),
     UnusedExterns(JobId, std::collections::BTreeSet<InternedString>),
+    ObjectStorageOutput(String),
 }
 
 impl<'gctx> JobQueue<'gctx> {
@@ -525,6 +531,7 @@ impl<'gctx> JobQueue<'gctx> {
             ),
             finished: 0,
             per_package_future_incompat_reports: Vec::new(),
+            object_storage_outputs: build_runner.object_storage_outputs.clone(),
         };
 
         // Create a helper thread for acquiring jobserver tokens
@@ -767,6 +774,9 @@ impl<'gctx> DrainState<'gctx> {
             Message::PeakMemory(id, bytes) => {
                 self.timings.unit_peak_memory(build_runner, id, bytes);
             }
+            Message::ObjectStorageOutput(hash) => {
+                self.object_storage_outputs.insert(hash);
+            }
         }
 
         Ok(())
@@ -874,9 +884,13 @@ impl<'gctx> DrainState<'gctx> {
         } else {
             "optimized"
         });
-        if profile.debuginfo.is_turned_on() {
-            opt_type += " + debuginfo";
-        }
+        opt_type += match profile.debuginfo.into_inner() {
+            TomlDebugInfo::Full => " + full debuginfo",
+            TomlDebugInfo::Limited
+            | TomlDebugInfo::LineTablesOnly
+            | TomlDebugInfo::LineDirectivesOnly => " + partial debuginfo",
+            TomlDebugInfo::None => "",
+        };
 
         let time_elapsed = util::elapsed(build_runner.bcx.gctx.invocation_instant().elapsed());
         if let Err(e) = self
@@ -885,6 +899,15 @@ impl<'gctx> DrainState<'gctx> {
             .context("failed to render timing report")
         {
             self.handle_error(&mut build_runner.bcx.gctx.shell(), &mut errors, e);
+        }
+        if errors.count == 0
+            && self.queue.is_empty()
+            && self.pending_queue.is_empty()
+            && let Some(storage) = build_runner.files().shared_storage()
+        {
+            if let Err(err) = storage.save_build_outputs(&self.object_storage_outputs) {
+                debug!(?err, "failed to save object storage outputs");
+            }
         }
         if build_runner.bcx.build_config.emit_json() {
             let mut shell = build_runner.bcx.gctx.shell();
@@ -1137,8 +1160,11 @@ impl<'gctx> DrainState<'gctx> {
         if unit.is_local() {
             // Do not show this if there are any errors or no fixable warnings
             if let FixableWarnings::Positive(fixable) = count.fixable {
-                // `cargo fix` doesn't have an option for custom builds
-                if !unit.target.is_custom_build() {
+                // `cargo fix` doesn't have an option for custom builds or rustdoc
+                if !unit.target.is_custom_build()
+                    && !unit.mode.is_doc()
+                    && !unit.mode.is_doc_scrape()
+                {
                     // To make sure the correct command is shown for `clippy` we
                     // check if `RUSTC_WORKSPACE_WRAPPER` is set and pointing towards
                     // `clippy-driver`.

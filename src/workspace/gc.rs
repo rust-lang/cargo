@@ -19,14 +19,16 @@
 //! module documentation for an in-depth explanation of how global cache
 //! tracking works.
 
+use std::time::Duration;
+
+use anyhow::{Context as _, format_err};
+
 use crate::context::{CargoCacheConfig, GlobalCleanConfig};
 use crate::ops::CleanContext;
 use crate::util::cache_lock::{CacheLock, CacheLockMode};
 use crate::util::time_span::maybe_parse_time_span;
 use crate::workspace::global_cache_tracker::{self, GlobalCacheTracker};
 use crate::{CargoResult, GlobalContext};
-use anyhow::{Context as _, format_err};
-use std::time::Duration;
 
 /// Default max age to auto-clean extracted sources, which can be recovered
 /// without downloading anything.
@@ -110,6 +112,10 @@ pub struct GcOpts {
     pub max_git_size: Option<u64>,
     /// The `--max-download-size` CLI option.
     pub max_download_size: Option<u64>,
+
+    pub max_shared_storage_age: Option<Duration>,
+    /// The `--max-build-age` CLI option.
+    pub max_build_age: Option<Duration>,
 }
 
 impl GcOpts {
@@ -132,6 +138,11 @@ impl GcOpts {
             || self.max_crate_size.is_some()
             || self.max_git_size.is_some()
             || self.max_download_size.is_some()
+    }
+
+    /// Returns whether any shared storage cleaning options are set.
+    pub fn is_shared_storage_opt_set(&self) -> bool {
+        self.max_shared_storage_age.is_some()
     }
 
     /// Updates the `GcOpts` to incorporate the specified max download age.
@@ -281,7 +292,10 @@ impl<'a, 'gctx> Gc<'a, 'gctx> {
     /// Performs garbage collection based on the given options.
     pub fn gc(&mut self, clean_ctx: &mut CleanContext<'gctx>, gc_opts: &GcOpts) -> CargoResult<()> {
         self.global_cache_tracker.clean(clean_ctx, gc_opts)?;
-        // In the future, other gc operations go here, such as target cleaning.
+        if let Some(max_age) = gc_opts.max_build_age {
+            self.global_cache_tracker
+                .clean_workspace_builds(clean_ctx, max_age)?;
+        }
         Ok(())
     }
 }

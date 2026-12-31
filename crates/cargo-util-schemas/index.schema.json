@@ -54,6 +54,14 @@
         "null"
       ]
     },
+    "availability": {
+      "description": "The availability status of this package version (optional).\n\nIf set to a value besides \"available\" or not present, Cargo skips this\nversion when choosing dependency versions. If the version is pinned\nin a `Cargo.lock`, Cargo fails builds with an error explaining that\nthe version is unavailable.\n\nIf omitted or null, Cargo treats this version as \"available\".\n\nFor unavailable versions, a `.crate` file is not served from a registry's `dl` endpoint\nwhile the package version is unavailable.\n\nThe current values are:\n* \"unavailable\": The registry does not serve this package version's\n  `.crate` file from its `dl` endpoint. This may be temporary or permanent.\n* \"available\": Available without restrictions.\n\nAll unknown values are treated as \"unavailable\".",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
     "links": {
       "description": "Native library name this package links to.\n\nAdded early 2018 (see <https://github.com/rust-lang/cargo/pull/4978>),\ncan be `None` if published before then.",
       "type": [

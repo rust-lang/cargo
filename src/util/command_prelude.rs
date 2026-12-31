@@ -1,15 +1,32 @@
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
+use std::path::PathBuf;
+
+use anyhow::bail;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::collections::{IndexMap, IndexSet};
+use cargo_util::paths;
+use cargo_util_schemas::manifest::ProfileName;
+use cargo_util_schemas::manifest::RegistryName;
+use cargo_util_terminal::report::Level;
+use clap::builder::PossibleValuesParser;
+use clap::builder::UnknownArgumentValueParser;
+use clap_complete::ArgValueCandidates;
+use itertools::Itertools;
+use semver::Version;
+
+use super::IntoUrl;
 use crate::CargoResult;
 use crate::compiler::{BuildConfig, CompileKind, MessageFormat, RustcTargetData};
+use crate::context::JobsConfig;
 use crate::context::VersionControl;
 use crate::ops::registry::RegistryOrIndex;
 use crate::ops::{self, CompileFilter, CompileOptions, NewOptions, Packages};
 use crate::resolver::{CliFeatures, ForceAllTargets, HasDevUnits};
-use crate::util::data_structures::{HashMap, HashSet};
-use crate::util::data_structures::{IndexMap, IndexSet};
 use crate::util::important_paths::find_root_manifest_for_wd;
 use crate::util::interning::InternedString;
 use crate::util::is_rustup;
-use crate::util::restricted_names;
 use crate::util::{
     print_available_benches, print_available_binaries, print_available_examples,
     print_available_packages, print_available_tests,
@@ -17,31 +34,12 @@ use crate::util::{
 use crate::workspace::Dependency;
 use crate::workspace::parser::is_embedded;
 use crate::workspace::{Edition, Package, TargetKind, Workspace, profiles::Profiles};
-use anyhow::bail;
-use cargo_util::paths;
-use cargo_util_schemas::manifest::ProfileName;
-use cargo_util_schemas::manifest::RegistryName;
-use cargo_util_schemas::manifest::StringOrVec;
-use cargo_util_terminal as shell;
-use clap::builder::PossibleValuesParser;
-use clap::builder::UnknownArgumentValueParser;
-use clap_complete::ArgValueCandidates;
-use home::cargo_home_with_cwd;
-use itertools::Itertools;
-use semver::Version;
-use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
-use std::path::Path;
-use std::path::PathBuf;
+
+pub use clap::Command;
+pub use clap::{Arg, ArgAction, ArgMatches, value_parser};
 
 pub use crate::compiler::UserIntent;
 pub use crate::{CliError, CliResult, GlobalContext};
-pub use clap::{Arg, ArgAction, ArgMatches, value_parser};
-
-pub use clap::Command;
-
-use super::IntoUrl;
-use crate::context::JobsConfig;
 
 pub mod heading {
     pub const PACKAGE_SELECTION: &str = "Package Selection";
@@ -49,6 +47,10 @@ pub mod heading {
     pub const FEATURE_SELECTION: &str = "Feature Selection";
     pub const COMPILATION_OPTIONS: &str = "Compilation Options";
     pub const MANIFEST_OPTIONS: &str = "Manifest Options";
+}
+
+pub mod group {
+    pub const PROFILE: &str = "PROFILE";
 }
 
 pub trait CommandExt: Sized {
@@ -154,24 +156,6 @@ pub trait CommandExt: Sized {
         let msg = "use `--no-fail-fast` to run as many tests as possible regardless of failure";
         let value_parser = UnknownArgumentValueParser::suggest(msg);
         self._arg(flag("keep-going", "").value_parser(value_parser).hide(true))
-    }
-
-    fn arg_redundant_default_mode(
-        self,
-        default_mode: &'static str,
-        command: &'static str,
-        supported_mode: &'static str,
-    ) -> Self {
-        let msg = format!(
-            "`--{default_mode}` is the default for `cargo {command}`; instead `--{supported_mode}` is supported"
-        );
-        let value_parser = UnknownArgumentValueParser::suggest(msg);
-        self._arg(
-            flag(default_mode, "")
-                .conflicts_with("profile")
-                .value_parser(value_parser)
-                .hide(true),
-        )
     }
 
     fn arg_targets_all(
@@ -306,7 +290,15 @@ pub trait CommandExt: Sized {
         self._arg(
             flag("release", release)
                 .short('r')
-                .conflicts_with("profile")
+                .group(group::PROFILE)
+                .help_heading(heading::COMPILATION_OPTIONS),
+        )
+    }
+
+    fn arg_debug(self, debug: &'static str) -> Self {
+        self._arg(
+            flag("debug", debug)
+                .group(group::PROFILE)
                 .help_heading(heading::COMPILATION_OPTIONS),
         )
     }
@@ -315,6 +307,7 @@ pub trait CommandExt: Sized {
         self._arg(
             opt("profile", profile)
                 .value_name("PROFILE-NAME")
+                .group(group::PROFILE)
                 .help_heading(heading::COMPILATION_OPTIONS)
                 .add(clap_complete::ArgValueCandidates::new(|| {
                     let candidates = get_profile_candidates();
@@ -896,7 +889,7 @@ Run `{cmd}` to see possible targets."
     ) -> CargoResult<CompileOptions> {
         let mut compile_opts = self.compile_options(gctx, intent, workspace, profile_checking)?;
         let spec = self._values_of("package");
-        if spec.iter().any(restricted_names::is_glob_pattern) {
+        if spec.iter().any(cargo_util::is_glob_pattern) {
             anyhow::bail!("glob patterns on package selection are not supported.")
         }
         compile_opts.spec = Packages::Packages(spec);
@@ -1476,9 +1469,8 @@ pub fn get_direct_dependencies_pkg_name_candidates() -> Vec<clap_complete::Compl
 }
 
 fn get_dependencies_from_metadata() -> CargoResult<(Vec<Dependency>, Vec<Dependency>)> {
-    let cwd = std::env::current_dir()?;
-    let gctx = GlobalContext::new(shell::Shell::new(), cwd.clone(), cargo_home_with_cwd(&cwd)?);
-    let ws = Workspace::new(&find_root_manifest_for_wd(&cwd)?, &gctx)?;
+    let gctx = GlobalContext::default()?;
+    let ws = Workspace::new(&find_root_manifest_for_wd(gctx.cwd())?, &gctx)?;
     let current_package = ws.current().ok();
 
     let current_package_dependencies = ws
@@ -1501,8 +1493,7 @@ fn get_dependencies_from_metadata() -> CargoResult<(Vec<Dependency>, Vec<Depende
 }
 
 pub fn new_gctx_for_completions() -> CargoResult<GlobalContext> {
-    let cwd = std::env::current_dir()?;
-    let mut gctx = GlobalContext::new(shell::Shell::new(), cwd.clone(), cargo_home_with_cwd(&cwd)?);
+    let mut gctx = GlobalContext::default()?;
 
     let verbose = 0;
     let quiet = true;
@@ -1540,9 +1531,17 @@ pub fn ignore_unknown<T: Default>(r: Result<T, clap::parser::MatchesError>) -> T
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-pub enum CommandInfo {
-    BuiltIn { about: Option<String> },
-    External { path: PathBuf },
-    Alias { target: StringOrVec },
+/// Warns that an occurrence of a flag without a value is ignored.
+pub fn warn_ignored_zero_values(gctx: &GlobalContext, name: &str) -> CargoResult<()> {
+    gctx.shell().print_report(
+        &[Level::WARNING
+            .secondary_title(format!("`--{name}` without a value is ignored"))
+            .elements([
+                Level::NOTE.message(
+                    "this was previously accepted but will become a hard error in the future",
+                ),
+                Level::HELP.message(format!("pass a value to `--{name}` or remove it")),
+            ])],
+        false,
+    )
 }

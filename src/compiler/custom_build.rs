@@ -31,26 +31,28 @@
 //! [`CompileMode::RunCustomBuild`]: crate::compiler::CompileMode::RunCustomBuild
 //! [instructions]: https://doc.rust-lang.org/cargo/reference/build-scripts.html#outputs-of-the-build-script
 
-use super::{BuildRunner, Job, Unit, Work, fingerprint, get_dynamic_search_path};
-use crate::compiler::CompileMode;
-use crate::compiler::artifact;
-use crate::compiler::build_runner::UnitHash;
-use crate::compiler::job_queue::JobState;
-use crate::util::data_structures::HashMap;
-use crate::util::data_structures::HashSet;
-use crate::util::errors::CargoResult;
-use crate::util::internal;
-use crate::util::machine_message::{self, Message};
-use crate::workspace::{PackageId, Target, profiles::ProfileRoot};
-use anyhow::{Context as _, bail};
-use cargo_platform::Cfg;
-use cargo_util::paths;
-use cargo_util_schemas::manifest::RustVersion;
 use std::collections::BTreeSet;
 use std::collections::hash_map::Entry;
 use std::path::{Path, PathBuf};
 use std::str;
 use std::sync::{Arc, Mutex};
+
+use anyhow::{Context as _, bail};
+use cargo_platform::Cfg;
+use cargo_util::collections::HashMap;
+use cargo_util::collections::HashSet;
+use cargo_util::paths;
+use cargo_util_schemas::manifest::RustVersion;
+
+use super::{BuildRunner, Job, Unit, Work, fingerprint, get_dynamic_search_path};
+use crate::compiler::CompileMode;
+use crate::compiler::artifact;
+use crate::compiler::build_runner::UnitHash;
+use crate::compiler::job_queue::JobState;
+use crate::util::errors::CargoResult;
+use crate::util::internal;
+use crate::util::machine_message::{self, Message};
+use crate::workspace::{PackageId, Target, profiles::ProfileRoot};
 
 /// A build script instruction that tells Cargo to display an error after the
 /// build script has finished running. Read [the doc] for more.
@@ -340,22 +342,14 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
         .expect("running a script not depending on an actual script");
     let script_dir = build_runner.files().build_script_dir(build_script_unit);
 
-    let script_out_dir = if bcx.gctx.cli_unstable().build_dir_new_layout {
-        build_runner.files().out_dir_new_layout(unit)
-    } else {
-        build_runner.files().build_script_out_dir(unit)
-    };
+    let script_out_dir = build_runner.files().out_dir(unit);
 
     if let Some(deps) = unit.pkg.manifest().metabuild() {
         prepare_metabuild(build_runner, build_script_unit, deps)?;
     }
 
     // Building the command to execute
-    let bin_name = if bcx.gctx.cli_unstable().build_dir_new_layout {
-        unit.target.crate_name()
-    } else {
-        unit.target.name().to_string()
-    };
+    let bin_name = unit.target.crate_name();
     let to_exec = script_dir.join(bin_name);
 
     // Start preparing the process to execute, starting out with some
@@ -505,6 +499,7 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
     let build_script_outputs = Arc::clone(&build_runner.build_script_outputs);
     let id = unit.pkg.package_id();
     let run_files = BuildScriptRunFiles::for_unit(build_runner, unit);
+    let timestamp_file = build_runner.files().timestamp_file(unit);
     let host_target_root = build_runner.files().host_dest().map(|v| v.to_path_buf());
     let all = (
         id,
@@ -597,7 +592,7 @@ fn build_work(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResul
 
         // And now finally, run the build command itself!
         state.running(&cmd);
-        let timestamp = paths::set_invocation_time(&run_files.root)?;
+        let timestamp = paths::set_invocation_time(&timestamp_file)?;
         let prefix = format!("[{} {}] ", id.name(), id.version());
         let mut log_messages_in_case_of_panic = Vec::new();
         let span = tracing::debug_span!("build_script", process = cmd.to_string());
@@ -1390,11 +1385,7 @@ fn prev_build_output(
     build_runner: &mut BuildRunner<'_, '_>,
     unit: &Unit,
 ) -> (Option<BuildOutput>, PathBuf) {
-    let script_out_dir = if build_runner.bcx.gctx.cli_unstable().build_dir_new_layout {
-        build_runner.files().out_dir_new_layout(unit)
-    } else {
-        build_runner.files().build_script_out_dir(unit)
-    };
+    let script_out_dir = build_runner.files().out_dir(unit);
     let run_files = BuildScriptRunFiles::for_unit(build_runner, unit);
 
     let prev_script_out_dir = paths::read_bytes(&run_files.root_output)
@@ -1467,11 +1458,7 @@ struct BuildScriptRunFiles {
 impl BuildScriptRunFiles {
     pub fn for_unit(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> Self {
         let root = build_runner.files().build_script_run_dir(unit);
-        let stdout = if build_runner.bcx.gctx.cli_unstable().build_dir_new_layout {
-            root.join("stdout")
-        } else {
-            root.join("output")
-        };
+        let stdout = root.join("stdout");
         let stderr = root.join("stderr");
         let root_output = root.join("root-output");
         Self {

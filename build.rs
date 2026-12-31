@@ -1,6 +1,7 @@
-use build_rs::{input, output};
 use std::path::Path;
 use std::process::Command;
+
+use build_rs::{input, output};
 
 fn main() {
     commit_info();

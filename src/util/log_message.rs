@@ -18,6 +18,7 @@ use crate::compiler::fingerprint::DirtyReason;
 /// Each variant represents a different type of event.
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(tag = "reason", rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum LogMessage {
     /// Emitted when a build starts.
     BuildStarted {
@@ -159,6 +160,9 @@ pub enum LogMessage {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<DirtyReason>,
     },
+    /// An event type this version of Cargo does not recognize.
+    #[serde(other)]
+    Unknown,
 }
 
 /// Cargo target information.

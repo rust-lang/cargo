@@ -1,12 +1,13 @@
 //! Support for the permanently unstable `-Zfix-edition` flag.
 
+use toml_edit::{Formatted, Item, Value};
+
 use super::{EditionFixMode, FixOptions};
 use crate::ops;
 use crate::workspace::editor::manifest::LocalManifest;
 use crate::workspace::features::{Edition, FixEdition};
 use crate::workspace::{Package, Workspace};
 use crate::{CargoResult, GlobalContext};
-use toml_edit::{Formatted, Item, Value};
 
 /// Performs the actions for the `-Zfix-edition` flag.
 pub fn fix_edition(

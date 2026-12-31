@@ -1,9 +1,10 @@
 //! Utilities to help with working with sqlite.
 
-use crate::CargoResult;
-use crate::util::interning::InternedString;
 use rusqlite::types::{FromSql, FromSqlError, ToSql, ToSqlOutput};
 use rusqlite::{Connection, TransactionBehavior};
+
+use crate::CargoResult;
+use crate::util::interning::InternedString;
 
 impl FromSql for InternedString {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> Result<Self, FromSqlError> {

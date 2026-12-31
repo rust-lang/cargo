@@ -40,6 +40,8 @@ they have `required-features` that are missing.
 
 {{> options-target-tuple }}
 
+{{> options-debug }}
+
 {{> options-release }}
 
 {{> options-profile-legacy-check }}

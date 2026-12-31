@@ -1,9 +1,18 @@
-use crate::util::data_structures::HashMap;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{env, fmt, fs};
+
+use anyhow::{Context as _, bail};
+use cargo_util::collections::HashMap;
+use cargo_util::paths;
+use cargo_util_schemas::core::PartialVersion;
+use cargo_util_terminal::report::Level;
+use itertools::Itertools;
+use semver::VersionReq;
+use tempfile::Builder as TempFileBuilder;
+use tracing::debug;
 
 use crate::compiler::{CompileKind, DefaultExecutor, Executor, UnitOutput};
 use crate::context::FeatureUnification;
@@ -13,17 +22,9 @@ use crate::sources::source::Source;
 use crate::sources::{GitSource, PathSource, SourceConfigMap};
 use crate::util::errors::CargoResult;
 use crate::util::{Filesystem, GlobalContext, Rustc};
+use crate::workspace::global_cache_tracker::WorkspaceBuildKind;
 use crate::workspace::{Dependency, Edition, Package, PackageId, SourceId, Target, Workspace};
 use crate::{drop_println, ops};
-
-use anyhow::{Context as _, bail};
-use cargo_util::paths;
-use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::report::Level;
-use itertools::Itertools;
-use semver::VersionReq;
-use tempfile::Builder as TempFileBuilder;
-use tracing::debug;
 
 struct Transaction {
     bins: Vec<PathBuf>,
@@ -392,7 +393,28 @@ impl<'gctx> InstallablePackage<'gctx> {
 
         let exec: Arc<dyn Executor> = Arc::new(DefaultExecutor);
         self.opts.build_config.dry_run = dry_run;
-        let compile = ops::compile_with_exec(&self.ws, &self.opts, &exec).with_context(|| {
+        let compile = match &td_opt {
+            // GC does not need the temporary target directory: a successful
+            // install removes it, and the OS cleans up what a failed install
+            // leaves. A build directory from `build.build-dir` stays, so it
+            // is still recorded.
+            Some(td) => {
+                if self.ws.build_dir().as_path_unlocked() != td.path() {
+                    self.gctx
+                        .deferred_global_last_use()?
+                        .mark_workspace_dir_used(
+                            &self.ws,
+                            WorkspaceBuildKind::Build,
+                            self.ws.build_dir(),
+                        );
+                }
+                ops::cargo_compile::compile_without_workspace_build_tracking(
+                    &self.ws, &self.opts, &exec,
+                )
+            }
+            None => ops::compile_with_exec(&self.ws, &self.opts, &exec),
+        }
+        .with_context(|| {
             if let Some(td) = td_opt.take() {
                 // preserve the temporary directory, so the user can inspect it
                 drop(td.keep());
@@ -707,7 +729,7 @@ Consider enabling some of the needed features by passing, e.g., `--features=\"{e
 
 pub fn install(
     gctx: &GlobalContext,
-    root: Option<&str>,
+    root: Filesystem,
     krates: Vec<(String, Option<VersionReq>)>,
     source_id: SourceId,
     from_cwd: bool,
@@ -716,7 +738,6 @@ pub fn install(
     no_track: bool,
     dry_run: bool,
 ) -> CargoResult<()> {
-    let root = resolve_root(root, gctx)?;
     // Normalize to absolute path for consistency throughout.
     // See: https://github.com/rust-lang/cargo/issues/16023
     let dst = root.join("bin").into_path_unlocked();
@@ -892,7 +913,7 @@ fn installed_exact_package(
     dst: &Path,
     force: bool,
 ) -> CargoResult<Option<Package>> {
-    if !dep.version_req().is_exact() {
+    if !dep.is_exact() {
         // If the version isn't exact, we may need to update the registry and look for a newer
         // version - we can't know if the package is installed without doing so.
         return Ok(None);
@@ -939,9 +960,8 @@ fn make_ws_rustc_target<'gctx>(
 }
 
 /// Display a list of installed binaries.
-pub fn install_list(dst: Option<&str>, gctx: &GlobalContext) -> CargoResult<()> {
-    let root = resolve_root(dst, gctx)?;
-    let tracker = InstallTracker::load(gctx, &root)?;
+pub fn install_list(root: &Filesystem, gctx: &GlobalContext) -> CargoResult<()> {
+    let tracker = InstallTracker::load(gctx, root)?;
     for (k, v) in tracker.all_installed_bins() {
         drop_println!(gctx, "{}:", k);
         for bin in v {

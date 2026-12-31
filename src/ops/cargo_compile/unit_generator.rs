@@ -1,7 +1,12 @@
-use crate::util::data_structures::{HashMap, HashSet};
 use std::cell::RefCell;
 use std::fmt::Write;
 
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util::is_glob_pattern;
+
+use super::Packages;
+use super::compile_filter::{CompileFilter, FilterRule, LibRule};
+use super::packages::build_glob;
 use crate::compiler::DepKindSet;
 use crate::compiler::UserIntent;
 use crate::compiler::rustdoc::RustdocScrapeExamples;
@@ -10,16 +15,11 @@ use crate::compiler::{CompileKind, CompileMode, Unit};
 use crate::compiler::{RustcTargetData, UnitInterner};
 use crate::resolver::features::{self, FeaturesFor};
 use crate::resolver::{ForceAllTargets, HasDevUnits, Resolve};
-use crate::util::restricted_names::is_glob_pattern;
 use crate::util::{CargoResult, closest_msg};
 use crate::workspace::Workspace;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::profiles::{Profiles, UnitFor};
 use crate::workspace::{FeatureValue, Package, PackageSet, Summary, Target};
-
-use super::Packages;
-use super::compile_filter::{CompileFilter, FilterRule, LibRule};
-use super::packages::build_glob;
 
 /// A proposed target.
 ///
@@ -430,7 +430,7 @@ impl<'a> UnitGenerator<'a, '_> {
                     let mut libs = Vec::new();
                     let compile_mode = to_compile_mode(self.intent);
                     for proposal in self.filter_targets(Target::is_lib, false, compile_mode) {
-                        let Proposal { target, pkg, .. } = proposal;
+                        let Proposal { pkg, target, .. } = proposal;
                         if matches!(self.intent, UserIntent::Doctest) && !target.doctestable() {
                             let types = target.rustc_crate_types();
                             let types_str: Vec<&str> = types.iter().map(|t| t.as_str()).collect();

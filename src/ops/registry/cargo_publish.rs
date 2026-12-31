@@ -2,7 +2,6 @@
 //!
 //! [1]: https://doc.rust-lang.org/nightly/cargo/reference/registry-web-api.html#publish
 
-use crate::util::data_structures::HashMap;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -14,6 +13,7 @@ use anyhow::Context as _;
 use anyhow::bail;
 use cargo_credential::Operation;
 use cargo_credential::Secret;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use cargo_util_terminal::report::Level;
 use crates_io::NewCrate;
@@ -21,6 +21,7 @@ use crates_io::NewCrateDependency;
 use crates_io::Registry;
 use itertools::Itertools;
 
+use super::super::check_dep_has_version;
 use crate::CargoResult;
 use crate::GlobalContext;
 use crate::context::JobsConfig;
@@ -32,6 +33,7 @@ use crate::ops::registry::RegistryClient;
 use crate::ops::registry::RegistrySourceIds;
 use crate::resolver::CliFeatures;
 use crate::sources::CRATES_IO_REGISTRY;
+use crate::sources::IndexSummary;
 use crate::sources::RegistrySource;
 use crate::sources::SourceConfigMap;
 use crate::sources::source::QueryKind;
@@ -52,8 +54,6 @@ use crate::workspace::Workspace;
 use crate::workspace::dependency::DepKind;
 use crate::workspace::manifest::ManifestMetadata;
 use crate::workspace::parser::prepare_for_publish;
-
-use super::super::check_dep_has_version;
 
 pub struct PublishOpts<'gctx> {
     pub gctx: &'gctx GlobalContext,
@@ -163,18 +163,18 @@ pub fn publish(ws: &Workspace<'_>, opts: &PublishOpts<'_>) -> CargoResult<()> {
         ws,
         &PackageOpts {
             gctx: opts.gctx,
-            verify: opts.verify,
             list: false,
             fmt: ops::PackageMessageFormat::Human,
             check_metadata: true,
             allow_dirty: opts.allow_dirty,
             include_lockfile: true,
+            verify: opts.verify,
+            jobs: opts.jobs.clone(),
+            keep_going: opts.keep_going,
             // `package_with_dep_graph` ignores this field in favor of
             // the already-resolved list of packages
             to_package: ops::Packages::Default,
             targets: opts.targets.clone(),
-            jobs: opts.jobs.clone(),
-            keep_going: opts.keep_going,
             cli_features: opts.cli_features.clone(),
             reg_or_index: reg_or_index.clone(),
             dry_run: opts.dry_run,
@@ -442,9 +442,26 @@ fn poll_one_package(
 ) -> CargoResult<bool> {
     let version_req = format!("={}", pkg_id.version());
     let query = Dependency::parse(pkg_id.name(), Some(&version_req), registry_src)?;
-    // Exact to avoid returning all for path/git
-    let summaries = crate::util::block_on(source.query_vec(&query, QueryKind::Exact))?;
-    Ok(!summaries.is_empty())
+    // Query rejected versions in case a package is published as unavailable
+    // Our query is exact match, but the dyn Source might still return other package identities under RejectedVersions
+    let summaries = crate::util::block_on(source.query_vec(&query, QueryKind::RejectedVersions))?;
+    // Include build metadata when filtering summaries, registries might not properly enforce uniqueness across metadata
+    let published_id = pkg_id.with_source_id(registry_src);
+    summaries
+        .iter()
+        .filter(|s| s.package_id() == published_id)
+        // We would expect only one result, but stay resilient against invalid rows
+        .find_map(|s| match s {
+            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) => Some(Ok(true)),
+            IndexSummary::Unavailable(_) => Some(Err(crate::util::internal(format!(
+                "{}@{} was uploaded, but marked as unavailable by {}",
+                pkg_id.name(),
+                pkg_id.version(),
+                source.source_id().to_string()
+            )))),
+            _ => None,
+        })
+        .unwrap_or(Ok(false))
 }
 
 fn verify_unpublished(
@@ -459,8 +476,16 @@ fn verify_unpublished(
         Some(&pkg.version().to_exact_req().to_string()),
         source_ids.replacement,
     )?;
-    let duplicate_query = crate::util::block_on(source.query_vec(&query, QueryKind::Exact))?;
-    if !duplicate_query.is_empty() {
+
+    let duplicate_query =
+        crate::util::block_on(source.query_vec(&query, QueryKind::RejectedVersions))?;
+    let already_published = duplicate_query.iter().any(|vers| {
+        matches!(
+            vers,
+            IndexSummary::Candidate(_) | IndexSummary::Yanked(_) | IndexSummary::Unavailable(_)
+        )
+    });
+    if already_published {
         // Move the registry error earlier in the publish process.
         // Since dry-run wouldn't talk to the registry to get the error, we downgrade it to a
         // warning.
@@ -553,7 +578,7 @@ pub(crate) fn prepare_transmit(
                 default_features: dep.uses_default_features(),
                 name: dep.package_name().to_string(),
                 features: dep.features().iter().map(|s| s.to_string()).collect(),
-                version_req: dep.version_req().to_string(),
+                version_req: dep.version_req_display().to_string(),
                 target: dep.platform().map(|s| s.to_string()),
                 kind: match dep.kind() {
                     DepKind::Normal => "normal",
@@ -580,15 +605,15 @@ pub(crate) fn prepare_transmit(
     let manifest = publish_pkg.manifest();
     let ManifestMetadata {
         ref authors,
-        ref description,
-        ref homepage,
-        ref documentation,
         ref keywords,
-        ref readme,
-        ref repository,
+        ref categories,
         ref license,
         ref license_file,
-        ref categories,
+        ref description,
+        ref readme,
+        ref homepage,
+        ref repository,
+        ref documentation,
         ref badges,
         ref links,
         ref rust_version,
@@ -901,13 +926,12 @@ fn validate_registry(pkgs: &[&Package], reg_or_index: Option<&RegistryOrIndex>) 
 
 #[cfg(test)]
 mod tests {
+    use super::PublishPlan;
     use crate::{
         sources::CRATES_IO_INDEX,
         util::{Graph, IntoUrl},
         workspace::{PackageId, SourceId},
     };
-
-    use super::PublishPlan;
 
     fn pkg_id(name: &str) -> PackageId {
         let loc = CRATES_IO_INDEX.into_url().unwrap();

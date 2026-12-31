@@ -1,6 +1,5 @@
 //! Tests for config settings.
 
-use cargo::util::data_structures::HashMap;
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fs;
@@ -8,20 +7,24 @@ use std::io;
 use std::os;
 use std::path::{Path, PathBuf};
 
-use crate::prelude::*;
 use cargo::CargoResult;
 use cargo::context::RegistryConfig;
 use cargo::context::Value;
-use cargo::context::{self, Definition, GlobalContext, JobsConfig, SslVersionConfig, StringList};
+use cargo::context::{
+    self, Definition, GlobalContext, JobsConfig, Scope, SslVersionConfig, StringList,
+};
 use cargo::workspace::PackageIdSpec;
 use cargo::workspace::features::{GitFeatures, GitoxideFeatures};
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::str;
 use cargo_test_support::{paths, project, project_in_home, symlink_supported, t};
+use cargo_util::collections::HashMap;
 use cargo_util_schemas::manifest::TomlTrimPaths;
 use cargo_util_schemas::manifest::{self as cargo_toml, TomlDebugInfo, VecStringOrBool as VSOB};
 use cargo_util_terminal::Shell;
 use serde::Deserialize;
+
+use crate::prelude::*;
 
 /// Helper for constructing a `GlobalContext` object.
 pub struct GlobalContextBuilder {
@@ -39,8 +42,8 @@ impl GlobalContextBuilder {
             env: HashMap::default(),
             unstable: Vec::new(),
             config_args: Vec::new(),
-            root: None,
             cwd: None,
+            root: None,
             enable_nightly_features: false,
         }
     }
@@ -294,8 +297,8 @@ f1 = 1
     let output = read_output(gctx);
     let expected = str![[r#"
 [WARNING] `[ROOT]/.cargo/config` is deprecated in favor of `config.toml`
-  |
-  = [HELP] if you need to support cargo 1.38 or earlier, you can symlink `config` to `config.toml`
+ |
+ = [HELP] if you need to support cargo 1.38 or earlier, you can symlink `config` to `config.toml`
 
 "#]];
     assert_e2e().eq(&output, expected);
@@ -315,8 +318,8 @@ f1 = 1
     p.cargo("-vV")
         .with_stderr_data(str![[r#"
 [WARNING] `[ROOT]/home/.cargo/config` is deprecated in favor of `config.toml`
-  |
-  = [HELP] if you need to support cargo 1.38 or earlier, you can symlink `config` to `config.toml`
+ |
+ = [HELP] if you need to support cargo 1.38 or earlier, you can symlink `config` to `config.toml`
 
 "#]])
         .run();
@@ -653,10 +656,10 @@ Caused by:
     assert_error(
         gctx.unwrap_err(),
         str![[r#"
-failed to merge key `a` between [ROOT]/.cargo/config.toml and --config cli option
+failed to merge key `a` between --config cli option and [ROOT]/.cargo/config.toml
 
 Caused by:
-  failed to merge config value from `--config cli option` into `[ROOT]/.cargo/config.toml`: expected boolean, but found array
+  failed to merge config value from `[ROOT]/.cargo/config.toml` into `--config cli option`: expected array, but found boolean
 "#]],
     );
 
@@ -1038,33 +1041,33 @@ abs = '{}'
         .build();
 
     assert_eq!(
-        gctx.get::<context::ConfigRelativePath>(["p1"])
+        gctx.get::<context::ConfigRootRelativePath>(["p1"])
             .unwrap()
-            .resolve_path(&gctx),
+            .resolve(gctx.cwd()),
         paths::root().join("foo/bar")
     );
     assert_eq!(
-        gctx.get::<context::ConfigRelativePath>(["p2"])
+        gctx.get::<context::ConfigRootRelativePath>(["p2"])
             .unwrap()
-            .resolve_path(&gctx),
+            .resolve(gctx.cwd()),
         paths::root().join("../abc")
     );
     assert_eq!(
-        gctx.get::<context::ConfigRelativePath>(["p3"])
+        gctx.get::<context::ConfigRootRelativePath>(["p3"])
             .unwrap()
-            .resolve_path(&gctx),
+            .resolve(gctx.cwd()),
         paths::root().join("d/e")
     );
     assert_eq!(
-        gctx.get::<context::ConfigRelativePath>(["abs"])
+        gctx.get::<context::ConfigRootRelativePath>(["abs"])
             .unwrap()
-            .resolve_path(&gctx),
+            .resolve(gctx.cwd()),
         paths::home()
     );
     assert_eq!(
-        gctx.get::<context::ConfigRelativePath>(["epath"])
+        gctx.get::<context::ConfigRootRelativePath>(["epath"])
             .unwrap()
-            .resolve_path(&gctx),
+            .resolve(gctx.cwd()),
         paths::root().join("a/b")
     );
 }
@@ -1344,9 +1347,6 @@ fn table_merge_failure() {
         gctx.get::<Table>(["table"]).unwrap_err(),
         str![[r#"
 could not load Cargo configuration
-
-Caused by:
-  failed to merge configuration at `[ROOT]/.cargo/config.toml`
 
 Caused by:
   failed to merge key `table` between [ROOT]/foo/.cargo/config.toml and [ROOT]/.cargo/config.toml
@@ -1742,15 +1742,15 @@ known-hosts = [
         .unwrap();
     assert_eq!(kh.len(), 4);
     assert_eq!(kh[0].val, "example.com ...");
-    assert_eq!(kh[0].definition, Definition::Path(root_path.clone()));
+    assert_eq!(kh[0].definition, Definition::local(root_path.clone()));
     assert_eq!(kh[1].val, "example.net ...");
-    assert_eq!(kh[1].definition, Definition::Path(root_path.clone()));
+    assert_eq!(kh[1].definition, Definition::local(root_path.clone()));
     assert_eq!(kh[2].val, "example.org ...");
-    assert_eq!(kh[2].definition, Definition::Path(foo_path.clone()));
+    assert_eq!(kh[2].definition, Definition::local(foo_path.clone()));
     assert_eq!(kh[3].val, "env-example");
     assert_eq!(
         kh[3].definition,
-        Definition::Environment("CARGO_NET_SSH_KNOWN_HOSTS".to_string())
+        Definition::environment("CARGO_NET_SSH_KNOWN_HOSTS".to_string())
     );
 }
 
@@ -1971,7 +1971,7 @@ fn git_features() {
 error in environment variable `CARGO_UNSTABLE_GIT`: could not load config key `unstable.git`
 
 Caused by:
-  unstable 'git' only takes `shallow-index` and `shallow-deps` as valid inputs
+  unstable 'git' only takes `shallow-index`, `shallow-deps`, `checkout`, `resolve-ref`, `vcs-detection` as valid inputs
 "#]],
     );
 
@@ -1983,6 +1983,9 @@ Caused by:
         Some(GitFeatures {
             shallow_index: false,
             shallow_deps: true,
+            checkout: false,
+            resolve_ref: false,
+            vcs_detection: false,
         }),
     ));
 
@@ -2027,6 +2030,9 @@ git = 'shallow-index'
         Some(GitFeatures {
             shallow_index: true,
             shallow_deps: false,
+            checkout: false,
+            resolve_ref: false,
+            vcs_detection: false,
         }),
     ));
 
@@ -2183,8 +2189,12 @@ credential-provider = ['c', 'd']
         .unwrap()
         .credential_provider
         .unwrap();
-    assert_eq!(provider.path.raw_value(), "c");
+    assert_eq!(provider.path.as_str(), "c");
     assert_eq!(provider.args, ["d"]);
+    assert_e2e().eq(
+        provider.path.definition().to_string(),
+        str!["[ROOT]/foo/.cargo/config.toml"],
+    );
 
     let cli_arg = "registries.example.credential-provider=['cli', 'cli-arg']";
     let gctx = GlobalContextBuilder::new()
@@ -2198,8 +2208,12 @@ credential-provider = ['c', 'd']
         .credential_provider
         .unwrap();
     // expect: no merge happens; config CLI takes precedence
-    assert_eq!(provider.path.raw_value(), "cli");
+    assert_eq!(provider.path.as_str(), "cli");
     assert_eq!(provider.args, ["cli-arg"]);
+    assert_e2e().eq(
+        provider.path.definition().to_string(),
+        str!["--config cli option"],
+    );
 
     let env = "CARGO_REGISTRIES_EXAMPLE_CREDENTIAL_PROVIDER";
     let gctx = GlobalContextBuilder::new()
@@ -2213,8 +2227,12 @@ credential-provider = ['c', 'd']
         .credential_provider
         .unwrap();
     // expect: no merge happens; env takes precedence over files
-    assert_eq!(provider.path.raw_value(), "env");
+    assert_eq!(provider.path.as_str(), "env");
     assert_eq!(provider.args, ["env-arg"]);
+    assert_e2e().eq(
+        provider.path.definition().to_string(),
+        str!["environment variable `CARGO_REGISTRIES_EXAMPLE_CREDENTIAL_PROVIDER`"],
+    );
 
     let gctx = GlobalContextBuilder::new()
         .env(env, "env env-arg")
@@ -2228,8 +2246,12 @@ credential-provider = ['c', 'd']
         .credential_provider
         .unwrap();
     // expect: no merge happens; cli takes precedence over files and env
-    assert_eq!(provider.path.raw_value(), "cli");
+    assert_eq!(provider.path.as_str(), "cli");
     assert_eq!(provider.args, ["cli-arg"]);
+    assert_e2e().eq(
+        provider.path.definition().to_string(),
+        str!["--config cli option"],
+    );
 }
 
 #[cargo_test]
@@ -2518,7 +2540,7 @@ fn nested_array() {
     let nested = gctx
         .get::<Vec<Value<Vec<Value<i32>>>>>(["nested_ints"])
         .unwrap();
-    let def = Definition::Path(root_path);
+    let def = Definition::local(root_path);
     assert_eq!(
         nested,
         vec![
@@ -2551,9 +2573,9 @@ fn nested_array() {
             Value {
                 val: vec![Value {
                     val: 5,
-                    definition: Definition::Cli(None),
+                    definition: Definition::cli(None),
                 },],
-                definition: Definition::Cli(None),
+                definition: Definition::cli(None),
             },
         ]
     );
@@ -2630,26 +2652,26 @@ fn mixed_type_array() {
             val: vec![
                 Value {
                     val: T { x: 1 },
-                    definition: Definition::Path(root_path.clone()),
+                    definition: Definition::local(root_path.clone()),
                 },
                 Value {
                     val: B(true),
-                    definition: Definition::Path(foo_path.clone()),
+                    definition: Definition::local(foo_path.clone()),
                 },
                 Value {
                     val: L(vec![false]),
-                    definition: Definition::Path(foo_path.clone()),
+                    definition: Definition::local(foo_path.clone()),
                 },
                 Value {
                     val: S("hello".into()),
-                    definition: Definition::Environment("CARGO_A".into()),
+                    definition: Definition::environment("CARGO_A".into()),
                 },
                 Value {
                     val: I(123),
-                    definition: Definition::Cli(None),
+                    definition: Definition::cli(None),
                 },
             ],
-            definition: Definition::Environment("CARGO_A".into()),
+            definition: Definition::cli(None),
         }
     );
 }
@@ -2659,13 +2681,12 @@ fn config_symlink_home_duplicate_load() {
     // Test that when CARGO_HOME is accessed via a symlink that points to a directory
     // already in the config search path, the config file is not loaded twice.
 
-    use cargo_test_support::basic_manifest;
-
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
-
     #[cfg(windows)]
     use std::os::windows::fs::symlink_dir as symlink;
+
+    use cargo_test_support::basic_manifest;
 
     let p = project()
         .file("Cargo.toml", &basic_manifest("foo", "0.1.0"))
@@ -2712,6 +2733,50 @@ rustdocflags = ["--default-theme=dark"]
         .cwd(&project_in_b)
         .env("CARGO_HOME", &cargo_home)
         .run();
+}
+
+#[cargo_test]
+fn cargo_home_ancestor_precedence() {
+    write_config_at("home/.cargo/config.toml", "k = 'home'");
+    let local_path = paths::root().join("home/foo/.cargo/config.toml");
+    write_config_at(&local_path, "k = 'local'");
+
+    let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
+    let v = gctx.get::<Value<String>>(["k"]).unwrap();
+    assert_eq!(v.val, "local");
+    assert_eq!(v.definition, Definition::local(local_path));
+    assert_e2e().eq(
+        v.definition.to_string(),
+        str!["[ROOT]/home/foo/.cargo/config.toml"],
+    );
+}
+
+#[cargo_test]
+fn outer_config_above_cargo_home() {
+    write_config_at(".cargo/config.toml", "k = 'outer'\na = ['outer']");
+    write_config_at("home/.cargo/config.toml", "k = 'home'\na = ['home']");
+
+    let gctx = GlobalContextBuilder::new().cwd("home/foo").build();
+    let v = gctx.get::<Value<String>>(["k"]).unwrap();
+    assert_eq!(v.val, "home");
+    assert_eq!(v.definition.scope(), Scope::User);
+    assert_e2e().eq(
+        v.definition.to_string(),
+        str!["[ROOT]/home/.cargo/config.toml"],
+    );
+
+    let a = gctx.get::<Vec<Value<String>>>(["a"]).unwrap();
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[0].val, "outer");
+    assert_e2e().eq(
+        a[0].definition.to_string(),
+        str!["[ROOT]/.cargo/config.toml"],
+    );
+    assert_eq!(a[1].val, "home");
+    assert_e2e().eq(
+        a[1].definition.to_string(),
+        str!["[ROOT]/home/.cargo/config.toml"],
+    );
 }
 
 #[cargo_test]
@@ -2768,8 +2833,8 @@ linker = "foo"
     let output = read_output(gctx);
     let expected = str![[r#"
 [WARNING] unused config table `[target.some.dotted.tuple]`
-  |
-  = [HELP] to configure `some.dotted.tuple`, quote the key like `[target."some.dotted.tuple"]`
+ |
+ = [HELP] to configure `some.dotted.tuple`, quote the key like `[target."some.dotted.tuple"]`
 
 "#]];
     assert_e2e().eq(&output, expected);
@@ -2792,9 +2857,9 @@ linker = "foo"
     let output = read_output(gctx);
     let expected = str![[r#"
 [WARNING] reading config from `[target.thumbv8m.main-none-eabihf]`
-  |
-  = [NOTE] `[target.thumbv8m.main-none-eabihf]` will be ignored or error in a future version
-  = [HELP] to configure `thumbv8m.main-none-eabihf`, quote the key like `[target."thumbv8m.main-none-eabihf"]`
+ |
+ = [NOTE] `[target.thumbv8m.main-none-eabihf]` will be ignored or error in a future version
+ = [HELP] to configure `thumbv8m.main-none-eabihf`, quote the key like `[target."thumbv8m.main-none-eabihf"]`
 
 "#]];
     assert_e2e().eq(&output, expected);

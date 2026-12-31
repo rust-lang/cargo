@@ -48,6 +48,20 @@ requirements, following a given release being yanked:
 | `1.5.1`                             | Use either `1.5.0` or `1.5.2`           | Use `1.5.0`      | Use `2.0.0`      |
 | `2.0.0`                             | Use either `1.5.0`, `1.5.1` or `1.5.2`  | Use `1.5.0`      | **Return Error** |
 
+With a lockfile, a yanked version already in `Cargo.lock` stays in use.
+The following table identifies what [cargo-update(1)](cargo-update.html) does
+for the requirement `bar = "1.5.0"` when the version in `Cargo.lock` is yanked:
+
+| Yanked Version in `Cargo.lock` | `cargo update`    |
+|--------------------------------|-------------------|
+| `1.5.0`                        | Update to `1.5.2` |
+| `1.5.1`                        | Update to `1.5.2` |
+| `1.5.2`                        | Keep `1.5.2`      |
+
+`cargo update` only moves to a newer version and never back to an older one.
+Projects would stay on the yanked `1.5.2`
+until a newer compatible version such as `1.5.3` is published.
+
 ### When to yank
 
 Crates should only be yanked in exceptional circumstances, for example, an
@@ -57,9 +71,11 @@ is typically a less disruptive mechanism to inform users and encourage them
 to upgrade, and avoids the possibility of significant downstream disruption
 irrespective of susceptibility to the vulnerability in question.
 
-A common workflow is to yank a crate having already published a semver
-compatible version, to reduce the probability of preventing dependent
-crates from compiling.
+It is highly recommended to publish a newer SemVer-compatible version
+before yanking, even when older compatible versions remain,
+because `cargo update` does not downgrade to an older version.
+For example, to roll back a broken `1.5.2`,
+publish `1.5.3` with the contents of `1.5.1` and then yank `1.5.2`.
 
 When addressing copyright, licensing, or personal data issues with a published
 crate, simply yanking it may not suffice. In such cases, contact the maintainers
@@ -218,4 +234,4 @@ details on environment variables that Cargo reads.
        cargo yank foo@1.0.7
 
 ## SEE ALSO
-[cargo(1)](cargo.html), [cargo-login(1)](cargo-login.html), [cargo-publish(1)](cargo-publish.html)
+[cargo(1)](cargo.html), [cargo-login(1)](cargo-login.html), [cargo-publish(1)](cargo-publish.html), [cargo-update(1)](cargo-update.html)

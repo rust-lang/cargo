@@ -1,10 +1,12 @@
 //! Tests for the `cargo search` command.
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
+use std::sync::{Arc, Mutex};
+
 use cargo_test_support::registry::{RegistryBuilder, Response};
 use cargo_test_support::str;
-use std::sync::{Arc, Mutex};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 const SEARCH_API_RESPONSE: &[u8] = br#"
 {

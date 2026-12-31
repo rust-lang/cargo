@@ -199,6 +199,12 @@ target artifacts are placed in a separate directory. See the
 </dd>
 
 
+<dt class="option-term" id="option-cargo-check---debug"><a class="option-anchor" href="#option-cargo-check---debug"><code>--debug</code></a></dt>
+<dd class="option-desc"><p>Check artifacts with the <code>debug</code> profile, which enables full debug information by default.
+See also the <code>--profile</code> option for choosing a specific profile by name.</p>
+</dd>
+
+
 <dt class="option-term" id="option-cargo-check--r"><a class="option-anchor" href="#option-cargo-check--r"><code>-r</code></a></dt>
 <dt class="option-term" id="option-cargo-check---release"><a class="option-anchor" href="#option-cargo-check---release"><code>--release</code></a></dt>
 <dd class="option-desc"><p>Check optimized artifacts with the <code>release</code> profile.

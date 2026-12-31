@@ -7,10 +7,11 @@
 //! > and not intended for external use. This
 //! > crate may make major changes to its APIs or be deprecated without warning.
 
-use proc_macro::*;
 use std::path::Path;
 use std::process::Command;
 use std::sync::LazyLock;
+
+use proc_macro::*;
 
 /// Replacement for `#[test]`
 ///

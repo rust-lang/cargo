@@ -1,7 +1,8 @@
 //! Tests for Cargo usage of rustc `--check-cfg`.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_manifest, project, str};
+
+use crate::prelude::*;
 
 macro_rules! x {
     ($tool:tt => $what:tt $(of $who:tt)?) => {{
@@ -400,7 +401,7 @@ fn build_script_doc() {
 [RUNNING] `[ROOT]/foo/target/debug/build/foo/[HASH]/out/build_script_build`
 [DOCUMENTING] foo v0.0.1 ([ROOT]/foo)
 {running_rustdoc}
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [GENERATED] [ROOT]/foo/target/doc/foo/index.html
 ",
             running_rustdoc = x!("rustdoc" => "cfg" of "foo")

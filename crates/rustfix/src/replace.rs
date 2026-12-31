@@ -194,8 +194,9 @@ impl Data {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use proptest::prelude::*;
+
+    use super::*;
 
     fn str(i: &[u8]) -> &str {
         ::std::str::from_utf8(i).unwrap()

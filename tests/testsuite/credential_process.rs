@@ -1,9 +1,10 @@
 //! Tests for credential-process.
 
-use crate::prelude::*;
-use crate::utils::cargo_process;
 use cargo_test_support::registry::{Package, TestRegistry};
 use cargo_test_support::{Project, basic_manifest, paths, project, registry, str};
+
+use crate::prelude::*;
+use crate::utils::cargo_process;
 
 fn toml_bin(proj: &Project, name: &str) -> String {
     proj.bin(name).display().to_string().replace('\\', "\\\\")
@@ -198,6 +199,10 @@ fn yank() {
 {"v":1,"registry":{"index-url":"[..]","name":"alternative","headers":[..]},"kind":"get","operation":"read"}
 {"v":1,"registry":{"index-url":"[..]","name":"alternative"},"kind":"get","operation":"yank","name":"foo","vers":"0.1.0"}
 [YANK] foo@0.1.0
+[WARNING] no newer version compatible with `foo@0.1.0` is available
+ |
+ = [NOTE] resolving a dependency on `foo@0.1.0` will fail unless it is already in the lockfile
+ = [HELP] consider publishing a newer compatible version
 
 "#]])
         .run();
@@ -653,7 +658,7 @@ CARGO_REGISTRY_INDEX_URL=Some("[ROOTURL]/alternative-registry")
 [DOWNLOADED] bar v0.0.1 (registry `alternative`)
 [CHECKING] bar v0.0.1 (registry `alternative`)
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -711,7 +716,7 @@ fn basic_provider_crlf() {
 [DOWNLOADED] bar v0.0.1 (registry `alternative`)
 [CHECKING] bar v0.0.1 (registry `alternative`)
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

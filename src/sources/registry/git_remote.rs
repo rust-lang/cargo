@@ -1,5 +1,15 @@
 //! Access to a Git index based registry. See [`GitRegistry`] for details.
 
+use std::cell::{Cell, Ref, RefCell};
+use std::fs::File;
+use std::mem;
+use std::path::Path;
+use std::str;
+
+use anyhow::Context as _;
+use cargo_util::paths;
+use tracing::{debug, trace};
+
 use crate::sources::git;
 use crate::sources::git::fetch::RemoteKind;
 use crate::sources::git::resolve_ref;
@@ -9,17 +19,10 @@ use crate::sources::registry::{LoadResponse, RegistryConfig, RegistryData};
 use crate::util::cache_lock::CacheLockMode;
 use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
+use crate::util::network::http::HandleConfiguration;
 use crate::util::{Filesystem, GlobalContext};
 use crate::workspace::global_cache_tracker;
 use crate::workspace::{GitReference, PackageId, SourceId};
-use anyhow::Context as _;
-use cargo_util::paths;
-use std::cell::{Cell, Ref, RefCell};
-use std::fs::File;
-use std::mem;
-use std::path::Path;
-use std::str;
-use tracing::{debug, trace};
 
 /// A remote registry is a registry that lives at a remote URL (such as
 /// crates.io). The git index is cloned locally, and `.crate` files are
@@ -71,7 +74,7 @@ pub struct GitRegistry<'gctx> {
     /// A Git repository that contains the actual index we want.
     repo: RefCell<Option<git2::Repository>>,
     /// The current HEAD commit of the underlying Git repository.
-    head: Cell<Option<git2::Oid>>,
+    head: Cell<Option<gix::ObjectId>>,
     /// This stores sha value of the current HEAD commit for convenience.
     current_sha: Cell<Option<InternedString>>,
     /// Whether this registry needs to update package information.
@@ -94,8 +97,8 @@ impl<'gctx> GitRegistry<'gctx> {
             index_path: gctx.registry_index_path().join(name),
             cache_path: gctx.registry_cache_path().join(name),
             source_id,
-            gctx,
             index_git_ref: GitReference::DefaultBranch,
+            gctx,
             tree: RefCell::new(None),
             repo: RefCell::new(None),
             head: Cell::new(None),
@@ -147,11 +150,11 @@ impl<'gctx> GitRegistry<'gctx> {
     }
 
     /// Get the object ID of the HEAD commit from the underlying Git repository.
-    fn head(&self) -> CargoResult<git2::Oid> {
+    fn head(&self) -> CargoResult<gix::ObjectId> {
         if self.head.get().is_none() {
             let repo = self.repo()?;
             let repo = repo.as_ref().unwrap();
-            let oid = resolve_ref(&self.index_git_ref, repo)?;
+            let oid = resolve_ref(&self.index_git_ref, repo, self.gctx)?;
             self.head.set(Some(oid));
         }
         Ok(self.head.get().unwrap())
@@ -168,7 +171,7 @@ impl<'gctx> GitRegistry<'gctx> {
         }
         let repo = self.repo()?;
         let repo = repo.as_ref().unwrap();
-        let commit = repo.find_commit(self.head()?)?;
+        let commit = repo.find_commit(git2::Oid::from_bytes(self.head()?.as_slice())?)?;
         let tree = commit.tree()?;
 
         // SAFETY:
@@ -236,13 +239,9 @@ impl<'gctx> GitRegistry<'gctx> {
 
         debug!("updating the index");
 
-        // Ensure that we'll actually be able to acquire an HTTP handle later on
-        // once we start trying to download crates. This will weed out any
-        // problems with `.cargo/config` configuration related to HTTP.
-        //
-        // This way if there's a problem the error gets printed before we even
-        // hit the index, which may not actually read this configuration.
-        self.gctx.http()?;
+        // Validate HTTP config before fetching the index (which may not read
+        // it) so misconfigurations surface early without creating a handle.
+        HandleConfiguration::new(self.gctx)?;
 
         self.prepare()?;
         self.head.set(None);

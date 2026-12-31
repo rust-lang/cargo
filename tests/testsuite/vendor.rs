@@ -6,12 +6,13 @@
 
 use std::fs;
 
-use crate::prelude::*;
 use cargo_test_support::assert_deterministic_mtime;
 use cargo_test_support::git;
 use cargo_test_support::registry::{self, Package, RegistryBuilder};
 use cargo_test_support::str;
 use cargo_test_support::{Project, basic_lib_manifest, basic_manifest, paths, project};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn vendor_simple() {
@@ -1459,7 +1460,7 @@ fn git_complex() {
 [RUNNING] `rustc [..] [ROOT]/foo/vendor/a/src/lib.rs [..]`
 [CHECKING] foo v0.1.0 ([ROOT]/foo)
 [RUNNING] `rustc [..] src/lib.rs [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]
             .unordered(),
@@ -1770,7 +1771,7 @@ fn config_instructions_works() {
 [RUNNING] `rustc [..] [ROOT]/foo/vendor/dep/src/lib.rs [..]`
 [CHECKING] foo v0.1.0 ([ROOT]/foo)
 [RUNNING] `rustc [..] src/lib.rs [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [CHECKING] gitdep v0.5.0 ([ROOTURL]/gitdep#[..])
 
 "#]]
@@ -1962,7 +1963,7 @@ fn vendor_crate_with_ws_inherit() {
 [RUNNING] `rustc [..] [ROOT]/foo/vendor/bar/src/lib.rs [..]`
 [CHECKING] foo v0.1.0 ([ROOT]/foo)
 [RUNNING] `rustc [..] src/lib.rs [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

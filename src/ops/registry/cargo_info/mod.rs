@@ -2,6 +2,7 @@
 
 use anyhow::bail;
 use cargo_util_schemas::core::{PackageIdSpec, PartialVersion};
+use view::pretty_view;
 
 use crate::ops::registry::{RegistryOrIndex, RegistrySourceIds, get_source_id_with_package_id};
 use crate::ops::resolve_ws;
@@ -14,7 +15,6 @@ use crate::workspace::Summary;
 use crate::workspace::registry::PackageRegistry;
 use crate::workspace::{Dependency, Package, PackageId, PackageIdSpecQuery, Registry, Workspace};
 use crate::{CargoResult, GlobalContext};
-use view::pretty_view;
 
 mod view;
 

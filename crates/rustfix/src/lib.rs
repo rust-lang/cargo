@@ -34,6 +34,7 @@ mod replace;
 
 use diagnostics::Diagnostic;
 use diagnostics::DiagnosticSpan;
+
 pub use error::Error;
 
 /// A filter to control which suggestion should be applied.

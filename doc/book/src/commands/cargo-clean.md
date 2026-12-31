@@ -53,6 +53,11 @@ the target directory.</p>
 </dd>
 
 
+<dt class="option-term" id="option-cargo-clean---debug"><a class="option-anchor" href="#option-cargo-clean---debug"><code>--debug</code></a></dt>
+<dd class="option-desc"><p>Remove artifacts only in the <code>debug</code> directory.</p>
+</dd>
+
+
 <dt class="option-term" id="option-cargo-clean---release"><a class="option-anchor" href="#option-cargo-clean---release"><code>--release</code></a></dt>
 <dd class="option-desc"><p>Remove artifacts only in the <code>release</code> directory.</p>
 </dd>

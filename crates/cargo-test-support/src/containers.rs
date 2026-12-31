@@ -7,13 +7,14 @@
 //! Tests using containers must use `#[cargo_test(container_test)]` to disable
 //! them unless the `CARGO_CONTAINER_TESTS` environment variable is set.
 
-use cargo_util::ProcessBuilder;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use cargo_util::ProcessBuilder;
 use tar::Header;
 
 /// A builder for configuring a container to run.

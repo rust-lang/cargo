@@ -1,9 +1,8 @@
+use cargo::ops;
 use clap_complete::engine::ArgValueCompleter;
 use clap_complete::engine::CompletionCandidate;
 
 use crate::command_prelude::*;
-
-use cargo::ops;
 
 pub fn cli() -> Command {
     subcommand("generate-lockfile")
@@ -35,7 +34,7 @@ fn datetime_completer(current: &std::ffi::OsStr) -> Vec<CompletionCandidate> {
         let timestamp = jiff::Timestamp::now();
         completions.push(CompletionCandidate::new(timestamp.to_string()));
     } else if let Ok(date) = current.parse::<jiff::civil::Date>() {
-        if let Ok(zoned) = jiff::Zoned::default().with().date(date).build() {
+        if let Ok(zoned) = jiff::ZonedDateTime::default().with().date(date).build() {
             let timestamp = zoned.timestamp();
             completions.push(CompletionCandidate::new(timestamp.to_string()));
         }

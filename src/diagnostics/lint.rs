@@ -229,19 +229,14 @@ mod tests {
 
     const STYLE: LintGroup = LintGroup {
         name: "style",
-        desc: "code that should be written in a more idiomatic way",
         default_level: LintLevel::Warn,
+        desc: "code that should be written in a more idiomatic way",
         feature_gate: None,
         hidden: false,
     };
 
     fn gctx() -> GlobalContext {
-        let cwd = std::env::current_dir().unwrap();
-        GlobalContext::new(
-            cargo_util_terminal::Shell::new(),
-            cwd.clone(),
-            home::cargo_home_with_cwd(&cwd).unwrap(),
-        )
+        GlobalContext::default().unwrap()
     }
 
     fn test_lint(name: &'static str, group: &'static LintGroup) -> Lint {

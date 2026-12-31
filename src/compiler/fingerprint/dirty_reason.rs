@@ -1,13 +1,13 @@
-use crate::util::data_structures::HashMap;
 use std::fmt;
 use std::fmt::Debug;
 
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::Shell;
 use serde::Serialize;
 
 use super::*;
 use crate::compiler::UnitIndex;
 use crate::context::FingerprintMethod;
-use cargo_util_terminal::Shell;
 
 /// Tells a better story of why a build is considered "dirty" that leads
 /// to a recompile. Usually constructed via [`Fingerprint::compare`].
@@ -84,6 +84,8 @@ pub enum DirtyReason {
     Forced,
     /// First time to build something.
     FreshBuild,
+    #[serde(other)]
+    Unknown,
 }
 
 trait ShellExt {
@@ -231,33 +233,33 @@ impl DirtyReason {
                 FsStatus::Stale => s.dirty_because(unit, "stale, unknown reason"),
                 FsStatus::StaleItem(item) => match item {
                     StaleItem::MissingFile { path } => {
-                        let file = path.strip_prefix(root).unwrap_or(&path);
+                        let file = path.trim_prefix(root);
                         s.dirty_because(
                             unit,
                             format_args!("the file `{}` is missing", file.display()),
                         )
                     }
                     StaleItem::UnableToReadFile { path } => {
-                        let file = path.strip_prefix(root).unwrap_or(&path);
+                        let file = path.trim_prefix(root);
                         s.dirty_because(
                             unit,
                             format_args!("the file `{}` could not be read", file.display()),
                         )
                     }
                     StaleItem::FailedToReadMetadata { path } => {
-                        let file = path.strip_prefix(root).unwrap_or(&path);
+                        let file = path.trim_prefix(root);
                         s.dirty_because(
                             unit,
                             format_args!("couldn't read metadata for file `{}`", file.display()),
                         )
                     }
                     StaleItem::ChangedFile {
+                        reference_mtime,
                         stale,
                         stale_mtime,
-                        reference_mtime,
                         ..
                     } => {
-                        let file = stale.strip_prefix(root).unwrap_or(&stale);
+                        let file = stale.trim_prefix(root);
                         let after = Self::after(*reference_mtime, *stale_mtime, "last build");
                         s.dirty_because(
                             unit,
@@ -269,7 +271,7 @@ impl DirtyReason {
                         stored_checksum,
                         new_checksum,
                     } => {
-                        let file = source.strip_prefix(root).unwrap_or(&source);
+                        let file = source.trim_prefix(root);
                         s.dirty_because(
                             unit,
                             format_args!(
@@ -283,7 +285,7 @@ impl DirtyReason {
                         old_size,
                         new_size,
                     } => {
-                        let file = path.strip_prefix(root).unwrap_or(&path);
+                        let file = path.trim_prefix(root);
                         s.dirty_because(
                             unit,
                             format_args!(
@@ -293,7 +295,7 @@ impl DirtyReason {
                         )
                     }
                     StaleItem::MissingChecksum { path } => {
-                        let file = path.strip_prefix(root).unwrap_or(&path);
+                        let file = path.trim_prefix(root);
                         s.dirty_because(
                             unit,
                             format_args!("the checksum for file `{}` is missing", file.display()),
@@ -327,6 +329,7 @@ impl DirtyReason {
                     unreachable!()
                 }
             },
+            DirtyReason::Unknown => s.dirty_because(unit, "stale, unknown reason"),
             DirtyReason::NothingObvious => {
                 // See comment in fingerprint compare method.
                 s.dirty_because(unit, "the fingerprint comparison turned up nothing obvious")
@@ -341,10 +344,11 @@ impl DirtyReason {
 // In the future we might decouple this from the actual log message schema.
 #[cfg(test)]
 mod json_schema {
-    use super::*;
     use snapbox::IntoData;
     use snapbox::assert_data_eq;
     use snapbox::str;
+
+    use super::*;
 
     fn to_json<T: Serialize>(value: &T) -> String {
         serde_json::to_string_pretty(value).unwrap()

@@ -1,18 +1,20 @@
 //! This module contains all code sporting `gitoxide` for operations on `git` repositories and it mirrors
 //! `utils` closely for now. One day it can be renamed into `utils` once `git2` isn't required anymore.
 
-use crate::util::HumanBytes;
-use crate::util::network::http::HttpTimeout;
-use crate::util::{MetricsCounter, Progress, network};
-use crate::{CargoResult, GlobalContext};
-use cargo_util::paths;
-use gix::bstr::{BString, ByteSlice};
 use std::cell::RefCell;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
+
+use cargo_util::paths;
+use gix::bstr::{BString, ByteSlice};
 use tracing::debug;
+
+use crate::util::HumanBytes;
+use crate::util::network::http::HttpTimeout;
+use crate::util::{MetricsCounter, Progress, network};
+use crate::{CargoResult, GlobalContext};
 
 /// For the time being, `repo_path` makes it easy to instantiate a gitoxide repo just for fetching.
 /// In future this may change to be the gitoxide repository itself.
@@ -301,7 +303,7 @@ pub fn cargo_config_to_gitoxide_overrides(gctx: &GlobalContext) -> CargoResult<V
     }
     if let Some(cainfo) = &http.cainfo {
         values.push(
-            Http::SSL_CA_INFO.validated_assignment_fmt(&cainfo.resolve_path(gctx).display())?,
+            Http::SSL_CA_INFO.validated_assignment_fmt(&cainfo.resolve(gctx.cwd()).display())?,
         );
     }
 
@@ -327,26 +329,6 @@ pub fn cargo_config_to_gitoxide_overrides(gctx: &GlobalContext) -> CargoResult<V
                 );
             }
         }
-    } else if cfg!(windows) {
-        // This text is copied from https://github.com/rust-lang/cargo/blob/39c13e67a5962466cc7253d41bc1099bbcb224c3/src/ops/registry.rs#L658-L674 .
-        // This is a temporary workaround for some bugs with libcurl and
-        // schannel and TLS 1.3.
-        //
-        // Our libcurl on Windows is usually built with schannel.
-        // On Windows 11 (or Windows Server 2022), libcurl recently (late
-        // 2022) gained support for TLS 1.3 with schannel, and it now defaults
-        // to 1.3. Unfortunately there have been some bugs with this.
-        // https://github.com/curl/curl/issues/9431 is the most recent. Once
-        // that has been fixed, and some time has passed where we can be more
-        // confident that the 1.3 support won't cause issues, this can be
-        // removed.
-        //
-        // Windows 10 is unaffected. libcurl does not support TLS 1.3 on
-        // Windows 10. (Windows 10 sorta had support, but it required enabling
-        // an advanced option in the registry which was buggy, and libcurl
-        // does runtime checks to prevent it.)
-        values.push(gitoxide::Http::SSL_VERSION_MIN.validated_assignment_fmt(&"default")?);
-        values.push(gitoxide::Http::SSL_VERSION_MAX.validated_assignment_fmt(&"tlsv1.2")?);
     }
     if let Some(debug) = http.debug {
         values.push(gitoxide::Http::VERBOSE.validated_assignment_fmt(&debug)?);
@@ -396,11 +378,128 @@ pub fn reinitialize(git_dir: &Path) -> CargoResult<()> {
     Ok(())
 }
 
+/// `gitoxide` uses shallow locks to assure consistency when fetching to and to avoid races, and to write
+/// files atomically.
+/// Cargo has its own lock files and doesn't need that mechanism for race protection, so a stray lock means
+/// a signal interrupted a previous shallow fetch and doesn't mean a race is happening.
+fn has_shallow_lock_file(err: &crate::sources::git::fetch::Error, repo_path: &Path) -> bool {
+    err.downcast_any_ref::<std::io::Error>()
+        .is_some_and(|err| err.kind() == std::io::ErrorKind::AlreadyExists)
+        && repo_path.join("shallow.lock").is_file()
+}
+
+#[tracing::instrument(skip(repo, gctx))]
+pub(crate) fn fetch_with_gitoxide(
+    repo: &mut git2::Repository,
+    remote_url: &str,
+    refspecs: Vec<String>,
+    tags: bool,
+    shallow: gix::remote::fetch::Shallow,
+    gctx: &GlobalContext,
+) -> CargoResult<()> {
+    debug!(target: "git-fetch", backend = "gitoxide");
+
+    let git2_repo = repo;
+    let config_overrides = cargo_config_to_gitoxide_overrides(gctx)?;
+    let repo_reinitialized = AtomicBool::default();
+    let res = with_retry_and_progress(
+        git2_repo.path(),
+        gctx,
+        remote_url,
+        &|repo_path,
+          should_interrupt,
+          mut progress,
+          url_for_authentication: &mut dyn FnMut(&gix::bstr::BStr)| {
+            // The `fetch` operation here may fail spuriously due to a corrupt
+            // repository. It could also fail, however, for a whole slew of other
+            // reasons (aka network related reasons). We want Cargo to automatically
+            // recover from corrupt repositories, but we don't want Cargo to stomp
+            // over other legitimate errors.
+            //
+            // Consequently we save off the error of the `fetch` operation and if it
+            // looks like a "corrupt repo" error then we blow away the repo and try
+            // again. If it looks like any other kind of error, or if we've already
+            // blown away the repository, then we want to return the error as-is.
+            loop {
+                let res = open_repo(repo_path, config_overrides.clone(), OpenMode::ForFetch)
+                    .and_then(|repo| {
+                        debug!("initiating fetch of {refspecs:?} from {remote_url}");
+                        let url_for_authentication = &mut *url_for_authentication;
+                        let remote = repo
+                            .remote_at(remote_url)?
+                            .with_fetch_tags(if tags {
+                                gix::remote::fetch::Tags::All
+                            } else {
+                                gix::remote::fetch::Tags::Included
+                            })
+                            .with_refspecs(
+                                refspecs.iter().map(|s| s.as_str()),
+                                gix::remote::Direction::Fetch,
+                            )?;
+                        let url = remote
+                            .url(gix::remote::Direction::Fetch)
+                            .expect("set at init")
+                            .to_owned();
+                        let connection = remote.connect(gix::remote::Direction::Fetch)?;
+                        let mut authenticate = connection.configured_credentials(url)?;
+                        let connection = connection.with_credentials(
+                            move |action: gix::protocol::credentials::helper::Action| {
+                                if let Some(url) = action.context().and_then(|gctx| {
+                                    gctx.url.as_ref().filter(|url| *url != remote_url)
+                                }) {
+                                    url_for_authentication(url.as_ref());
+                                }
+                                authenticate(action)
+                                    .map_err(|err| gix::Error::from_error(CredentialError(err)))
+                            },
+                        );
+                        let outcome = connection
+                            .prepare_fetch(&mut progress, gix::remote::ref_map::Options::default())?
+                            .with_shallow(shallow.clone())
+                            .receive(&mut progress, should_interrupt)?;
+                        Ok(outcome)
+                    });
+                let err = match res {
+                    Ok(_) => break,
+                    Err(e) => e,
+                };
+                debug!("fetch failed: {}", err);
+
+                if !repo_reinitialized.load(Ordering::Relaxed)
+                        // We check for errors that could occur if the configuration, refs or odb files are corrupted.
+                        // We don't check for errors related to writing as `gitoxide` is expected to create missing leading
+                        // folder before writing files into it, or else not even open a directory as git repository (which is
+                        // also handled here).
+                        && err.is_corrupted()
+                    || has_shallow_lock_file(&err, repo_path)
+                {
+                    repo_reinitialized.store(true, Ordering::Relaxed);
+                    debug!(
+                        "looks like this is a corrupt repository, reinitializing \
+                     and trying again"
+                    );
+                    if reinitialize(repo_path).is_ok() {
+                        continue;
+                    }
+                }
+
+                return Err(err.into());
+            }
+            Ok(())
+        },
+    );
+    if repo_reinitialized.load(Ordering::Relaxed) {
+        *git2_repo = git2::Repository::open(git2_repo.path())?;
+    }
+    res
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{CredentialError, amend_authentication_hints};
     use gix::error::ErrorExt;
     use gix::protocol::transport::client::{AuthenticationRequired, Error};
+
+    use super::{CredentialError, amend_authentication_hints, has_shallow_lock_file};
 
     #[test]
     fn authentication_hints_preserve_causes_and_distinguish_network_errors() {
@@ -435,5 +534,18 @@ mod tests {
         .raise();
         assert!(cancelled.is_cancelled());
         assert!(!cancelled.can_retry_lenient());
+    }
+
+    #[test]
+    fn shallow_lock_recovery_requires_existing_lock_and_matching_io_error() {
+        use gix::error::ErrorExt;
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let locked = std::io::Error::from(std::io::ErrorKind::AlreadyExists).raise();
+        assert!(!has_shallow_lock_file(&locked, dir.path()));
+        std::fs::write(dir.path().join("shallow.lock"), []).unwrap();
+        assert!(has_shallow_lock_file(&locked, dir.path()));
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied).raise();
+        assert!(!has_shallow_lock_file(&denied, dir.path()));
     }
 }

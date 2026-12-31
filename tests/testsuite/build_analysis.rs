@@ -1,12 +1,12 @@
 //! Tests for `-Zbuild-analysis`.
 
-use crate::prelude::*;
-
 use cargo_test_support::basic_manifest;
 use cargo_test_support::compare::assert_e2e;
 use cargo_test_support::paths::log_file;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn gated() {
@@ -21,7 +21,7 @@ fn gated() {
         .with_stderr_data(str![[r#"
 [WARNING] ignoring 'build.analysis' config, pass `-Zbuild-analysis` to enable it
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -41,7 +41,7 @@ fn one_logfile_per_invocation() {
         .masquerade_as_nightly_cargo(&["build-analysis"])
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -54,7 +54,7 @@ fn one_logfile_per_invocation() {
         .arg("-Zbuild-analysis")
         .masquerade_as_nightly_cargo(&["build-analysis"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -102,6 +102,10 @@ fn log_msg_build_started() {
     );
 }
 
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
 #[cargo_test]
 fn log_msg_timing_info() {
     let p = project()
@@ -148,6 +152,13 @@ fn log_msg_timing_info() {
     "timestamp": "[..]T[..]Z"
   },
   {
+    "bytes": "{...}",
+    "index": 0,
+    "reason": "unit-peak-memory",
+    "run_id": "[..]T[..]Z-[..]",
+    "timestamp": "[..]T[..]Z"
+  },
+  {
     "elapsed": "{...}",
     "index": 0,
     "reason": "unit-finished",
@@ -172,6 +183,13 @@ fn log_msg_timing_info() {
     "timestamp": "[..]T[..]Z"
   },
   {
+    "bytes": "{...}",
+    "index": 1,
+    "reason": "unit-peak-memory",
+    "run_id": "[..]T[..]Z-[..]",
+    "timestamp": "[..]T[..]Z"
+  },
+  {
     "elapsed": "{...}",
     "index": 1,
     "reason": "unit-finished",
@@ -185,6 +203,10 @@ fn log_msg_timing_info() {
     );
 }
 
+#[cfg_attr(
+    any(target_os = "solaris", target_os = "illumos"),
+    ignore = "`libc::wait4` is not available"
+)]
 #[cargo_test(nightly, reason = "rustc --json=timings is unstable")]
 fn log_msg_timing_info_section_timings() {
     let p = project()
@@ -227,14 +249,6 @@ fn log_msg_timing_info_section_timings() {
   {
     "elapsed": "{...}",
     "index": 0,
-    "reason": "unit-section-started",
-    "run_id": "[..]T[..]Z-[..]",
-    "section": "codegen",
-    "timestamp": "[..]T[..]Z"
-  },
-  {
-    "elapsed": "{...}",
-    "index": 0,
     "reason": "unit-rmeta-finished",
     "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
@@ -242,7 +256,7 @@ fn log_msg_timing_info_section_timings() {
   {
     "elapsed": "{...}",
     "index": 0,
-    "reason": "unit-section-finished",
+    "reason": "unit-section-started",
     "run_id": "[..]T[..]Z-[..]",
     "section": "codegen",
     "timestamp": "[..]T[..]Z"
@@ -250,17 +264,16 @@ fn log_msg_timing_info_section_timings() {
   {
     "elapsed": "{...}",
     "index": 0,
-    "reason": "unit-section-started",
+    "reason": "unit-section-finished",
     "run_id": "[..]T[..]Z-[..]",
-    "section": "link",
+    "section": "codegen",
     "timestamp": "[..]T[..]Z"
   },
   {
-    "elapsed": "{...}",
+    "bytes": "{...}",
     "index": 0,
-    "reason": "unit-section-finished",
+    "reason": "unit-peak-memory",
     "run_id": "[..]T[..]Z-[..]",
-    "section": "link",
     "timestamp": "[..]T[..]Z"
   },
   {
@@ -283,14 +296,6 @@ fn log_msg_timing_info_section_timings() {
   {
     "elapsed": "{...}",
     "index": 1,
-    "reason": "unit-section-started",
-    "run_id": "[..]T[..]Z-[..]",
-    "section": "codegen",
-    "timestamp": "[..]T[..]Z"
-  },
-  {
-    "elapsed": "{...}",
-    "index": 1,
     "reason": "unit-rmeta-finished",
     "run_id": "[..]T[..]Z-[..]",
     "timestamp": "[..]T[..]Z"
@@ -298,7 +303,7 @@ fn log_msg_timing_info_section_timings() {
   {
     "elapsed": "{...}",
     "index": 1,
-    "reason": "unit-section-finished",
+    "reason": "unit-section-started",
     "run_id": "[..]T[..]Z-[..]",
     "section": "codegen",
     "timestamp": "[..]T[..]Z"
@@ -306,17 +311,16 @@ fn log_msg_timing_info_section_timings() {
   {
     "elapsed": "{...}",
     "index": 1,
-    "reason": "unit-section-started",
+    "reason": "unit-section-finished",
     "run_id": "[..]T[..]Z-[..]",
-    "section": "link",
+    "section": "codegen",
     "timestamp": "[..]T[..]Z"
   },
   {
-    "elapsed": "{...}",
+    "bytes": "{...}",
     "index": 1,
-    "reason": "unit-section-finished",
+    "reason": "unit-peak-memory",
     "run_id": "[..]T[..]Z-[..]",
-    "section": "link",
     "timestamp": "[..]T[..]Z"
   },
   {
@@ -346,7 +350,7 @@ fn log_rebuild_reason_fresh_build() {
         .masquerade_as_nightly_cargo(&["build-analysis"])
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -429,7 +433,7 @@ fn log_rebuild_reason_file_changed() {
         .masquerade_as_nightly_cargo(&["build-analysis"])
         .with_stderr_data(str![[r#"
 [CHECKING] foo v0.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -519,7 +523,7 @@ fn log_rebuild_reason_no_rebuild() {
         .arg("-Zbuild-analysis")
         .masquerade_as_nightly_cargo(&["build-analysis"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

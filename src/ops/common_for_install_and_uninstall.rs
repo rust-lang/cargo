@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map};
 use std::env;
+use std::fmt::Write as _;
 use std::io::SeekFrom;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
@@ -8,12 +9,12 @@ use std::rc::Rc;
 use anyhow::{Context as _, bail, format_err};
 use cargo_util::paths;
 use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::report::Level;
+use cargo_util_terminal::style::{ERROR, NOTE};
 use ops::FilterRule;
 use serde::{Deserialize, Serialize};
 
 use crate::compiler::{DirtyReason, Freshness};
-use crate::context::{ConfigRelativePath, Definition};
+use crate::context::InstallConfig;
 use crate::ops::{self, CompileFilter, CompileOptions};
 use crate::sources::IndexSummary;
 use crate::sources::PathSource;
@@ -545,42 +546,15 @@ impl InstallInfo {
 }
 
 /// Determines the root directory where installation is done.
-pub fn resolve_root(flag: Option<&str>, gctx: &GlobalContext) -> CargoResult<Filesystem> {
-    let config_root = match gctx.get::<Option<ConfigRelativePath>>(["install", "root"])? {
-        Some(p) => {
-            let resolved = p.resolve_program(gctx);
-            if resolved.is_relative() {
-                let definition = p.value().definition.clone();
-                if matches!(definition, Definition::Path(_)) {
-                    let suggested = format!("{}/", resolved.display());
-                    let notes = [
-                        Level::NOTE.message("a future version of Cargo will treat it as relative to the configuration directory"),
-                        Level::HELP.message(format!("add a trailing slash (`{}`) to adopt the correct behavior and silence this warning", suggested)),
-                        Level::NOTE.message("see more at https://doc.rust-lang.org/cargo/reference/config.html#config-relative-paths"),
-                    ];
-                    gctx.shell().print_report(
-                        &[Level::WARNING
-                            .secondary_title(format!(
-                                "the `install.root` value `{}` defined in {} without a trailing slash is deprecated",
-                                resolved.display(),
-                                definition
-                            ))
-                            .elements(notes)],
-                        false,
-                    )?;
-                }
-            }
-            Some(resolved)
-        }
-        None => None,
-    };
-
-    Ok(flag
-        .map(PathBuf::from)
-        .or_else(|| gctx.get_env_os("CARGO_INSTALL_ROOT").map(PathBuf::from))
-        .or_else(|| config_root)
+pub fn resolve_root(
+    flag: Option<&str>,
+    install: &InstallConfig,
+    gctx: &GlobalContext,
+) -> Filesystem {
+    flag.map(PathBuf::from)
+        .or_else(|| install.root.as_ref().map(|p| p.resolve(gctx.cwd())))
         .map(Filesystem::new)
-        .unwrap_or_else(|| gctx.home().clone()))
+        .unwrap_or_else(|| gctx.cargo_home().clone())
 }
 
 /// Determines the `PathSource` from a `SourceId`.
@@ -673,20 +647,91 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
             Ok(pkg_set.get_one(summary.package_id())?.clone())
         }
         None => {
-            // Let's see if there is any yanked version so can give a more concrete error.
-            let any_yanked = deps.iter().any(|s| matches!(s, IndexSummary::Yanked(_)));
-            if any_yanked {
-                bail!(
-                    "cannot install package `{}`, it has been yanked from {}",
+            // Query RejectedVersions so we can display failure reasons for both yanked + unavailable
+            let rejected =
+                crate::util::block_on(source.query_vec(&dep, QueryKind::RejectedVersions))?;
+            let mut need_diagnostics: Vec<_> = rejected
+                .iter()
+                .filter(|s| {
+                    // guard against sources that return non-matching versions
+                    dep.matches_id(s.package_id(), crate::util::VersionReqMatchMode::Default)
+                        && matches!(s, IndexSummary::Yanked(_) | IndexSummary::Unavailable(_))
+                })
+                .collect();
+            if !need_diagnostics.is_empty() {
+                let is_crates_io = source.source_id().is_crates_io();
+
+                need_diagnostics.sort_unstable_by(|a, b| {
+                    b.package_id().version().cmp(a.package_id().version())
+                });
+                let mut msg = String::new();
+                let _ = write!(
+                    &mut msg,
+                    "failed to install `{}` from {}, no version could satisfy the requirement `\"{}\"`",
                     dep.package_name(),
-                    source.source_id()
-                )
+                    source.source_id(),
+                    dep.version_req_display(),
+                );
+
+                for summary in &need_diagnostics {
+                    let reason = match summary {
+                        IndexSummary::Yanked(_) => "yanked",
+                        IndexSummary::Unavailable(_) => "unavailable",
+                        IndexSummary::Candidate(_)
+                        | IndexSummary::Offline(_)
+                        | IndexSummary::Unsupported(_, _)
+                        | IndexSummary::Invalid(_) => {
+                            unreachable!("install diagnostics are filtered to yanked/unavailable")
+                        }
+                    };
+
+                    let version = summary.package_id().version();
+                    let url = format!(
+                        "https://crates.io/crates/{}/{}",
+                        summary.package_id().name(),
+                        version
+                    );
+
+                    let formatted_version = if is_crates_io {
+                        let url = gctx.shell().err_hyperlink(url);
+                        format!("{url}v{version}{url:#}")
+                    } else {
+                        format!("v{version}")
+                    };
+
+                    let _ = write!(
+                        &mut msg,
+                        "\n{ERROR}{reason:>15}{ERROR:#} {formatted_version}",
+                    );
+                }
+
+                // Per RFC 4016, unavailable versions should have a reason shown on their
+                // crate page, so link it. Yanked versions have no such requirement.
+                if is_crates_io {
+                    let newest_unavailable = need_diagnostics
+                        .iter()
+                        .filter_map(|s| match s {
+                            IndexSummary::Unavailable(s) => Some(s),
+                            _ => None,
+                        })
+                        .max_by_key(|s| s.package_id());
+                    if let Some(s) = newest_unavailable {
+                        let name = s.name();
+                        let version = s.version();
+                        let _ = write!(
+                            &mut msg,
+                            "\n{NOTE}note{NOTE:#}: for more information about {name} {version}, visit https://crates.io/crates/{name}/{version}"
+                        );
+                    }
+                }
+
+                bail!(msg)
             } else {
                 bail!(
                     "could not find `{}` in {} with version `{}`",
                     dep.package_name(),
                     source.source_id(),
-                    dep.version_req(),
+                    dep.version_req_display(),
                 )
             }
         }

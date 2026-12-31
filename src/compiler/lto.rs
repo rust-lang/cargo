@@ -1,10 +1,13 @@
-use crate::compiler::{BuildContext, CompileMode, CrateType, Unit};
-use crate::util::interning::InternedString;
-use crate::workspace::profiles;
 use std::collections::hash_map::Entry;
 
-use crate::util::data_structures::HashMap;
+use cargo_util::collections::HashMap;
+use cargo_util_schemas::core::CrateType;
+
+use crate::compiler::CrateTypeExt as _;
+use crate::compiler::{BuildContext, CompileMode, Unit};
 use crate::util::errors::CargoResult;
+use crate::util::interning::InternedString;
+use crate::workspace::profiles;
 
 /// Possible ways to run rustc and request various parts of [LTO].
 ///

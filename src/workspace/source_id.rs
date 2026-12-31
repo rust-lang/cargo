@@ -1,16 +1,3 @@
-use crate::context;
-use crate::sources::registry::CRATES_IO_HTTP_INDEX;
-use crate::sources::source::Source;
-use crate::sources::{CRATES_IO_DOMAIN, CRATES_IO_INDEX, CRATES_IO_REGISTRY, DirectorySource};
-use crate::sources::{GitSource, PathSource, RegistrySource};
-use crate::util::data_structures::HashSet;
-use crate::util::interning::InternedString;
-use crate::util::{CanonicalUrl, CargoResult, GlobalContext, IntoUrl};
-use crate::workspace::GitReference;
-use crate::workspace::SourceKind;
-use anyhow::Context as _;
-use serde::de;
-use serde::ser;
 use std::cmp::{self, Ordering};
 use std::fmt::{self, Formatter};
 use std::hash::{self, Hash};
@@ -18,8 +5,25 @@ use std::path::{Path, PathBuf};
 use std::ptr;
 use std::sync::Mutex;
 use std::sync::OnceLock;
+
+use anyhow::Context as _;
+use cargo_util::collections::HashSet;
+use serde::de;
+use serde::ser;
 use tracing::trace;
 use url::Url;
+
+use crate::context;
+use crate::sources::registry::CRATES_IO_HTTP_INDEX;
+use crate::sources::source::Source;
+use crate::sources::{
+    BuiltinSource, CRATES_IO_DOMAIN, CRATES_IO_INDEX, CRATES_IO_REGISTRY, DirectorySource,
+};
+use crate::sources::{GitSource, PathSource, RegistrySource};
+use crate::util::interning::InternedString;
+use crate::util::{CanonicalUrl, CargoResult, GlobalContext, IntoUrl};
+use crate::workspace::GitReference;
+use crate::workspace::SourceKind;
 
 static SOURCE_ID_CACHE: OnceLock<Mutex<HashSet<&'static SourceIdInner>>> = OnceLock::new();
 
@@ -108,10 +112,11 @@ impl SourceId {
             // file that defines the registry, or whenever Cargo displays it to the user.
             assert!(url.as_str().starts_with("sparse+"));
         }
+        let canonical_url = CanonicalUrl::new(&url)?;
         let source_id = SourceId::wrap(SourceIdInner {
-            kind,
-            canonical_url: CanonicalUrl::new(&url)?,
             url,
+            canonical_url,
+            kind,
             precise: None,
             registry_key: key,
         });
@@ -395,6 +400,11 @@ impl SourceId {
         matches!(self.inner.kind, SourceKind::Git(_))
     }
 
+    /// Returns `true` if this source is builtin.
+    pub fn is_builtin(self) -> bool {
+        matches!(self.inner.kind, SourceKind::Builtin)
+    }
+
     /// Creates an implementation of `Source` corresponding to this ID.
     pub fn load<'a>(self, gctx: &'a GlobalContext) -> CargoResult<Box<dyn Source + 'a>> {
         trace!("loading SourceId; {}", self);
@@ -411,7 +421,7 @@ impl SourceId {
                 }
                 Ok(Box::new(PathSource::new(&path, self, gctx)))
             }
-            SourceKind::Builtin => todo!("builtin source"),
+            SourceKind::Builtin => Ok(Box::new(BuiltinSource::new(self)?)),
             SourceKind::Registry | SourceKind::SparseRegistry => {
                 Ok(Box::new(RegistrySource::remote(self, gctx)?))
             }

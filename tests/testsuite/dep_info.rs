@@ -3,13 +3,14 @@
 
 use std::path::Path;
 
-use crate::prelude::*;
 use cargo_test_support::paths;
 use cargo_test_support::registry::Package;
 use cargo_test_support::str;
 use cargo_test_support::{assert_deps, assert_deps_contains};
 use cargo_test_support::{basic_bin_manifest, basic_manifest, main_file, project, rustc_host};
 use filetime::FileTime;
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn build_dep_info() {
@@ -61,7 +62,7 @@ fn build_dep_info_lib() {
         .build();
 
     p.cargo("build --example=ex").run();
-    assert!(p.example_lib("ex", "lib").with_extension("d").is_file());
+    assert!(!p.example_lib("ex", "lib").with_extension("d").exists());
 }
 
 #[cargo_test]
@@ -85,7 +86,7 @@ fn build_dep_info_rlib() {
         .build();
 
     p.cargo("build --example=ex").run();
-    assert!(p.example_lib("ex", "rlib").with_extension("d").is_file());
+    assert!(!p.example_lib("ex", "rlib").with_extension("d").exists());
 }
 
 #[cargo_test]
@@ -231,10 +232,10 @@ after
 
 #[cargo_test]
 fn no_rewrite_if_no_change() {
-    let p = project().file("src/lib.rs", "").build();
+    let p = project().file("src/main.rs", "fn main() {}").build();
 
     p.cargo("build").run();
-    let dep_info = p.root().join("target/debug/libfoo.d");
+    let dep_info = p.root().join("target/debug/foo.d");
     let metadata1 = dep_info.metadata().unwrap();
     p.cargo("build").run();
     let metadata2 = dep_info.metadata().unwrap();
@@ -243,6 +244,131 @@ fn no_rewrite_if_no_change() {
         FileTime::from_last_modification_time(&metadata1),
         FileTime::from_last_modification_time(&metadata2),
     );
+}
+
+#[cargo_test]
+fn no_rewrite_if_no_change_with_space_in_path() {
+    let p = project()
+        .file(
+            "src/main.rs",
+            "#[path = \"my mod.rs\"] mod m;\nfn main() {}",
+        )
+        .file("src/my mod.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    let dep_info = p.bin("foo").with_extension("d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    p.cargo("build").run();
+    let after = dep_info.metadata().unwrap().modified().unwrap();
+
+    assert_eq!(after, before);
+}
+
+#[cargo_test]
+fn no_rewrite_if_no_change_with_many_files() {
+    let mut p = project();
+    let mut main = String::new();
+    for i in 0..16 {
+        main.push_str(&format!("mod m{i};\n"));
+        p = p.file(&format!("src/m{i}.rs"), "");
+    }
+    main.push_str("fn main() {}\n");
+    let p = p.file("src/main.rs", &main).build();
+
+    p.cargo("build").run();
+    let dep_info = p.bin("foo").with_extension("d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    p.cargo("build").run();
+    let after = dep_info.metadata().unwrap().modified().unwrap();
+
+    assert_eq!(after, before);
+}
+
+#[cargo_test]
+fn no_rewrite_if_no_change_read_only() {
+    let p = project().file("src/main.rs", "fn main() {}").build();
+
+    p.cargo("build").run();
+    let dep_info = p.bin("foo").with_extension("d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    let _read_only = paths::ReadOnly::new(&dep_info);
+    p.cargo("build").run();
+    let metadata = dep_info.metadata().unwrap();
+
+    assert_eq!(metadata.modified().unwrap(), before);
+    assert!(metadata.permissions().readonly());
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn no_rewrite_if_outputs_share_dep_info() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [lib]
+                crate-type = ["staticlib", "cdylib"]
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    p.cargo("build").run();
+    let dep_info = p.target_debug_dir().join("libfoo.d");
+    dep_info.move_into_the_past();
+    let before = dep_info.metadata().unwrap().modified().unwrap();
+
+    p.cargo("build").run();
+    let after = dep_info.metadata().unwrap().modified().unwrap();
+
+    assert_eq!(after, before);
+}
+
+#[cfg(unix)]
+#[cargo_test]
+fn rewrite_if_target_name_changes() {
+    let manifest = |crate_type: &str| {
+        format!(
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2021"
+
+                [lib]
+                crate-type = ["{crate_type}"]
+            "#
+        )
+    };
+    let p = project()
+        .file("Cargo.toml", &manifest("staticlib"))
+        .file("src/lib.rs", "")
+        .build();
+    let dep_info_target = || {
+        let contents = p.read_file("target/debug/libfoo.d");
+        let (target, _) = contents.split_once(':').unwrap();
+        target.rsplit('/').next().unwrap().to_owned()
+    };
+
+    p.cargo("build").run();
+    assert_eq!(dep_info_target(), "libfoo.a");
+
+    p.change_file("Cargo.toml", &manifest("cdylib"));
+    p.cargo("build").run();
+    let cdylib = paths::get_lib_filename("foo", "dylib");
+    assert_eq!(dep_info_target(), cdylib);
 }
 
 #[cargo_test(nightly, reason = "-Z binary-dep-depinfo is unstable")]
@@ -396,7 +522,7 @@ fn relative_depinfo_paths_ws() {
         .arg("-Zbinary-dep-depinfo")
         .masquerade_as_nightly_cargo(&["binary-dep-depinfo"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -539,7 +665,7 @@ fn relative_depinfo_paths_no_ws() {
         .arg("-Zbinary-dep-depinfo")
         .masquerade_as_nightly_cargo(&["binary-dep-depinfo"])
         .with_stderr_data(str![[r#"
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + partial debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

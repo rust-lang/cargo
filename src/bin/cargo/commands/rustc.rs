@@ -1,5 +1,6 @@
-use crate::command_prelude::*;
 use cargo::ops;
+
+use crate::command_prelude::*;
 
 const PRINT_ARG_NAME: &str = "print";
 const CRATE_TYPE_ARG_NAME: &str = "crate-type";
@@ -44,6 +45,7 @@ pub fn cli() -> Command {
         )
         .arg_features()
         .arg_parallel()
+        .arg_debug("Build artifacts in debug mode instead of dev mode")
         .arg_release("Build artifacts in release mode, with optimizations")
         .arg_profile("Build artifacts with the specified profile")
         .arg_target_tuple("Target tuple which compiles will be for")
@@ -91,7 +93,7 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
     }
 
     let crate_types = {
-        let mut seen = crate::util::data_structures::HashSet::default();
+        let mut seen = cargo_util::collections::HashSet::default();
         args.get_many::<String>(CRATE_TYPE_ARG_NAME)
             .into_iter()
             .flatten()

@@ -1,10 +1,11 @@
 //! Tests for multiple `--target` flags to subcommands
 
+use cargo_test_support::{basic_manifest, cross_compile, project, rustc_host, str};
+
 use crate::prelude::*;
 use crate::utils::cross_compile::{
     can_run_on_host as cross_compile_can_run_on_host, disabled as cross_compile_disabled,
 };
-use cargo_test_support::{basic_manifest, cross_compile, project, rustc_host, str};
 
 #[cargo_test]
 fn simple_build() {
@@ -144,7 +145,7 @@ fn simple_doc_open() {
         .arg(&t2)
         .with_stderr_data(str![[r#"
 [DOCUMENTING] foo v1.0.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [ERROR] only one `--target` argument is supported
 
 "#]])

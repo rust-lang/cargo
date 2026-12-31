@@ -3,9 +3,10 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::prelude::*;
 use cargo_test_support::project;
 use cargo_test_support::str;
+
+use crate::prelude::*;
 
 fn llvm_profdata() -> Option<PathBuf> {
     let output = Command::new("rustc")

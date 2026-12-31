@@ -1,6 +1,9 @@
-use crate::util::data_structures::HashMap;
 use std::io::Write;
 
+use cargo_util::collections::HashMap;
+use cargo_util_terminal::{Shell, Verbosity};
+
+use crate::sources::CRATES_IO_DOMAIN;
 use crate::util::style::{CONTEXT, ERROR, HEADER, LITERAL, NOP, WARN};
 use crate::workspace::Summary;
 use crate::{
@@ -8,8 +11,6 @@ use crate::{
     util::interning::InternedString,
     workspace::{Dependency, FeatureMap, Package, PackageId, SourceId, dependency::DepKind},
 };
-
-use cargo_util_terminal::{Shell, Verbosity};
 
 // Pretty print the package information.
 pub(super) fn pretty_view(
@@ -29,7 +30,20 @@ pub(super) fn pretty_view(
 
     let mut shell = gctx.shell();
     let verbosity = shell.verbosity();
-    write!(shell.out(), "{header}{}{header:#}", package_id.name())?;
+    let name_link = is_package_from_crates_io
+        .then(|| {
+            shell.out_hyperlink(format!(
+                "https://{CRATES_IO_DOMAIN}/crates/{}/{}",
+                package_id.name(),
+                package_id.version()
+            ))
+        })
+        .unwrap_or_default();
+    write!(
+        shell.out(),
+        "{header}{name_link}{}{name_link:#}{header:#}",
+        package_id.name()
+    )?;
     if !metadata.keywords.is_empty() {
         let message = if is_package_from_crates_io {
             metadata
@@ -258,7 +272,7 @@ fn print_deps(
         // For example: `bar (./crates/bar)` or `bar@=1.2.3`.
         let (req, source) = if dependency.source_id().is_registry() {
             (
-                format!("@{}", pretty_req(dependency.version_req())),
+                format!("@{}", dependency.pretty_version_req()),
                 String::new(),
             )
         } else {
@@ -286,24 +300,6 @@ fn print_deps(
         )?;
     }
     Ok(())
-}
-
-fn pretty_req(req: &crate::util::OptVersionReq) -> String {
-    let mut rendered = req.to_string();
-    let strip_prefix = match req {
-        crate::util::OptVersionReq::Any => false,
-        crate::util::OptVersionReq::Req(req)
-        | crate::util::OptVersionReq::Locked(_, req)
-        | crate::util::OptVersionReq::Precise(_, req) => {
-            req.comparators.len() == 1 && rendered.starts_with('^')
-        }
-    };
-    if strip_prefix {
-        rendered.remove(0);
-        rendered
-    } else {
-        rendered
-    }
 }
 
 fn pretty_features(

@@ -1,7 +1,8 @@
 //! Tests for the `cargo bench` command.
 
-use crate::prelude::*;
 use cargo_test_support::{basic_bin_manifest, basic_lib_manifest, basic_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test(nightly, reason = "bench")]
 fn cargo_bench_simple() {
@@ -1320,7 +1321,7 @@ fn test_a_bench() {
     p.cargo("test")
         .with_stderr_data(str![[r#"
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `test` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `test` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] [..] (target/debug/build/foo/[HASH]/out/b-[HASH][EXE])
 
 "#]])

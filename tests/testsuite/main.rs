@@ -14,7 +14,6 @@ mod build;
 mod build_analysis;
 mod build_dir;
 mod build_dir_fine_grain_locking;
-mod build_dir_legacy;
 mod build_script;
 mod build_script_env;
 mod build_script_extra_link_arg;
@@ -75,7 +74,6 @@ mod cfg;
 mod check;
 mod check_cfg;
 mod clean;
-mod clean_legacy_layout;
 mod collisions;
 mod compile_time_deps;
 mod completions;
@@ -104,6 +102,7 @@ mod features_namespaced;
 mod fetch;
 mod fix;
 mod fix_n_times;
+mod flags_without_value;
 mod freshness;
 mod freshness_checksum;
 mod freshness_mtime;
@@ -126,6 +125,7 @@ mod jobserver;
 mod lints;
 mod lints_table;
 mod list_availables;
+mod local_overlay;
 mod local_registry;
 mod locate_project;
 mod lockfile_compat;
@@ -172,7 +172,6 @@ mod publish_lockfile;
 mod read_manifest;
 mod registry;
 mod registry_auth;
-mod registry_overlay;
 mod rename_deps;
 mod replace;
 mod required_features;
@@ -188,6 +187,7 @@ mod rustup;
 mod sbom;
 mod script;
 mod search;
+mod shared_storage;
 mod shell_quoting;
 mod source_replacement;
 mod ssh;
@@ -210,9 +210,10 @@ mod yank;
 use crate::prelude::*;
 
 pub mod prelude {
+    pub use cargo_test_support::prelude::*;
+
     pub use crate::utils::ext::CargoCommandExt;
     pub use crate::utils::ext::CargoProjectExt;
-    pub use cargo_test_support::prelude::*;
 }
 
 #[cargo_test]

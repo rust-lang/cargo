@@ -2,19 +2,18 @@
 //!
 //! [1]: https://doc.rust-lang.org/nightly/cargo/reference/registry-web-api.html#search
 
-use crate::sources::CRATES_IO_DOMAIN;
 use std::cmp;
 
 use anyhow::Context as _;
 use url::Url;
 
+use super::RegistryOrIndex;
 use crate::CargoResult;
 use crate::GlobalContext;
+use crate::sources::CRATES_IO_DOMAIN;
 use crate::util::style;
 use crate::util::style::LITERAL;
 use crate::util::truncate_with_ellipsis;
-
-use super::RegistryOrIndex;
 
 pub fn search(
     query: &str,

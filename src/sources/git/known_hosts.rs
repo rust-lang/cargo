@@ -22,18 +22,20 @@
 //! added (it just adds a little complexity). For example, hostname patterns,
 //! and revoked markers. See "FIXME" comments littered in this file.
 
-use crate::CargoResult;
-use crate::context::{Definition, GlobalContext, Value};
-use crate::util::data_structures::HashSet;
-use crate::util::restricted_names::is_glob_pattern;
+use std::fmt::{Display, Write};
+use std::path::{Path, PathBuf};
+
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
+use cargo_util::collections::HashSet;
+use cargo_util::is_glob_pattern;
 use git2::CertificateCheckStatus;
 use git2::cert::{Cert, SshHostKeyType};
 use hmac::Mac;
-use std::fmt::{Display, Write};
-use std::path::{Path, PathBuf};
+
+use crate::CargoResult;
+use crate::context::{Definition, GlobalContext, Value};
 
 /// These are host keys that are hard-coded in cargo to provide convenience.
 ///
@@ -712,11 +714,11 @@ fn parse_known_hosts_line(line: &str, location: KnownHostLocation) -> Option<Kno
     let key_type = parts.next()?;
     let key = parts.next().map(|p| STANDARD.decode(p))?.ok()?;
     Some(KnownHost {
-        line_type,
         location,
         patterns: patterns.to_string(),
         key_type: key_type.to_string(),
         key,
+        line_type,
     })
 }
 

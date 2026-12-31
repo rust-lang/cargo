@@ -342,10 +342,9 @@ The file is aimed at helping debuggers substitute sanitized paths back to local 
 e.g., via GDB's `set substitute-path` or LLDB's `target.source-map`.
 
 The Rust toolchain provides `rust-gdb` and `rust-lldb` wrappers,
-which can load unremap files automatically.
-This integration is currently unstable and available only in nightly toolchains.
-To enable it,
-set `RUST_GDB_TRIM_PATHS=unstable` or `RUST_LLDB_TRIM_PATHS=unstable` respectively.
+which load unremap files by default.
+To disable this behavior,
+set `RUST_GDB_TRIM_PATHS=0` or `RUST_LLDB_TRIM_PATHS=0`, respectively.
 
 The unremap file name ends with `.trim-paths.json`.
 For example,
@@ -435,7 +434,7 @@ rpath = false
 trim-paths = "none"
 ```
 
-### debug
+### debug {#debug-profile}
 
 The `debug` profile is used for creating binaries to run with a debugger. It is used with `cargo build --profile debug` and `cargo install --debug`.
 
@@ -444,6 +443,7 @@ The default settings for the `debug` profile are:
 ```toml
 [profile.debug]
 inherits = "dev"
+debug = true
 ```
 
 ### release

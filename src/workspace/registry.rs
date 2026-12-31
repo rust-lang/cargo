@@ -9,8 +9,15 @@
 //! The former is just one kind of source,
 //! while the latter involves operations on the registry Web API.
 
-use crate::util::data_structures::{HashMap, HashSet};
 use std::cell::RefCell;
+
+use anyhow::Context as _;
+use cargo_util::collections::{HashMap, HashSet};
+use cargo_util_terminal::report::Level;
+use futures::stream::FuturesUnordered;
+use itertools::Itertools;
+use tracing::{debug, trace};
+use url::Url;
 
 use crate::sources::IndexSummary;
 use crate::sources::config::SourceConfigMap;
@@ -22,12 +29,6 @@ use crate::util::errors::CargoResult;
 use crate::util::interning::InternedString;
 use crate::util::{CanonicalUrl, GlobalContext};
 use crate::workspace::{Dependency, PackageId, PackageSet, Patch, SourceId, Summary};
-use anyhow::Context as _;
-use cargo_util_terminal::report::Level;
-use futures::stream::FuturesUnordered;
-use itertools::Itertools;
-use tracing::{debug, trace};
-use url::Url;
 
 /// An abstraction provides a set of methods for querying source information
 /// about a group of packages, without leaking too much implementation details
@@ -198,10 +199,10 @@ impl<'gctx> PackageRegistry<'gctx> {
         Ok(PackageRegistry {
             gctx,
             sources: RefCell::new(SourceMap::new()),
-            source_ids: RefCell::new(HashMap::default()),
             overrides: RefCell::new(Vec::new()),
-            source_config,
+            source_ids: RefCell::new(HashMap::default()),
             locked: HashMap::default(),
+            source_config,
             patches: HashMap::default(),
             patches_locked: false,
             patches_available: HashMap::default(),
@@ -556,14 +557,12 @@ impl<'gctx> PackageRegistry<'gctx> {
 
     /// Queries path overrides from this registry.
     async fn query_overrides(&self, dep: &Dependency) -> CargoResult<Option<Summary>> {
-        let overrides = self.overrides.borrow();
-        for &s in overrides.iter() {
+        let overrides = self.overrides.borrow().clone();
+        for s in overrides {
             let dep = Dependency::new_override(dep.package_name(), s);
             let mut results = None;
-            self.sources
-                .borrow()
-                .get(s)
-                .unwrap()
+            let source = self.sources.borrow().get(s).unwrap().clone();
+            source
                 .query(&dep, QueryKind::Exact, &mut |s| {
                     if let IndexSummary::Candidate(s) = s {
                         results = Some(s);
@@ -709,7 +708,7 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                 patches.len(),
                 dep.package_name(),
                 dep.source_id(),
-                dep.version_req()
+                dep.version_req_display()
             );
         }
 
@@ -789,6 +788,7 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                     n += 1;
                     match summary {
                         IndexSummary::Candidate(summary)
+                        | IndexSummary::Unavailable(summary)
                         | IndexSummary::Yanked(summary)
                         | IndexSummary::Offline(summary)
                         | IndexSummary::Unsupported(summary, _)
@@ -849,7 +849,7 @@ fn lock(
         trace!(
             "\t{}/{}/{}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             dep.source_id()
         );
 
@@ -1063,7 +1063,7 @@ async fn summary_for_patch(
             help: check `{}` patch definition for `{}` in `{}`",
             &original_patch.dep.package_name(),
             found,
-            &original_patch.dep.version_req(),
+            &original_patch.dep.version_req_display(),
             &original_patch.dep.source_id(),
             &original_patch.dep.package_name(),
             orig_patch_url,

@@ -1,12 +1,13 @@
 //! Tests for --offline flag.
 
-use crate::prelude::*;
 use cargo::workspace::SourceId;
 use cargo_test_support::{
     Execs, basic_manifest, git, main_file, paths, project,
     registry::{self, Package, RegistryBuilder},
     str,
 };
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn offline_unused_target_dep() {
@@ -77,6 +78,54 @@ Caused by:
 "#]])
         .with_status(101)
         .run();
+}
+
+#[cargo_test]
+fn offline_avoids_unavailable() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+            [package]
+            name = "foo"
+            version = "0.1.0"
+            edition = "2015"
+            [dependencies]
+            bar = "1.0"
+            "#,
+        )
+        .file("src/lib.rs", "")
+        .build();
+
+    // First, pull an available version of 1.0.0 into cache
+    Package::new("bar", "1.0.0").publish();
+    p.cargo("check")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    // Then, seed the cache with 1.0.0 as unavailable, and an available 1.0.1
+    registry::registry_path().join("3/b/bar").rm_rf();
+    Package::new("bar", "1.0.0")
+        .availability(Package::UNAVAILABLE)
+        .publish();
+    Package::new("bar", "1.0.1").publish();
+
+    p.cargo("update")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    // Remove the lockfile so offline resolution must choose a version from the cache.
+    p.root().join("Cargo.lock").rm_rf();
+
+    p.cargo("generate-lockfile --offline")
+        .arg("-Zversion-availability")
+        .masquerade_as_nightly_cargo(&["version-availability"])
+        .run();
+
+    let lockfile = p.read_lockfile();
+    assert!(lockfile.contains("\nname = \"bar\"\nversion = \"1.0.1\""));
 }
 
 #[cargo_test]
@@ -156,7 +205,7 @@ fn cargo_compile_with_downloaded_dependency_with_offline() {
 [LOCKING] 1 package to highest compatible version
 [CHECKING] present_dep v1.2.3
 [CHECKING] bar v0.1.0 ([ROOT]/bar)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -274,7 +323,7 @@ fn main(){
 [LOCKING] 1 package to highest compatible version
 [COMPILING] present_dep v1.2.3
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 [RUNNING] `target/debug/foo[EXE]`
 
 "#]])
@@ -530,7 +579,7 @@ fn compile_offline_with_cached_git_dep(shallow: bool) {
 [LOCKING] 1 package to highest compatible version
 [COMPILING] dep1 v0.5.0 ([ROOTURL]/dep1#[..])
 [COMPILING] foo v0.5.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + [..] debuginfo] target(s) in [ELAPSED]s
 ",
     ));
     maybe_use_shallow(cargo).run();
@@ -538,7 +587,10 @@ fn compile_offline_with_cached_git_dep(shallow: bool) {
     assert!(p.bin("foo").is_file());
 
     p.process(&p.bin("foo"))
-        .with_stdout_data("hello from cached git repo rev2\n")
+        .with_stdout_data(str![[r#"
+hello from cached git repo rev2
+
+"#]])
         .run();
 
     p.change_file(
@@ -561,7 +613,10 @@ fn compile_offline_with_cached_git_dep(shallow: bool) {
 
     maybe_use_shallow(p.cargo("build --offline")).run();
     p.process(&p.bin("foo"))
-        .with_stdout_data("hello from cached git repo rev1\n")
+        .with_stdout_data(str![[r#"
+hello from cached git repo rev1
+
+"#]])
         .run();
 }
 
@@ -711,7 +766,7 @@ fn main(){
 [LOCKING] 1 package to highest compatible version
 [COMPILING] present_dep v1.2.9
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -734,7 +789,7 @@ fn main(){
         .with_stderr_data(str![[r#"
 [COMPILING] present_dep v1.2.3
 [COMPILING] foo v0.1.0 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

@@ -1,8 +1,9 @@
 //! Tests for whether or not warnings are displayed for build scripts.
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{Project, project, str};
+
+use crate::prelude::*;
 
 static WARNING1: &str = "Hello! I'm a warning. :)";
 static WARNING2: &str = "And one more!";
@@ -77,7 +78,7 @@ fn no_warning_on_success() {
 [DOWNLOADED] bar v0.0.1 (registry `dummy-registry`)
 [COMPILING] bar v0.0.1
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();

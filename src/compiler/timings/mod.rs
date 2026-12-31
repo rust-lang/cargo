@@ -5,6 +5,12 @@
 
 pub mod report;
 
+use std::io::BufWriter;
+use std::time::{Duration, Instant};
+
+use cargo_util::collections::HashMap;
+use cargo_util::paths;
+
 use super::CompileMode;
 use super::Unit;
 use super::UnitIndex;
@@ -16,11 +22,6 @@ use crate::util::cpu::State;
 use crate::util::log_message::LogMessage;
 use crate::util::style;
 use crate::util::{CargoResult, GlobalContext};
-
-use crate::util::data_structures::HashMap;
-use cargo_util::paths;
-use std::io::BufWriter;
-use std::time::{Duration, Instant};
 
 /// Tracking information for the entire build.
 ///
@@ -233,8 +234,6 @@ impl<'gctx> Timings<'gctx> {
     }
 
     /// Record the peak memory usage (in bytes) of a unit's process.
-    ///
-    /// This should only be called when `-Zmem-stats` is enabled.
     pub fn unit_peak_memory(&mut self, build_runner: &BuildRunner<'_, '_>, id: JobId, bytes: u64) {
         let Some(logger) = build_runner.bcx.logger else {
             return;

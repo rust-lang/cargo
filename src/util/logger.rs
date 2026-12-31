@@ -29,7 +29,7 @@ impl FileLogger {
         let analysis = ws.gctx().build_config()?.analysis.as_ref();
         match (analysis, ws.gctx().cli_unstable().build_analysis) {
             (Some(analysis), true) if analysis.enabled => {
-                let log_dir = ws.gctx().home().join("log");
+                let log_dir = ws.gctx().cargo_home().join("log");
                 paths::create_dir_all(log_dir.as_path_unlocked())?;
 
                 let filename = format!("{run_id}.jsonl");
@@ -205,7 +205,7 @@ impl std::str::FromStr for RunId {
             anyhow::bail!(msg());
         }
         let timestamp = jiff::civil::DateTime::strptime(Self::FORMAT, timestamp)
-            .and_then(|dt| dt.to_zoned(jiff::tz::TimeZone::UTC))
+            .and_then(|dt| dt.to_zoned_datetime(jiff::tz::TimeZone::UTC))
             .map(|zoned| zoned.timestamp())
             .with_context(msg)?;
 

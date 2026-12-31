@@ -1,8 +1,9 @@
 //! Tests for profile overrides (build-override and per-package overrides).
 
-use crate::prelude::*;
 use cargo_test_support::registry::Package;
 use cargo_test_support::{basic_lib_manifest, basic_manifest, project, str};
+
+use crate::prelude::*;
 
 #[cargo_test]
 fn profile_override_basic() {
@@ -41,7 +42,7 @@ fn profile_override_basic() {
 [RUNNING] `rustc --crate-name bar [..] -C opt-level=3 [..]`
 [CHECKING] foo v0.0.1 ([ROOT]/foo)
 [RUNNING] `rustc --crate-name foo [..] -C opt-level=1 [..]`
-[FINISHED] `dev` profile [optimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [optimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -88,7 +89,7 @@ fn profile_override_warnings() {
 [WARNING] profile package spec `no-suggestion` in profile `dev` did not match any packages
 [COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
 [COMPILING] foo v0.0.1 ([ROOT]/foo)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]]).run();
 }
@@ -246,7 +247,7 @@ fn profile_override_hierarchy() {
 [RUNNING] `rustc --crate-name m2 --edition=2015 m2/src/lib.rs [..] --crate-type lib --emit=[..]link[..]-C codegen-units=2 [..]`
 [COMPILING] m1 v0.0.1 ([ROOT]/foo/m1)
 [RUNNING] `rustc --crate-name m1 --edition=2015 m1/src/lib.rs [..] --crate-type lib --emit=[..]link[..]-C codegen-units=1 [..]`
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]].unordered())
         .run();
@@ -520,7 +521,7 @@ fn no_warning_ws() {
     p.cargo("check -p b")
         .with_stderr_data(str![[r#"
 [CHECKING] b v0.1.0 ([ROOT]/foo/b)
-[FINISHED] `dev` profile [unoptimized + debuginfo] target(s) in [ELAPSED]s
+[FINISHED] `dev` profile [unoptimized + full debuginfo] target(s) in [ELAPSED]s
 
 "#]])
         .run();
@@ -614,4 +615,94 @@ fn build_override_shared() {
         .build();
 
     p.cargo("run").run();
+}
+
+#[cargo_test]
+fn strip_inherited_by_build_override() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [profile.release]
+                strip = false
+
+                [profile.release.build-override]
+                opt-level = 1
+            "#,
+        )
+        .file("src/main.rs", "fn main() {}")
+        .file("build.rs", "fn main() {}")
+        .build();
+
+    p.cargo("build --release -v")
+        .with_stderr_data(str![[r#"
+[COMPILING] foo v0.1.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name build_script_build [..]--crate-type bin [..]-C opt-level=1 [..]--out-dir [ROOT]/foo/target/release/build/foo/[HASH]/out --force-warn=unused_crate_dependencies`
+[RUNNING] `[ROOT]/foo/target/release/build/foo/[HASH]/out/build_script_build`
+[RUNNING] `rustc --crate-name foo [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/release/build/foo/[HASH]/out --force-warn=unused_crate_dependencies`
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn strip_inherited_by_package_overrides() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+                [package]
+                name = "foo"
+                version = "0.1.0"
+                edition = "2015"
+
+                [workspace]
+                exclude = ["bar", "baz"]
+
+                [dependencies]
+                bar = { path = "bar" }
+                baz = { path = "baz" }
+
+                [profile.release]
+                strip = "symbols"
+
+                [profile.release.package."*"]
+                opt-level = 1
+
+                [profile.release.package.bar]
+                opt-level = 2
+            "#,
+        )
+        .file(
+            "src/main.rs",
+            "extern crate bar; extern crate baz; fn main() {}",
+        )
+        .file("bar/Cargo.toml", &basic_lib_manifest("bar"))
+        .file("bar/src/lib.rs", "")
+        .file("baz/Cargo.toml", &basic_lib_manifest("baz"))
+        .file("baz/src/lib.rs", "")
+        .build();
+
+    p.cargo("build --release -v")
+        .with_stderr_data(
+            str![[r#"
+[LOCKING] 2 packages to highest compatible versions
+[COMPILING] bar v0.5.0 ([ROOT]/foo/bar)
+[COMPILING] baz v0.5.0 ([ROOT]/foo/baz)
+[RUNNING] `rustc --crate-name bar [..]--crate-type lib [..]-C opt-level=2 [..]--out-dir [ROOT]/foo/target/release/build/bar/[HASH]/out -C strip=symbols --force-warn=unused_crate_dependencies`
+[RUNNING] `rustc --crate-name baz [..]--crate-type lib [..]-C opt-level=1 [..]--out-dir [ROOT]/foo/target/release/build/baz/[HASH]/out -C strip=symbols --force-warn=unused_crate_dependencies`
+[COMPILING] foo v0.1.0 ([ROOT]/foo)
+[RUNNING] `rustc --crate-name foo [..]--crate-type bin [..]--out-dir [ROOT]/foo/target/release/build/foo/[HASH]/out -C strip=symbols --extern bar=[..]--extern baz=[..]`
+[FINISHED] `release` profile [optimized] target(s) in [ELAPSED]s
+
+"#]]
+            .unordered(),
+        )
+        .run();
 }

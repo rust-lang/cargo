@@ -3,7 +3,6 @@
 //!
 //! [the documentation]: crate::compiler::fingerprint#dep-info-files
 
-use crate::util::data_structures::HashMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::io;
@@ -17,6 +16,7 @@ use std::sync::Arc;
 use anyhow::bail;
 use cargo_util::ProcessBuilder;
 use cargo_util::Sha256;
+use cargo_util::collections::HashMap;
 use cargo_util::paths;
 use serde::Serialize;
 
@@ -52,7 +52,7 @@ pub struct RustcDepInfo {
 pub enum DepInfoPathType {
     /// src/, e.g. src/lib.rs
     PackageRootRelative,
-    /// {build-dir}/debug/deps/lib...
+    /// `{build-dir}/debug/build/<package>/<hash>/out/lib...`
     /// or an absolute path /.../sysroot/...
     BuildRootRelative,
     /// Relative to the workspace root (but not in the package root)

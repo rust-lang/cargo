@@ -1,8 +1,5 @@
-use crate::command_prelude::*;
-use crate::util::cache_lock::CacheLockMode;
-use crate::util::time_span::parse_time_span;
+use std::time::Duration;
 
-use crate::util::data_structures::IndexSet;
 use cargo::ops::CleanContext;
 use cargo::ops::{self, CleanOptions};
 use cargo::util::print_available_packages;
@@ -10,8 +7,12 @@ use cargo::workspace::gc::Gc;
 use cargo::workspace::gc::GcOpts;
 use cargo::workspace::gc::parse_human_size;
 use cargo::workspace::global_cache_tracker::GlobalCacheTracker;
+use cargo_util::collections::IndexSet;
 use clap_complete::ArgValueCandidates;
-use std::time::Duration;
+
+use crate::command_prelude::*;
+use crate::util::cache_lock::CacheLockMode;
+use crate::util::time_span::parse_time_span;
 
 pub fn cli() -> Command {
     subcommand("clean")
@@ -26,6 +27,7 @@ pub fn cli() -> Command {
             flag("workspace", "Clean artifacts of the workspace members")
                 .help_heading(heading::PACKAGE_SELECTION),
         )
+        .arg_debug("Clean only debug artifacts")
         .arg_release("Clean only release artifacts")
         .arg_profile("Clean only artifacts of the specified profile")
         .arg_target_tuple("Target tuple to clean output for")
@@ -130,6 +132,24 @@ pub fn cli() -> Command {
                     )
                     .value_name("SIZE")
                     .value_parser(parse_human_size),
+                )
+                .arg(
+                    opt(
+                        "max-shared-storage-age",
+                        "Deletes any shared object data that has not been used \
+                        since the given age (unstable)",
+                    )
+                    .value_name("DURATION")
+                    .value_parser(parse_time_span),
+                )
+                .arg(
+                    opt(
+                        "max-build-age",
+                        "Deletes target and build directories that have not \
+                        been used since the given age (unstable)",
+                    )
+                    .value_name("DURATION")
+                    .value_parser(parse_time_span),
                 ),
         )
         .after_help(color_print::cstr!(
@@ -169,7 +189,7 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         spec,
         targets: args.targets()?,
         requested_profile: args.get_profile_name(default_profile, ProfileChecking::Custom)?,
-        profile_specified: args.contains_id("profile") || args.flag("release"),
+        profile_specified: args.contains_id(group::PROFILE),
         doc: args.flag("doc"),
         dry_run: args.dry_run(),
         explicit_target_dir_arg: args.contains_id("target-dir"),
@@ -199,13 +219,18 @@ fn gc(gctx: &GlobalContext, args: &ArgMatches) -> CliResult {
         max_crate_size: size_opt("max-crate-size"),
         max_git_size: size_opt("max-git-size"),
         max_download_size: size_opt("max-download-size"),
+        max_shared_storage_age: duration_opt("max-shared-storage-age"),
+        max_build_age: duration_opt("max-build-age"),
     };
     if let Some(age) = duration_opt("max-download-age") {
         gc_opts.set_max_download_age(age);
     }
     // If the user sets any options, then only perform the options requested.
     // If no options are set, do the default behavior.
-    if !gc_opts.is_download_cache_opt_set() {
+    if !gc_opts.is_download_cache_opt_set()
+        && !gc_opts.is_shared_storage_opt_set()
+        && gc_opts.max_build_age.is_none()
+    {
         gc_opts.update_for_auto_gc(gctx)?;
     }
 

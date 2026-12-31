@@ -18,7 +18,7 @@ impl<T> Eq for Unhashed<T> {}
 
 impl<T> PartialOrd for Unhashed<T> {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(other.cmp(&self))
+        Some(self.cmp(other))
     }
 }
 

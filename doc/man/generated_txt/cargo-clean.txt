@@ -34,6 +34,9 @@ OPTIONS
            This option will cause cargo clean to remove only the doc directory
            in the target directory.
 
+       --debug
+           Remove artifacts only in the debug directory.
+
        --release
            Remove artifacts only in the release directory.
 

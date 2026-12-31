@@ -1,9 +1,9 @@
-use crate::command_prelude::*;
-
 use cargo::ops;
 use cargo::ops::PackageMessageFormat;
 use cargo::ops::PackageOpts;
 use clap_complete::ArgValueCandidates;
+
+use crate::command_prelude::*;
 
 pub fn cli() -> Command {
     subcommand("package")
@@ -67,6 +67,11 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
         )
         .into());
     }
+
+    if args.is_present_with_zero_values("package") {
+        warn_ignored_zero_values(gctx, "package")?;
+    }
+
     let specs = args.packages_from_flags()?;
 
     let fmt = if let Some(fmt) = args._value_of("message-format") {
