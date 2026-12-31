@@ -133,9 +133,6 @@ fn add_deps_for_unit(
 /// [`fingerprint`]: super::fingerprint#dep-info-files
 pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult<()> {
     let bcx = build_runner.bcx;
-    let mut deps = BTreeSet::new();
-    let mut visited = HashSet::default();
-    let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
     let basedir_string;
     let basedir = match bcx.gctx.build_config()?.dep_info_basedir.clone() {
         Some(value) => {
@@ -149,6 +146,10 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         }
         None => None,
     };
+
+    let mut deps = BTreeSet::new();
+    let mut visited = HashSet::default();
+    let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
     let deps = deps
         .iter()
         .map(|f| render_filename(f, basedir))
