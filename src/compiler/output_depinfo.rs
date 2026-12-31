@@ -133,9 +133,6 @@ fn add_deps_for_unit(
 /// [`fingerprint`]: super::fingerprint#dep-info-files
 pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> CargoResult<()> {
     let bcx = build_runner.bcx;
-    let mut deps = BTreeSet::new();
-    let mut visited = HashSet::default();
-    let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
     let basedir_string;
     let basedir = match bcx.gctx.build_config()?.dep_info_basedir.clone() {
         Some(value) => {
@@ -149,50 +146,63 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         }
         None => None,
     };
+
+    // Avoid walking shared dependencies once per root when there is no `.d` file to write.
+    let outputs = build_runner.outputs(unit)?;
+    let mut destinations = outputs
+        .iter()
+        .filter_map(|o| match o.flavor {
+            FileFlavor::DebugInfo
+            | FileFlavor::Auxiliary
+            | FileFlavor::Sbom
+            | FileFlavor::Unremap => None,
+            _ => o.hardlink.as_deref(),
+        })
+        .peekable();
+    if destinations.peek().is_none() {
+        return Ok(());
+    }
+
+    let mut deps = BTreeSet::new();
+    let mut visited = HashSet::default();
+    let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
     let deps = deps
         .iter()
         .map(|f| render_filename(f, basedir))
         .collect::<CargoResult<Vec<_>>>()?;
 
     let mut seen = HashSet::default();
-    for output in build_runner.outputs(unit)?.iter().filter(|o| {
-        !matches!(
-            o.flavor,
-            FileFlavor::DebugInfo | FileFlavor::Auxiliary | FileFlavor::Sbom | FileFlavor::Unremap
-        )
-    }) {
-        if let Some(ref link_dst) = output.hardlink {
-            let output_path = link_dst.with_extension("d");
-            // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
-            // Only the first one is named in it, otherwise they would overwrite
-            // each other on every build.
-            if !seen.insert(output_path.clone()) {
-                continue;
+    for link_dst in destinations {
+        let output_path = link_dst.with_extension("d");
+        // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
+        // Only the first one is named in it, otherwise they would overwrite
+        // each other on every build.
+        if !seen.insert(output_path.clone()) {
+            continue;
+        }
+        if success {
+            let mut contents = render_filename(link_dst, basedir)?;
+            contents.push(':');
+            for dep in &deps {
+                contents.push(' ');
+                contents.push_str(dep);
             }
-            if success {
-                let mut contents = render_filename(link_dst, basedir)?;
-                contents.push(':');
-                for dep in &deps {
-                    contents.push(' ');
-                    contents.push_str(dep);
-                }
-                contents.push('\n');
+            contents.push('\n');
 
-                // If nothing changed don't recreate the file which could alter
-                // its mtime. Read it separately instead of opening it for
-                // writing, as an unchanged file may be read-only.
-                let unchanged = paths::read_bytes(&output_path)
-                    .is_ok_and(|previous| previous == contents.as_bytes());
-                if !unchanged {
-                    paths::write(&output_path, contents)?;
-                }
-
-            // dep-info generation failed, so delete output file. This will
-            // usually cause the build system to always rerun the build
-            // rule, which is correct if inefficient.
-            } else if output_path.exists() {
-                paths::remove_file(output_path)?;
+            // If nothing changed don't recreate the file which could alter
+            // its mtime. Read it separately instead of opening it for
+            // writing, as an unchanged file may be read-only.
+            let unchanged = paths::read_bytes(&output_path)
+                .is_ok_and(|previous| previous == contents.as_bytes());
+            if !unchanged {
+                paths::write(&output_path, contents)?;
             }
+
+        // dep-info generation failed, so delete output file. This will
+        // usually cause the build system to always rerun the build
+        // rule, which is correct if inefficient.
+        } else if output_path.exists() {
+            paths::remove_file(output_path)?;
         }
     }
     Ok(())
