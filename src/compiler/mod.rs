@@ -86,7 +86,6 @@ use self::trim_paths::trim_paths_args_rustdoc;
 use self::unit_graph::UnitDep;
 use crate::compiler::future_incompat::FutureIncompatReport;
 use crate::compiler::locking::LockKey;
-use crate::compiler::shared_storage::SharedStorage;
 use crate::compiler::timings::SectionTiming;
 use crate::context::FingerprintMethod;
 use crate::diagnostics::get_key_value;
@@ -267,44 +266,14 @@ fn compile<'gctx>(
             if should_dedup_out_dir(build_runner, unit)
                 && let Some(shared_storage) = build_runner.files().shared_storage()
             {
-                let cached_hash_file = build_runner
-                    .files()
-                    .fingerprint_dir(unit)
-                    .join("output-hash");
                 let out_dir = build_runner.files().out_dir(unit);
-
-                let add_deduplicate_step = |job: &mut Job| {
-                    let cached_hash_file = cached_hash_file.clone();
-                    let shared_storage = shared_storage.clone();
+                if job.freshness().is_dirty() {
                     job.after(Work::new(move |_| {
-                        if let Some(hash) = deduplicate_out_dir(&out_dir, &shared_storage) {
-                            let mut f = File::create(&cached_hash_file)?;
-                            f.write_all(hash.as_bytes())?;
-                        }
+                        shared_storage.deduplicate(&out_dir);
                         Ok(())
                     }));
-                };
-
-                if job.freshness().is_dirty() {
-                    _ = std::fs::remove_file(&cached_hash_file);
-
-                    add_deduplicate_step(&mut job);
                 } else {
-                    match std::fs::read_to_string(&cached_hash_file) {
-                        Ok(hash) => {
-                            // The user may have deleted the storage. Add the objects again so that
-                            // other workspaces can share them.
-                            if !shared_storage.unit_output_exists(&hash) {
-                                add_deduplicate_step(&mut job);
-                            }
-                        }
-                        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                            // If the unit was not deduplicated for some reason, go ahead try to deduplicate
-                            // it now.
-                            add_deduplicate_step(&mut job);
-                        }
-                        Err(err) => return Err(err.into()),
-                    }
+                    shared_storage.restore_missing(&out_dir);
                 }
             }
             job
@@ -720,18 +689,6 @@ fn should_dedup_out_dir(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> bool
         // If the filesystem does not support reflinks, that would poison the object storage
         // by write to it through a hardlink.
         && !unit.mode.is_run_custom_build()
-}
-
-#[tracing::instrument(skip_all)]
-fn deduplicate_out_dir(out_dir: &Path, shared_storage: &SharedStorage) -> Option<String> {
-    match shared_storage.insert_or_dedup_out_dir(out_dir) {
-        Ok(hash) => Some(hash),
-        Err(err) => {
-            // couldn't deduplicate, but we can continue the build
-            debug!(?out_dir, ?err, "failed to insert file into object storage");
-            None
-        }
-    }
 }
 
 /// Link the compiled target (often of form `foo-{metadata_hash}`) to the

@@ -72,6 +72,8 @@
 //!                     # For compilation units, the rustc artifact will be located here.
 //!                     # For build script run units, this is the $OUT_DIR
 //!                     out/
+//!                         # Hashes of the files in the shared object storage, if enabled.
+//!                         .cargo-shared-objects
 //!
 //!                         # For artifact dependency units, the output is nested by the kind
 //!                         artifact/$kind
