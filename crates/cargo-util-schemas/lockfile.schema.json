@@ -113,31 +113,7 @@
     },
     "TomlLockfilePackageId": {
       "description": "Serialization of package IDs.\n\nThe version and source are only included when necessary to disambiguate between packages:\n- If multiple packages share the same name, the version is included.\n- If multiple packages share the same name and version, the source is included.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "version": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TomlLockfileSourceId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "name"
-      ]
+      "type": "string"
     },
     "TomlLockfilePatch": {
       "description": "Serialization of unused patches\n\nCargo stores patches that were declared but not used during resolution.",
