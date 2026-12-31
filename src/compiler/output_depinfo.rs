@@ -164,38 +164,36 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         _ => o.hardlink.as_deref(),
     });
     for link_dst in destinations {
-        {
-            let output_path = link_dst.with_extension("d");
-            // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
-            // Only the first one is named in it, otherwise they would overwrite
-            // each other on every build.
-            if !seen.insert(output_path.clone()) {
-                continue;
+        let output_path = link_dst.with_extension("d");
+        // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
+        // Only the first one is named in it, otherwise they would overwrite
+        // each other on every build.
+        if !seen.insert(output_path.clone()) {
+            continue;
+        }
+        if success {
+            let mut contents = render_filename(link_dst, basedir)?;
+            contents.push(':');
+            for dep in &deps {
+                contents.push(' ');
+                contents.push_str(dep);
             }
-            if success {
-                let mut contents = render_filename(link_dst, basedir)?;
-                contents.push(':');
-                for dep in &deps {
-                    contents.push(' ');
-                    contents.push_str(dep);
-                }
-                contents.push('\n');
+            contents.push('\n');
 
-                // If nothing changed don't recreate the file which could alter
-                // its mtime. Read it separately instead of opening it for
-                // writing, as an unchanged file may be read-only.
-                let unchanged = paths::read_bytes(&output_path)
-                    .is_ok_and(|previous| previous == contents.as_bytes());
-                if !unchanged {
-                    paths::write(&output_path, contents)?;
-                }
-
-            // dep-info generation failed, so delete output file. This will
-            // usually cause the build system to always rerun the build
-            // rule, which is correct if inefficient.
-            } else if output_path.exists() {
-                paths::remove_file(output_path)?;
+            // If nothing changed don't recreate the file which could alter
+            // its mtime. Read it separately instead of opening it for
+            // writing, as an unchanged file may be read-only.
+            let unchanged = paths::read_bytes(&output_path)
+                .is_ok_and(|previous| previous == contents.as_bytes());
+            if !unchanged {
+                paths::write(&output_path, contents)?;
             }
+
+        // dep-info generation failed, so delete output file. This will
+        // usually cause the build system to always rerun the build
+        // rule, which is correct if inefficient.
+        } else if output_path.exists() {
+            paths::remove_file(output_path)?;
         }
     }
     Ok(())
