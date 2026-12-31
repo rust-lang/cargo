@@ -12,10 +12,7 @@ use cargo_util_terminal::ColorChoice;
 use cargo_util_terminal::report::Level;
 use clap::builder::UnknownArgumentValueParser;
 use itertools::Itertools;
-use std::ffi::CStr;
-use std::ffi::OsStr;
-use std::ffi::OsString;
-use std::fmt::Write;
+use std::ffi::{CStr,OsStr,OsString,Write};
 
 use super::CommandInfo;
 use super::commands;
