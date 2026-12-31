@@ -180,7 +180,7 @@ impl Dependency {
         SerializedDependency {
             name: self.package_name(),
             source: self.source_id(),
-            req: self.version_req().to_string(),
+            req: self.version_req_display().to_string(),
             kind: self.kind(),
             rename: self.explicit_name_in_toml(),
             optional: self.is_optional(),
@@ -203,7 +203,7 @@ impl Dependency {
     /// For display only. If missing, treated as `*`.
     ///
     /// Use `matches_version` for matching.
-    pub fn version_req(&self) -> impl Display {
+    pub fn version_req_display(&self) -> impl Display {
         self.inner
             .req
             .as_ref()
@@ -420,7 +420,7 @@ impl Dependency {
         trace!(
             "locking dep from `{}` with `{}` at {} to {}",
             self.package_name(),
-            self.version_req(),
+            self.version_req_display(),
             self.source_id(),
             id
         );
@@ -446,7 +446,7 @@ impl Dependency {
         debug_assert!(
             self.matches_version(version, mode),
             "cannot lock {} to {version}",
-            self.version_req(),
+            self.version_req_display(),
         );
         self.locked_version = Some(version);
         self

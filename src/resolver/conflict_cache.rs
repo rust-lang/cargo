@@ -203,7 +203,7 @@ impl ConflictCache {
         trace!(
             "{} = \"{}\" adding a skip {:?}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             con
         );
 

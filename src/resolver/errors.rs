@@ -106,7 +106,7 @@ pub(super) fn activation_error(
         ));
 
         msg.push_str("\nversions that meet the requirements `");
-        msg.push_str(&dep.version_req().to_string());
+        msg.push_str(&dep.version_req_display().to_string());
         msg.push_str("` ");
 
         if let Some(v) = dep.locked_version() {
@@ -254,7 +254,7 @@ pub(super) fn activation_error(
             &mut msg,
             "failed to select a version for the requirement `{} = \"{}\"`{}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             locked_version
         );
         for candidate in &version_candidates {
@@ -387,7 +387,7 @@ pub(super) fn activation_error(
             &mut msg,
             "failed to select a version for the requirement `{} = \"{}\"`{}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             locked_version,
         );
         let _ = writeln!(
@@ -700,7 +700,7 @@ pub(crate) fn describe_path<'a>(
                 ""
             };
             let requirement = if source_kind.is_empty() {
-                format!("{} = \"{}\"", dep.name_in_toml(), dep.version_req())
+                format!("{} = \"{}\"", dep.name_in_toml(), dep.version_req_display())
             } else {
                 dep.name_in_toml().to_string()
             };
