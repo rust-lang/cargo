@@ -1,4 +1,4 @@
-use std::ffi::{CStr, OsStr, OsString};
+use std::ffi::{CStr, OsStr, OsString, c_char, c_int};
 use std::fmt::Write;
 
 use super::CommandInfo;
@@ -228,7 +228,7 @@ fn add_libssh2(version_string: &mut String) {
     // Query the linked native library directly; this reports the actual vendored
     // or system libssh2 version, not the libssh2-sys crate version.
     unsafe extern "C" {
-        fn libssh2_version(required_version: libc::c_int) -> *const libc::c_char;
+        fn libssh2_version(required_version: c_int) -> *const c_char;
     }
     let version = unsafe {
         let ptr = libssh2_version(0);
