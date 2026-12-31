@@ -157,12 +157,19 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
 
     let mut seen = HashSet::default();
     let outputs = build_runner.outputs(unit)?;
-    let destinations = outputs.iter().filter_map(|o| match o.flavor {
-        FileFlavor::DebugInfo | FileFlavor::Auxiliary | FileFlavor::Sbom | FileFlavor::Unremap => {
-            None
-        }
-        _ => o.hardlink.as_deref(),
-    });
+    let mut destinations = outputs
+        .iter()
+        .filter_map(|o| match o.flavor {
+            FileFlavor::DebugInfo
+            | FileFlavor::Auxiliary
+            | FileFlavor::Sbom
+            | FileFlavor::Unremap => None,
+            _ => o.hardlink.as_deref(),
+        })
+        .peekable();
+    if destinations.peek().is_none() {
+        return Ok(());
+    }
     for link_dst in destinations {
         let output_path = link_dst.with_extension("d");
         // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
