@@ -33,7 +33,6 @@ use crate::util::Filesystem;
 use crate::util::GlobalContext;
 use crate::util::Graph;
 use crate::util::HumanBytes;
-use crate::util::OptVersionReq;
 use crate::util::cache_lock::CacheLockMode;
 use crate::util::errors::CargoResult;
 use crate::util::errors::ManifestError;
@@ -1065,7 +1064,7 @@ pub fn check_yanked(
             };
 
             let mut dep = Dependency::new_override(pkg_id.name(), pkg_id.source_id());
-            dep.set_version_req(OptVersionReq::lock_to_exact(pkg_id.version()));
+            dep.lock_to(pkg_id, gctx.version_req_match_mode());
             let mut yanked = false;
             source
                 .query(&dep, QueryKind::Exact, &mut |s| {

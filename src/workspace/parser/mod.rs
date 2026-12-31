@@ -30,7 +30,7 @@ use crate::resolver::ResolveBehavior;
 use crate::sources::{CRATES_IO_INDEX, CRATES_IO_REGISTRY};
 use crate::util::errors::{CargoResult, ManifestError};
 use crate::util::interning::InternedString;
-use crate::util::{self, GlobalContext, IntoUrl, OnceExt, OptVersionReq};
+use crate::util::{self, GlobalContext, IntoUrl, OnceExt, VersionExt};
 use crate::workspace::dependency::{Artifact, ArtifactTarget, DepKind};
 use crate::workspace::manifest::{ManifestMetadata, TargetSourcePath};
 use crate::workspace::summary::MissingDependencyError;
@@ -2200,7 +2200,7 @@ fn replace(
             replacement.unused_keys(),
             &mut manifest_ctx.warnings,
         );
-        dep.set_version_req(OptVersionReq::exact(&version));
+        dep.set_version_req(Some(version.to_exact_req()));
         replace.push((spec, dep));
     }
     Ok(replace)

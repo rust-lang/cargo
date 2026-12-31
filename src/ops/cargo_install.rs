@@ -913,7 +913,7 @@ fn installed_exact_package(
     dst: &Path,
     force: bool,
 ) -> CargoResult<Option<Package>> {
-    if !dep.version_req().is_exact() {
+    if !dep.is_exact() {
         // If the version isn't exact, we may need to update the registry and look for a newer
         // version - we can't know if the package is installed without doing so.
         return Ok(None);

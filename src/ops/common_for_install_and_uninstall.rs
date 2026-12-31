@@ -670,7 +670,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                     "failed to install `{}` from {}, no version could satisfy the requirement `\"{}\"`",
                     dep.package_name(),
                     source.source_id(),
-                    dep.version_req(),
+                    dep.version_req_display(),
                 );
 
                 for summary in &need_diagnostics {
@@ -731,7 +731,7 @@ cannot install package `{name} {ver}`, it requires rustc {msrv} or newer, while 
                     "could not find `{}` in {} with version `{}`",
                     dep.package_name(),
                     source.source_id(),
-                    dep.version_req(),
+                    dep.version_req_display(),
                 )
             }
         }

@@ -708,7 +708,7 @@ impl<'gctx> Registry for PackageRegistry<'gctx> {
                 patches.len(),
                 dep.package_name(),
                 dep.source_id(),
-                dep.version_req()
+                dep.version_req_display()
             );
         }
 
@@ -849,7 +849,7 @@ fn lock(
         trace!(
             "\t{}/{}/{}",
             dep.package_name(),
-            dep.version_req(),
+            dep.version_req_display(),
             dep.source_id()
         );
 
@@ -1063,7 +1063,7 @@ async fn summary_for_patch(
             help: check `{}` patch definition for `{}` in `{}`",
             &original_patch.dep.package_name(),
             found,
-            &original_patch.dep.version_req(),
+            &original_patch.dep.version_req_display(),
             &original_patch.dep.source_id(),
             &original_patch.dep.package_name(),
             orig_patch_url,

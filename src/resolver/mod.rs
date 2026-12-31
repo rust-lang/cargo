@@ -982,7 +982,7 @@ fn find_candidate(
             trace!(
                 "{} = \"{}\" skip as not solving {}: {:?}",
                 frame.dep.package_name(),
-                frame.dep.version_req(),
+                frame.dep.version_req_display(),
                 parent.package_id(),
                 conflicting_activations
             );

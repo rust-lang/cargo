@@ -232,7 +232,7 @@ impl fmt::Debug for PrettyPrintRegistry {
                 write!(f, "pkg!((\"{}\", \"{}\") => [", s.name(), s.version())?;
                 for d in s.dependencies() {
                     if d.kind() == DepKind::Normal
-                        && &d.version_req().to_string() == "*"
+                        && &d.version_req_display().to_string() == "*"
                         && !d.is_public()
                     {
                         write!(f, "dep(\"{}\"),", d.name_in_toml())?;
@@ -241,14 +241,14 @@ impl fmt::Debug for PrettyPrintRegistry {
                             f,
                             "dep_req(\"{}\", \"{}\"),",
                             d.name_in_toml(),
-                            d.version_req()
+                            d.version_req_display()
                         )?;
                     } else {
                         write!(
                             f,
                             "dep_req_kind(\"{}\", \"{}\", {}, {}),",
                             d.name_in_toml(),
-                            d.version_req(),
+                            d.version_req_display(),
                             match d.kind() {
                                 DepKind::Development => "DepKind::Development",
                                 DepKind::Build => "DepKind::Build",

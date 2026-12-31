@@ -20,7 +20,7 @@ pub use self::progress::{Progress, ProgressStyle};
 pub use self::queue::Queue;
 pub use self::rustc::Rustc;
 pub use self::semver_ext::VersionReqMatchMode;
-pub use self::semver_ext::{OptVersionReq, VersionExt};
+pub use self::semver_ext::{OptVersionReq, VersionExt, VersionReqExt};
 pub use self::unhashed::Unhashed;
 pub use self::vcs::{FossilRepo, GitRepo, HgRepo, PijulRepo, existing_vcs_repo};
 pub use self::workspace::{

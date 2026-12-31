@@ -272,7 +272,7 @@ fn print_deps(
         // For example: `bar (./crates/bar)` or `bar@=1.2.3`.
         let (req, source) = if dependency.source_id().is_registry() {
             (
-                format!("@{}", pretty_req(dependency.version_req())),
+                format!("@{}", dependency.pretty_version_req()),
                 String::new(),
             )
         } else {
@@ -300,24 +300,6 @@ fn print_deps(
         )?;
     }
     Ok(())
-}
-
-fn pretty_req(req: &crate::util::OptVersionReq) -> String {
-    let mut rendered = req.to_string();
-    let strip_prefix = match req {
-        crate::util::OptVersionReq::Any => false,
-        crate::util::OptVersionReq::Req(req)
-        | crate::util::OptVersionReq::Locked(_, req)
-        | crate::util::OptVersionReq::Precise(_, req) => {
-            req.comparators.len() == 1 && rendered.starts_with('^')
-        }
-    };
-    if strip_prefix {
-        rendered.remove(0);
-        rendered
-    } else {
-        rendered
-    }
 }
 
 fn pretty_features(

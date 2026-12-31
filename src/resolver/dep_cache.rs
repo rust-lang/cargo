@@ -116,7 +116,7 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
             debug!(
                 "found an override for {} {}",
                 dep.package_name(),
-                dep.version_req()
+                dep.version_req_display()
             );
 
             let mut summaries = self
@@ -135,7 +135,7 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
                      version required: {}",
                     spec,
                     dep.source_id(),
-                    dep.version_req()
+                    dep.version_req_display()
                 )
             })?;
             let summaries = summaries.collect::<Vec<_>>();
@@ -188,7 +188,7 @@ impl<'a, T: Registry> RegistryQueryerAsync<'a, T> {
             }
 
             for dep in summary.dependencies() {
-                debug!("\t{} => {}", dep.package_name(), dep.version_req());
+                debug!("\t{} => {}", dep.package_name(), dep.version_req_display());
             }
             if let Some(r) = replace {
                 self.used_replacements

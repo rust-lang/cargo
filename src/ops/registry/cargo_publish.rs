@@ -578,7 +578,7 @@ pub(crate) fn prepare_transmit(
                 default_features: dep.uses_default_features(),
                 name: dep.package_name().to_string(),
                 features: dep.features().iter().map(|s| s.to_string()).collect(),
-                version_req: dep.version_req().to_string(),
+                version_req: dep.version_req_display().to_string(),
                 target: dep.platform().map(|s| s.to_string()),
                 kind: match dep.kind() {
                     DepKind::Normal => "normal",
