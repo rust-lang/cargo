@@ -211,7 +211,11 @@ impl Ord for TomlLockfileSourceId {
 /// - If multiple packages share the same name, the version is included.
 /// - If multiple packages share the same name and version, the source is included.
 #[derive(Debug, PartialOrd, Ord, PartialEq, Eq, Hash, Clone)]
-#[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "unstable-schema",
+    derive(schemars::JsonSchema),
+    schemars(with = "String")
+)]
 pub struct TomlLockfilePackageId {
     pub name: String,
     pub version: Option<String>,
