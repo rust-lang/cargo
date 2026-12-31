@@ -147,15 +147,7 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         None => None,
     };
 
-    let mut deps = BTreeSet::new();
-    let mut visited = HashSet::default();
-    let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
-    let deps = deps
-        .iter()
-        .map(|f| render_filename(f, basedir))
-        .collect::<CargoResult<Vec<_>>>()?;
-
-    let mut seen = HashSet::default();
+    // Avoid walking shared dependencies once per root when there is no `.d` file to write.
     let outputs = build_runner.outputs(unit)?;
     let mut destinations = outputs
         .iter()
@@ -170,6 +162,16 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
     if destinations.peek().is_none() {
         return Ok(());
     }
+
+    let mut deps = BTreeSet::new();
+    let mut visited = HashSet::default();
+    let success = add_deps_for_unit(&mut deps, build_runner, unit, &mut visited).is_ok();
+    let deps = deps
+        .iter()
+        .map(|f| render_filename(f, basedir))
+        .collect::<CargoResult<Vec<_>>>()?;
+
+    let mut seen = HashSet::default();
     for link_dst in destinations {
         let output_path = link_dst.with_extension("d");
         // Outputs can share one dep-info file, like `libfoo.a` and `libfoo.so`.
