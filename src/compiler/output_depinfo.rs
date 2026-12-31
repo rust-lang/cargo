@@ -156,7 +156,8 @@ pub fn output_depinfo(build_runner: &mut BuildRunner<'_, '_>, unit: &Unit) -> Ca
         .collect::<CargoResult<Vec<_>>>()?;
 
     let mut seen = HashSet::default();
-    for output in build_runner.outputs(unit)?.iter().filter(|o| {
+    let outputs = build_runner.outputs(unit)?;
+    for output in outputs.iter().filter(|o| {
         !matches!(
             o.flavor,
             FileFlavor::DebugInfo | FileFlavor::Auxiliary | FileFlavor::Sbom | FileFlavor::Unremap
