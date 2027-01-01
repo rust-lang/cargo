@@ -25,6 +25,7 @@ use super::super::check_dep_has_version;
 use crate::CargoResult;
 use crate::GlobalContext;
 use crate::context::JobsConfig;
+use crate::context::PublishConfig;
 use crate::ops;
 use crate::ops::PackageOpts;
 use crate::ops::Packages;
@@ -202,9 +203,10 @@ pub fn publish(ws: &Workspace<'_>, opts: &PublishOpts<'_>) -> CargoResult<()> {
         );
     }
 
+    let config = opts.gctx.get::<PublishConfig>(["publish"])?;
     const DEFAULT_TIMEOUT: u64 = 60;
     let timeout = if opts.gctx.cli_unstable().publish_timeout {
-        let timeout: Option<u64> = opts.gctx.get(["publish", "timeout"])?;
+        let timeout = config.timeout;
         timeout.unwrap_or(DEFAULT_TIMEOUT)
     } else {
         DEFAULT_TIMEOUT

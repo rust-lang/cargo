@@ -60,6 +60,7 @@ pub struct Config {
     pub patch: Option<HashMap<String, HashMap<String, PatchDependency>>>,
     pub path_bases: Option<HashMap<String, ConfigRootRelativePath>>,
     pub profile: Option<TomlProfiles>,
+    pub publish: Option<PublishConfig>,
     pub registries: Option<HashMap<String, RegistryConfig>>,
     pub registry: Option<GlobalRegistryConfig>,
     pub resolver: Option<CargoResolverConfig>,
@@ -201,6 +202,13 @@ pub type Aliases = BTreeMap<String, StringList>;
 pub struct InstallConfig {
     pub root: Option<ConfigRootRelativePath>,
     pub profile: Option<ProfileName>,
+}
+
+#[cfg_attr(feature = "unstable-schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct PublishConfig {
+    pub timeout: Option<u64>,
 }
 
 pub type PatchDependency = cargo_util_schemas::manifest::TomlDependency<ConfigRootRelativePath>;
