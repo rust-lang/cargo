@@ -402,7 +402,7 @@ dependencies = [
  "memfd",
  "opener",
  "openssl",
- "openssl-src",
+ "openssl-src 400.1.1+4.1.1",
  "os_info",
  "pathdiff",
  "portable-atomic",
@@ -3392,6 +3392,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "openssl-src"
+version = "400.1.1+4.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7dbf75536463b8819db223632b7feac23407bdb4297487b19973883726e4de"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "openssl-sys"
 version = "0.9.117"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3399,7 +3408,7 @@ checksum = "b47e7e6bb2c38cd930d25a23b40fa52e068c10e85f3e03a7f5ba5aaca5713695"
 dependencies = [
  "cc",
  "libc",
- "openssl-src",
+ "openssl-src 300.6.1+3.6.3",
  "pkg-config",
  "vcpkg",
 ]
