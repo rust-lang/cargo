@@ -313,13 +313,15 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             .with_added_extension("timestamp")
     }
 
+    /// The directory that holds all files of the given build unit.
+    pub fn build_unit_dir(&self, unit: &Unit) -> PathBuf {
+        let dir = self.pkg_dir(unit);
+        self.layout(unit.kind).build_dir().build_unit(&dir)
+    }
+
     /// The lock location for a given build unit.
     pub fn build_unit_lock(&self, unit: &Unit) -> PathBuf {
-        let dir = self.pkg_dir(unit);
-        self.layout(unit.kind)
-            .build_dir()
-            .build_unit(&dir)
-            .join(".lock")
+        self.build_unit_dir(unit).join(".lock")
     }
 
     /// Directory where incremental output for the given unit should go.

@@ -150,6 +150,15 @@ pub fn cli() -> Command {
                     )
                     .value_name("DURATION")
                     .value_parser(parse_time_span),
+                )
+                .arg(
+                    opt(
+                        "max-build-dir-size",
+                        "Deletes unused build units from each build directory \
+                        over the given size, oldest first (unstable)",
+                    )
+                    .value_name("SIZE")
+                    .value_parser(parse_human_size),
                 ),
         )
         .after_help(color_print::cstr!(
@@ -221,6 +230,7 @@ fn gc(gctx: &GlobalContext, args: &ArgMatches) -> CliResult {
         max_download_size: size_opt("max-download-size"),
         max_shared_storage_age: duration_opt("max-shared-storage-age"),
         max_build_age: duration_opt("max-build-age"),
+        max_build_dir_size: size_opt("max-build-dir-size"),
     };
     if let Some(age) = duration_opt("max-download-age") {
         gc_opts.set_max_download_age(age);
@@ -229,7 +239,7 @@ fn gc(gctx: &GlobalContext, args: &ArgMatches) -> CliResult {
     // If no options are set, do the default behavior.
     if !gc_opts.is_download_cache_opt_set()
         && !gc_opts.is_shared_storage_opt_set()
-        && gc_opts.max_build_age.is_none()
+        && !gc_opts.is_build_cache_opt_set()
     {
         gc_opts.update_for_auto_gc(gctx)?;
     }
