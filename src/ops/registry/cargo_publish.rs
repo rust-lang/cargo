@@ -202,6 +202,14 @@ pub fn publish(ws: &Workspace<'_>, opts: &PublishOpts<'_>) -> CargoResult<()> {
         );
     }
 
+    const DEFAULT_TIMEOUT: u64 = 60;
+    let timeout = if opts.gctx.cli_unstable().publish_timeout {
+        let timeout: Option<u64> = opts.gctx.get(["publish", "timeout"])?;
+        timeout.unwrap_or(DEFAULT_TIMEOUT)
+    } else {
+        DEFAULT_TIMEOUT
+    };
+
     while !plan.is_empty() {
         // There might not be any ready package, if the previous confirmations
         // didn't unlock a new one. For example, if `c` depends on `a` and
@@ -285,13 +293,6 @@ pub fn publish(ws: &Workspace<'_>, opts: &PublishOpts<'_>) -> CargoResult<()> {
         let confirmed = if opts.dry_run {
             to_confirm.clone()
         } else {
-            const DEFAULT_TIMEOUT: u64 = 60;
-            let timeout = if opts.gctx.cli_unstable().publish_timeout {
-                let timeout: Option<u64> = opts.gctx.get(["publish", "timeout"])?;
-                timeout.unwrap_or(DEFAULT_TIMEOUT)
-            } else {
-                DEFAULT_TIMEOUT
-            };
             if 0 < timeout {
                 let source_description = source.source_id().to_string();
                 let short_pkg_descriptions = package_list(to_confirm.iter().copied(), "or");
