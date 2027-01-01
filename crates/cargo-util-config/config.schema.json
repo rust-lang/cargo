@@ -166,6 +166,16 @@
         }
       ]
     },
+    "publish": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PublishConfig"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "registries": {
       "type": [
         "object",
@@ -1420,6 +1430,19 @@
         "object",
         "all"
       ]
+    },
+    "PublishConfig": {
+      "type": "object",
+      "properties": {
+        "timeout": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
     },
     "RegistryConfig": {
       "description": "`[registries.NAME]` tables.\n\nThe values here should be kept in sync with `GlobalRegistryConfig`",
