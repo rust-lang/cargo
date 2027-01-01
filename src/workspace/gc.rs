@@ -112,10 +112,10 @@ pub struct GcOpts {
     pub max_git_size: Option<u64>,
     /// The `--max-download-size` CLI option.
     pub max_download_size: Option<u64>,
-
-    pub max_shared_storage_age: Option<Duration>,
     /// The `--max-build-age` CLI option.
     pub max_build_age: Option<Duration>,
+    /// The `--max-build-dir-size` CLI option.
+    pub max_build_dir_size: Option<u64>,
 }
 
 impl GcOpts {
@@ -140,9 +140,9 @@ impl GcOpts {
             || self.max_download_size.is_some()
     }
 
-    /// Returns whether any shared storage cleaning options are set.
-    pub fn is_shared_storage_opt_set(&self) -> bool {
-        self.max_shared_storage_age.is_some()
+    /// Returns whether any target or build directory cleaning options are set.
+    pub fn is_build_cache_opt_set(&self) -> bool {
+        self.max_build_age.is_some() || self.max_build_dir_size.is_some()
     }
 
     /// Updates the `GcOpts` to incorporate the specified max download age.
@@ -292,9 +292,9 @@ impl<'a, 'gctx> Gc<'a, 'gctx> {
     /// Performs garbage collection based on the given options.
     pub fn gc(&mut self, clean_ctx: &mut CleanContext<'gctx>, gc_opts: &GcOpts) -> CargoResult<()> {
         self.global_cache_tracker.clean(clean_ctx, gc_opts)?;
-        if let Some(max_age) = gc_opts.max_build_age {
+        if gc_opts.is_build_cache_opt_set() {
             self.global_cache_tracker
-                .clean_workspace_builds(clean_ctx, max_age)?;
+                .clean_build_cache(clean_ctx, gc_opts)?;
         }
         Ok(())
     }

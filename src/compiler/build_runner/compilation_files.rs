@@ -185,10 +185,11 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             .cloned()
             .map(|unit| (unit, OnceCell::new()))
             .collect();
-        let shared_storage = build_runner
-            .bcx
-            .gctx
-            .shared_storage_dir()
+        let gctx = build_runner.bcx.gctx;
+        let shared_storage = gctx
+            .cli_unstable()
+            .shared_object_storage
+            .then(|| gctx.shared_storage_dir())
             .and_then(|shared| {
                 SharedStorage::new(shared, build_runner.bcx.ws.build_dir().as_path_unlocked())
                     .inspect_err(|err| {
@@ -313,13 +314,15 @@ impl<'a, 'gctx: 'a> CompilationFiles<'a, 'gctx> {
             .with_added_extension("timestamp")
     }
 
+    /// The directory that holds all files of the given build unit.
+    pub fn build_unit_dir(&self, unit: &Unit) -> PathBuf {
+        let dir = self.pkg_dir(unit);
+        self.layout(unit.kind).build_dir().build_unit(&dir)
+    }
+
     /// The lock location for a given build unit.
     pub fn build_unit_lock(&self, unit: &Unit) -> PathBuf {
-        let dir = self.pkg_dir(unit);
-        self.layout(unit.kind)
-            .build_dir()
-            .build_unit(&dir)
-            .join(".lock")
+        self.build_unit_dir(unit).join(".lock")
     }
 
     /// Directory where incremental output for the given unit should go.

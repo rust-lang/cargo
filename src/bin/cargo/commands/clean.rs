@@ -135,21 +135,21 @@ pub fn cli() -> Command {
                 )
                 .arg(
                     opt(
-                        "max-shared-storage-age",
-                        "Deletes any shared object data that has not been used \
-                        since the given age (unstable)",
-                    )
-                    .value_name("DURATION")
-                    .value_parser(parse_time_span),
-                )
-                .arg(
-                    opt(
                         "max-build-age",
                         "Deletes target and build directories that have not \
                         been used since the given age (unstable)",
                     )
                     .value_name("DURATION")
                     .value_parser(parse_time_span),
+                )
+                .arg(
+                    opt(
+                        "max-build-dir-size",
+                        "Deletes unused build units from each build directory \
+                        over the given size, oldest first (unstable)",
+                    )
+                    .value_name("SIZE")
+                    .value_parser(parse_human_size),
                 ),
         )
         .after_help(color_print::cstr!(
@@ -219,18 +219,15 @@ fn gc(gctx: &GlobalContext, args: &ArgMatches) -> CliResult {
         max_crate_size: size_opt("max-crate-size"),
         max_git_size: size_opt("max-git-size"),
         max_download_size: size_opt("max-download-size"),
-        max_shared_storage_age: duration_opt("max-shared-storage-age"),
         max_build_age: duration_opt("max-build-age"),
+        max_build_dir_size: size_opt("max-build-dir-size"),
     };
     if let Some(age) = duration_opt("max-download-age") {
         gc_opts.set_max_download_age(age);
     }
     // If the user sets any options, then only perform the options requested.
     // If no options are set, do the default behavior.
-    if !gc_opts.is_download_cache_opt_set()
-        && !gc_opts.is_shared_storage_opt_set()
-        && gc_opts.max_build_age.is_none()
-    {
+    if !gc_opts.is_download_cache_opt_set() && !gc_opts.is_build_cache_opt_set() {
         gc_opts.update_for_auto_gc(gctx)?;
     }
 
