@@ -225,6 +225,20 @@ jobs:
       if: startsWith(matrix.rust, 'nightly')
     - run: sudo apt update -y && sudo apt install gdb lldb gcc-multilib -y
       if: matrix.os == 'ubuntu-latest'
+    - name: Build and inspect i686 Cargo with system libssh2
+      if: matrix.name == 'Linux x86_64 stable'
+      run: |
+        sudo dpkg --add-architecture i386
+        sudo apt update -y
+        sudo apt install -y libssh2-1-dev:i386 libssl-dev:i386 qemu-user
+        export PKG_CONFIG_ALLOW_CROSS=1
+        export PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig
+        export LIBSSH2_SYS_USE_PKG_CONFIG=1
+        cargo build -p cargo --target i686-unknown-linux-gnu
+        linked_version=$(pkg-config --modversion libssh2)
+        readelf -d target/i686-unknown-linux-gnu/debug/cargo | grep -F 'Shared library: [libssh2.so'
+        qemu-i386 -L / target/i686-unknown-linux-gnu/debug/cargo -vV | tee version.txt
+        grep -F "libssh2: ${linked_version}" version.txt
     - name: Install debuggers on Linux ARM
       run: sudo apt update -y && sudo apt install gdb lldb -y
       if: matrix.os == 'ubuntu-24.04-arm'
