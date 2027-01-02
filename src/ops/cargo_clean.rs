@@ -160,17 +160,50 @@ pub(crate) fn validate_target_dir_tag(target_dir_path: &Path) -> CargoResult<()>
 
     let tag_path = target_dir_path.join("CACHEDIR.TAG");
 
-    // per https://bford.info/cachedir the tag file must not be a symlink
-    if tag_path.is_symlink() {
-        bail!("expect `CACHEDIR.TAG` to be a regular file, got a symlink");
-    }
+    // Open without following symlinks so the type check and read operate on
+    // the same file, rather than leaving a TOCTOU window between them.
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::OpenOptionsExt;
 
-    if !tag_path.is_file() {
+        match fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&tag_path)
+        {
+            Ok(file) => file,
+            Err(err) if err.raw_os_error() == Some(libc::ELOOP) => {
+                bail!("expect `CACHEDIR.TAG` to be a regular file, got a symlink");
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                bail!("missing or invalid `CACHEDIR.TAG` file");
+            }
+            Err(err) => {
+                bail!("failed to open `{}`: {}", tag_path.display(), err);
+            }
+        }
+    };
+
+    #[cfg(not(unix))]
+    let mut file = {
+        // Keep the existing checks on platforms without O_NOFOLLOW.
+        if tag_path.is_symlink() {
+            bail!("expect `CACHEDIR.TAG` to be a regular file, got a symlink");
+        }
+        if !tag_path.is_file() {
+            bail!("missing or invalid `CACHEDIR.TAG` file");
+        }
+        fs::File::open(&tag_path)
+            .map_err(|err| anyhow::anyhow!("failed to open `{}`: {}", tag_path.display(), err))?
+    };
+
+    if !file
+        .metadata()
+        .map_err(|err| anyhow::anyhow!("failed to inspect `{}`: {}", tag_path.display(), err))?
+        .is_file()
+    {
         bail!("missing or invalid `CACHEDIR.TAG` file");
     }
-
-    let mut file = fs::File::open(&tag_path)
-        .map_err(|err| anyhow::anyhow!("failed to open `{}`: {}", tag_path.display(), err))?;
 
     let mut buf = [0u8; TAG_SIGNATURE.len()];
     match file.read_exact(&mut buf) {
