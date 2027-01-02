@@ -1115,6 +1115,16 @@ fn nested_paths(manifest: &Manifest) -> Vec<PathBuf> {
 }
 
 fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> CargoResult<()> {
+    walk_inner(path, true, &fs::DirEntry::file_type, callback)
+}
+
+fn walk_inner(
+    path: &Path,
+    is_root: bool,
+    // Injected only so tests can simulate the `lstat` fallback.
+    file_type: &dyn Fn(&fs::DirEntry) -> io::Result<fs::FileType>,
+    callback: &mut dyn FnMut(&Path) -> CargoResult<bool>,
+) -> CargoResult<()> {
     if !callback(path)? {
         trace!("not processing {}", path.display());
         return Ok(());
@@ -1125,6 +1135,11 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
     let dirs = match fs::read_dir(path) {
         Ok(dirs) => dirs,
         Err(ref e) if e.kind() == io::ErrorKind::PermissionDenied => return Ok(()),
+        // A nested directory can be removed after its parent listed it.
+        Err(ref e) if !is_root && e.kind() == io::ErrorKind::NotFound => {
+            trace!("skipping removed directory {}", path.display());
+            return Ok(());
+        }
         Err(e) => {
             let cx = format!("failed to read directory `{}`", path.display());
             let e = anyhow::Error::from(e);
@@ -1135,8 +1150,16 @@ fn walk(path: &Path, callback: &mut dyn FnMut(&Path) -> CargoResult<bool>) -> Ca
     dirs.sort_unstable_by_key(|d| d.as_ref().ok().map(|d| d.file_name()));
     for dir in dirs {
         let dir = dir?;
-        if dir.file_type()?.is_dir() {
-            walk(&dir.path(), callback)?;
+        let is_dir = match file_type(&dir) {
+            Ok(ty) => ty.is_dir(),
+            Err(ref e) if e.kind() == io::ErrorKind::NotFound => {
+                trace!("skipping removed entry {}", dir.path().display());
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        if is_dir {
+            walk_inner(&dir.path(), false, file_type, callback)?;
         }
     }
     Ok(())
@@ -1224,4 +1247,91 @@ fn read_nested_packages(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn walk_with_nested_dir_removed_after_listing() {
+        let root = tempfile::TempDir::new().unwrap();
+        let root = root.path();
+        let children = ["a", "b", "c"].map(|name| root.join(name));
+        for dir in &children {
+            fs::create_dir(dir).unwrap();
+        }
+
+        // `read_dir` order is platform dependent, so remove a sibling of
+        // whichever child is visited first, after the root was already listed.
+        let mut removed = None;
+        let mut visited = Vec::new();
+        walk(root, &mut |dir| {
+            if dir != root && removed.is_none() {
+                let sibling = children.iter().find(|c| *c != dir).unwrap();
+                fs::remove_dir(sibling).unwrap();
+                removed = Some(sibling.clone());
+            }
+            visited.push(dir.to_path_buf());
+            Ok(true)
+        })
+        .unwrap();
+
+        assert!(removed.is_some());
+        visited.sort();
+        let mut expected = vec![root.to_path_buf()];
+        expected.extend(children);
+        assert_eq!(visited, expected);
+    }
+
+    #[test]
+    fn walk_with_nested_dir_removed_before_file_type() {
+        let root = tempfile::TempDir::new().unwrap();
+        let root = root.path();
+        let children = ["a", "b", "c"].map(|name| root.join(name));
+        for dir in &children {
+            fs::create_dir(dir).unwrap();
+        }
+        let file_type =
+            |entry: &fs::DirEntry| fs::symlink_metadata(entry.path()).map(|m| m.file_type());
+
+        let mut visited = Vec::new();
+        walk_inner(root, true, &file_type, &mut |dir| {
+            if dir == children[0] {
+                fs::remove_dir(&children[1]).unwrap();
+            }
+            visited.push(dir.to_path_buf());
+            Ok(true)
+        })
+        .unwrap();
+
+        assert_eq!(
+            visited,
+            [root.to_path_buf(), children[0].clone(), children[2].clone()]
+        );
+    }
+
+    #[test]
+    fn walk_errors_on_other_file_type_errors() {
+        let root = tempfile::TempDir::new().unwrap();
+        fs::create_dir(root.path().join("a")).unwrap();
+        let file_type =
+            |_: &fs::DirEntry| -> io::Result<fs::FileType> { Err(io::ErrorKind::Other.into()) };
+
+        let err = walk_inner(root.path(), true, &file_type, &mut |_| Ok(true)).unwrap_err();
+
+        let io_err = err.downcast_ref::<io::Error>().unwrap();
+        assert_eq!(io_err.kind(), io::ErrorKind::Other);
+    }
+
+    #[test]
+    fn walk_errors_on_missing_root() {
+        let root = tempfile::TempDir::new().unwrap();
+        let missing = root.path().join("missing");
+
+        let err = walk(&missing, &mut |_| Ok(true)).unwrap_err();
+
+        let io_err = err.downcast_ref::<io::Error>().unwrap();
+        assert_eq!(io_err.kind(), io::ErrorKind::NotFound);
+    }
 }
