@@ -29,6 +29,7 @@ use crate::context::{GlobalContext, StringList, TargetConfig};
 use crate::util::interning::InternedString;
 use crate::util::{CargoResult, Rustc};
 use crate::workspace::features;
+use crate::workspace::profiles::Profiles;
 use crate::workspace::{Dependency, Package, Target, TargetKind, Workspace};
 
 /// Information about the platform target gleaned from querying rustc.
@@ -172,6 +173,17 @@ impl TargetInfo {
         rustc: &Rustc,
         kind: CompileKind,
     ) -> CargoResult<TargetInfo> {
+        Self::new_with_profile_rustflags(gctx, requested_kinds, rustc, kind, &[])
+    }
+
+    #[tracing::instrument(skip_all)]
+    fn new_with_profile_rustflags(
+        gctx: &GlobalContext,
+        requested_kinds: &[CompileKind],
+        rustc: &Rustc,
+        kind: CompileKind,
+        profile_rustflags: &[InternedString],
+    ) -> CargoResult<TargetInfo> {
         let mut rustflags =
             extra_args(gctx, requested_kinds, &rustc.host, None, kind, Flags::Rust)?;
         let mut turn = 0;
@@ -192,6 +204,7 @@ impl TargetInfo {
                 .arg("--crate-name")
                 .arg("___")
                 .arg("--print=file-names")
+                .args(profile_rustflags)
                 .args(&rustflags)
                 .env_remove("RUSTC_LOG");
 
@@ -327,6 +340,7 @@ impl TargetInfo {
                 target_spec_process
                     .arg("--print=target-spec-json")
                     .arg("-Zunstable-options")
+                    .args(profile_rustflags)
                     .args(&rustflags)
                     .env_remove("RUSTC_LOG");
 
@@ -991,6 +1005,8 @@ pub struct RustcTargetData<'gctx> {
     target_config: HashMap<CompileTarget, TargetConfig>,
     /// Information about the target platform that we're building for.
     target_info: HashMap<CompileTarget, TargetInfo>,
+    /// Profile-level rustflags (from `-Zprofile-rustflags`) applied to target units.
+    target_profile_rustflags: Vec<InternedString>,
 }
 
 impl<'gctx> RustcTargetData<'gctx> {
@@ -999,13 +1015,34 @@ impl<'gctx> RustcTargetData<'gctx> {
         ws: &Workspace<'gctx>,
         requested_kinds: &[CompileKind],
     ) -> CargoResult<RustcTargetData<'gctx>> {
+        let rustc = ws.gctx().load_global_rustc(Some(ws))?;
+        Self::new_with_profiles(ws, requested_kinds, rustc, None)
+    }
+
+    #[tracing::instrument(skip_all)]
+    pub(crate) fn new_with_profiles(
+        ws: &Workspace<'gctx>,
+        requested_kinds: &[CompileKind],
+        rustc: Rustc,
+        profiles: Option<&Profiles>,
+    ) -> CargoResult<RustcTargetData<'gctx>> {
         let gctx = ws.gctx();
-        let rustc = gctx.load_global_rustc(Some(ws))?;
         let mut target_config = HashMap::default();
         let mut target_info = HashMap::default();
         let target_applies_to_host = gctx.target_applies_to_host()?;
         let host_target = CompileTarget::new(&rustc.host, gctx.cli_unstable().json_target_spec)?;
-        let host_info = TargetInfo::new(gctx, requested_kinds, &rustc, CompileKind::Host)?;
+
+        let (target_profile_rustflags, host_profile_rustflags) = profiles
+            .map(|p| (p.base_profile().rustflags, p.base_host_profile().rustflags))
+            .unwrap_or_default();
+
+        let host_info = TargetInfo::new_with_profile_rustflags(
+            gctx,
+            requested_kinds,
+            &rustc,
+            CompileKind::Host,
+            &host_profile_rustflags,
+        )?;
 
         // This config is used for link overrides and choosing a linker.
         let host_config = if target_applies_to_host {
@@ -1022,16 +1059,18 @@ impl<'gctx> RustcTargetData<'gctx> {
         if requested_kinds.iter().any(CompileKind::is_host) {
             target_config.insert(host_target, gctx.target_cfg_tuple(&rustc.host)?);
 
-            // If target_applies_to_host is true, the host_info is the target info,
-            // otherwise we need to build target info for the target.
-            if target_applies_to_host {
+            // If target_applies_to_host is true and profile rustflags match, the
+            // host_info is the target info, otherwise we need to build target info
+            // for the target.
+            if target_applies_to_host && host_profile_rustflags == target_profile_rustflags {
                 target_info.insert(host_target, host_info.clone());
             } else {
-                let host_target_info = TargetInfo::new(
+                let host_target_info = TargetInfo::new_with_profile_rustflags(
                     gctx,
                     requested_kinds,
                     &rustc,
                     CompileKind::Target(host_target),
+                    &target_profile_rustflags,
                 )?;
                 target_info.insert(host_target, host_target_info);
             }
@@ -1045,6 +1084,7 @@ impl<'gctx> RustcTargetData<'gctx> {
             host_info,
             target_config,
             target_info,
+            target_profile_rustflags,
         };
 
         // Get all kinds we currently know about.
@@ -1088,7 +1128,13 @@ impl<'gctx> RustcTargetData<'gctx> {
             if !self.target_info.contains_key(&target) {
                 self.target_info.insert(
                     target,
-                    TargetInfo::new(self.gctx, &self.requested_kinds, &self.rustc, kind)?,
+                    TargetInfo::new_with_profile_rustflags(
+                        self.gctx,
+                        &self.requested_kinds,
+                        &self.rustc,
+                        kind,
+                        &self.target_profile_rustflags,
+                    )?,
                 );
             }
         }

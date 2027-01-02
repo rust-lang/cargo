@@ -325,7 +325,31 @@ pub fn create_bcx<'a, 'gctx>(
     }
     gctx.validate_term_config()?;
 
-    let mut target_data = RustcTargetData::new(ws, &build_config.requested_kinds)?;
+    let rustc = gctx.load_global_rustc(Some(ws))?;
+    let profiles = Profiles::new_with_rustc(ws, build_config.requested_profile, &rustc)?;
+    let mut target_data = RustcTargetData::new_with_profiles(
+        ws,
+        &build_config.requested_kinds,
+        rustc,
+        Some(&profiles),
+    )?;
+
+    // If `--target` has not been specified, then resolution and the unit graph
+    // treat target dependencies as `CompileKind::Target($HOST)` so that host
+    // dependencies (`CompileKind::Host`, which use `build-override`) remain
+    // distinct from target dependencies. See `rebuild_unit_graph_shared`.
+    let explicit_host_kind = CompileKind::Target(CompileTarget::new(
+        &target_data.rustc.host,
+        gctx.cli_unstable().json_target_spec,
+    )?);
+    let explicit_host_kinds: Vec<_> = build_config
+        .requested_kinds
+        .iter()
+        .map(|kind| match kind {
+            CompileKind::Host => explicit_host_kind,
+            CompileKind::Target(t) => CompileKind::Target(*t),
+        })
+        .collect();
 
     let specs = spec.to_package_id_specs(ws)?;
     let has_dev_units = {
@@ -359,7 +383,7 @@ pub fn create_bcx<'a, 'gctx>(
     let resolve = ops::resolve_ws_with_opts(
         ws,
         &mut target_data,
-        &build_config.requested_kinds,
+        &explicit_host_kinds,
         cli_features,
         &specs,
         has_dev_units,
@@ -434,28 +458,11 @@ pub fn create_bcx<'a, 'gctx>(
         );
     }
 
-    let profiles = Profiles::new(ws, build_config.requested_profile)?;
     profiles.validate_packages(
         ws.profiles(),
         &mut gctx.shell(),
         workspace_resolve.as_ref().unwrap_or(&resolve),
     )?;
-
-    // If `--target` has not been specified, then the unit graph is built
-    // assuming `--target $HOST` was specified. See
-    // `rebuild_unit_graph_shared` for more on why this is done.
-    let explicit_host_kind = CompileKind::Target(CompileTarget::new(
-        &target_data.rustc.host,
-        gctx.cli_unstable().json_target_spec,
-    )?);
-    let explicit_host_kinds: Vec<_> = build_config
-        .requested_kinds
-        .iter()
-        .map(|kind| match kind {
-            CompileKind::Host => explicit_host_kind,
-            CompileKind::Target(t) => CompileKind::Target(*t),
-        })
-        .collect();
 
     let mut root_units = Vec::new();
     let mut unit_graph = HashMap::default();

@@ -40,7 +40,7 @@ use crate::context;
 use crate::resolver::Resolve;
 use crate::resolver::features::FeaturesFor;
 use crate::util::interning::InternedString;
-use crate::util::{CargoResult, GlobalContext, closest_msg};
+use crate::util::{CargoResult, GlobalContext, Rustc, closest_msg};
 use crate::workspace::dependency::Artifact;
 use crate::workspace::features;
 use crate::workspace::parser::validate_profile;
@@ -77,6 +77,15 @@ pub struct Profiles {
 
 impl Profiles {
     pub fn new(ws: &Workspace<'_>, requested_profile: InternedString) -> CargoResult<Profiles> {
+        let rustc = ws.gctx().load_global_rustc(Some(ws))?;
+        Self::new_with_rustc(ws, requested_profile, &rustc)
+    }
+
+    pub(crate) fn new_with_rustc(
+        ws: &Workspace<'_>,
+        requested_profile: InternedString,
+        rustc: &Rustc,
+    ) -> CargoResult<Profiles> {
         let gctx = ws.gctx();
         let incremental = match gctx.get_env_os("CARGO_INCREMENTAL") {
             Some(v) => Some(v == "1"),
@@ -86,7 +95,6 @@ impl Profiles {
                 .or_else(|| is_ci().then_some(false)),
         };
         let mut profiles = merge_config_profiles(ws, requested_profile)?;
-        let rustc = ws.gctx().load_global_rustc(Some(ws))?;
         let rustc_host = rustc.host;
 
         let mut profile_makers = Profiles {
@@ -383,6 +391,15 @@ impl Profiles {
         let maker = self.get_profile_maker(&profile_name).unwrap();
         maker.get_profile(
             None, /*is_member*/ true, /*is_for_host*/ false, None,
+        )
+    }
+
+    /// Returns the base host profile (including `build-override` settings, if any).
+    pub(crate) fn base_host_profile(&self) -> Profile {
+        let profile_name = self.requested_profile;
+        let maker = self.get_profile_maker(&profile_name).unwrap();
+        maker.get_profile(
+            None, /*is_member*/ true, /*is_for_host*/ true, None,
         )
     }
 
