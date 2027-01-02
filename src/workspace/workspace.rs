@@ -32,6 +32,7 @@ use crate::util::edit_distance;
 use crate::util::errors::{CargoResult, ManifestError};
 use crate::util::interning::InternedString;
 use crate::util::{Filesystem, GlobalContext, IntoUrl, closest_msg};
+use crate::workspace::dependency::DepKind;
 use crate::workspace::features::Features;
 use crate::workspace::parser::{InheritableFields, read_manifest};
 use crate::workspace::registry::PackageRegistry;
@@ -1337,6 +1338,13 @@ impl<'gctx> Workspace<'gctx> {
         let dependencies: BTreeMap<InternedString, &Dependency> = summary
             .dependencies()
             .iter()
+            // A dev-dependency on this directory must not shadow the member in `member/feature`.
+            .filter(|dep| {
+                !(dep.kind() == DepKind::Development
+                    && dep.name_in_toml() == member.name()
+                    && dep.source_id().is_path()
+                    && dep.source_id() == member.package_id().source_id())
+            })
             .map(|dep| (dep.name_in_toml(), dep))
             .collect();
 

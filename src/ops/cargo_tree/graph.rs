@@ -648,26 +648,14 @@ fn add_cli_features(
             FeatureValue::DepFeature {
                 dep_name,
                 dep_feature,
-                weak,
+                weak: _,
             } => {
-                let dep_connections = match graph.dep_name_map[&package_index].get(&dep_name) {
-                    // Clone to deal with immutable borrow of `graph`. :(
-                    Some(dep_connections) => dep_connections.clone(),
-                    None => {
-                        // --features bar?/feat where `bar` is not activated should be ignored.
-                        // If this wasn't weak, then this is a bug.
-                        if weak {
-                            continue;
-                        }
-                        panic!(
-                            "missing dep graph connection for CLI feature `{}` for member {:?}\n\
-                             Please file a bug report at https://github.com/rust-lang/cargo/issues",
-                            fv,
-                            graph.nodes.get(package_index.index)
-                        );
-                    }
+                let Some(dep_connections) = graph.dep_name_map[&package_index].get(&dep_name)
+                else {
+                    // Inactive dependencies and edges filtered by `cargo tree` have no nodes here.
+                    continue;
                 };
-                for (dep_index, is_optional) in dep_connections {
+                for (dep_index, is_optional) in dep_connections.clone() {
                     if is_optional {
                         // Activate the optional dep on self.
                         let feature_edge = Edge {

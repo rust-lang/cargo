@@ -9,6 +9,86 @@ use super::features2::switch_to_resolver_2;
 use crate::prelude::*;
 
 #[cargo_test]
+fn qualified_member_feature_with_self_dev_dependency() {
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+            [package]
+            name = "foo"
+            version = "0.1.0"
+            edition = "2021"
+
+            [features]
+            alloc = []
+            bench_only = []
+
+            [dev-dependencies]
+            foo = { path = ".", features = ["bench_only"] }
+
+            [workspace]
+            members = ["bar"]
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"#[cfg(not(feature = "alloc"))] compile_error!("missing alloc");"#,
+        )
+        .file(
+            "bar/Cargo.toml",
+            &format!(
+                "{}\n[dev-dependencies]\nfoo = {{ path = '..' }}",
+                basic_manifest("bar", "0.1.0")
+            ),
+        )
+        .file("bar/src/lib.rs", "")
+        .build();
+
+    p.cargo("check --lib --features foo/alloc").run();
+    p.cargo("check --lib --features foo?/alloc").run();
+    p.cargo("tree -e features,normal --features foo/alloc -f {f}")
+        .with_stdout_data("alloc\n")
+        .run();
+    p.cargo("tree --workspace -e features,normal --features foo/alloc -f features=[{f}]")
+        .with_stdout_data("features=[]\n\nfeatures=[alloc]\n")
+        .run();
+}
+
+#[cargo_test]
+fn qualified_feature_of_distinct_dependency_with_member_name() {
+    Package::new("foo", "1.0.0")
+        .feature("alloc", &[])
+        .file(
+            "src/lib.rs",
+            r#"#[cfg(not(feature = "alloc"))] compile_error!("missing dependency feature");"#,
+        )
+        .publish();
+    let p = project()
+        .file(
+            "Cargo.toml",
+            r#"
+            [package]
+            name = "foo"
+            version = "2.0.0"
+            edition = "2021"
+
+            [features]
+            alloc = []
+
+            [dependencies]
+            foo = "1"
+            "#,
+        )
+        .file(
+            "src/lib.rs",
+            r#"#[cfg(feature = "alloc")] compile_error!("unexpected member feature");"#,
+        )
+        .build();
+
+    p.cargo("check --features foo/alloc").run();
+}
+
+#[cargo_test]
 fn virtual_no_default_features() {
     // --no-default-features in root of virtual workspace.
     Package::new("dep1", "1.0.0").publish();
