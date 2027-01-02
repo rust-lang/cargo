@@ -9,6 +9,7 @@ description = "Testing framework for Cargo's testsuite."
 
 [dependencies]
 anyhow.workspace = true
+cargo-dev-registry.workspace = true
 cargo-test-macro.workspace = true
 cargo-util.workspace = true
 crates-io.workspace = true
