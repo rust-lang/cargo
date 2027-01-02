@@ -57,6 +57,8 @@
 //!         # Directory used to store incremental data for the compiler (when
 //!         # incremental is enabled.
 //!         incremental/
+//!             $pkgname/
+//!                 $META/
 //!
 //!         # Main directory for storing build unit related files.
 //!         # Files are organized by Cargo build unit (`$pkgname/$META`) so that
@@ -322,7 +324,6 @@ pub struct BuildDirLayout {
 impl BuildDirLayout {
     /// Makes sure all directories stored in the Layout exist on the filesystem.
     pub fn prepare(&mut self) -> CargoResult<()> {
-        paths::create_dir_all(&self.incremental)?;
         paths::create_dir_all(&self.build)?;
 
         Ok(())
@@ -339,8 +340,8 @@ impl BuildDirLayout {
         &self.root
     }
     /// Fetch the incremental path.
-    pub fn incremental(&self) -> &Path {
-        &self.incremental
+    pub fn incremental(&self, pkg_dir: &str) -> PathBuf {
+        self.incremental.join(pkg_dir)
     }
     /// Fetch the fingerprint path.
     pub fn fingerprint(&self, pkg_dir: &str) -> PathBuf {
