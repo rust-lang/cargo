@@ -7,7 +7,7 @@ use std::str::FromStr;
 use anyhow::{Error, bail, format_err};
 use serde_json::json;
 
-use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext};
+use crate::context::{ConfigKey, ConfigValue as CV, Definition, GlobalContext, Scope};
 use crate::util::errors::CargoResult;
 use crate::{drop_eprintln, drop_println};
 
@@ -44,12 +44,55 @@ impl fmt::Display for ConfigFormat {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum ConfigScope {
+    User,
+    Local,
+}
+
+impl ConfigScope {
+    /// For clap.
+    pub const POSSIBLE_VALUES: [&'static str; 2] = ["user", "local"];
+
+    fn into_scope(self) -> Scope {
+        match self {
+            ConfigScope::User => Scope::User,
+            ConfigScope::Local => Scope::Local,
+        }
+    }
+}
+
+impl FromStr for ConfigScope {
+    type Err = Error;
+    fn from_str(s: &str) -> CargoResult<Self> {
+        match s {
+            "user" => Ok(ConfigScope::User),
+            "local" => Ok(ConfigScope::Local),
+            s => bail!("unknown config scope `{}`", s),
+        }
+    }
+}
+
+impl fmt::Display for ConfigScope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            ConfigScope::User => write!(f, "user"),
+            ConfigScope::Local => write!(f, "local"),
+        }
+    }
+}
+
 /// Options for `cargo config get`.
 pub struct GetOptions<'a> {
     pub key: Option<&'a str>,
     pub format: ConfigFormat,
     pub show_origin: bool,
     pub merged: bool,
+}
+
+/// Options for `cargo config list`.
+pub struct ListOptions {
+    pub scope: Option<ConfigScope>,
 }
 
 pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
@@ -68,7 +111,7 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
             .get_cv_with_env(&key)?
             .ok_or_else(|| format_err!("config value `{}` is not set", key))?;
         match opts.format {
-            ConfigFormat::Toml => print_toml(gctx, opts, &key, &cv),
+            ConfigFormat::Toml => print_toml(gctx, opts.show_origin, &key, &cv),
             ConfigFormat::Json => print_json(gctx, &key, &cv, true),
             ConfigFormat::JsonValue => print_json(gctx, &key, &cv, false),
         }
@@ -80,7 +123,16 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
         }
     } else {
         match &opts.format {
-            ConfigFormat::Toml => print_toml_unmerged(gctx, opts, &key)?,
+            ConfigFormat::Toml => print_toml_unmerged(
+                gctx,
+                &key,
+                UnmergedOptions {
+                    show_origin: opts.show_origin,
+                    show_scope: false,
+                    skip_empty: false,
+                    scope: None,
+                },
+            )?,
             format => bail!(
                 "the `{}` format does not support --merged=no, try the `toml` format instead",
                 format
@@ -88,6 +140,21 @@ pub fn get(gctx: &GlobalContext, opts: &GetOptions<'_>) -> CargoResult<()> {
         }
     }
     Ok(())
+}
+
+/// Prints unmerged configuration values for `cargo config list`.
+pub fn list(gctx: &GlobalContext, opts: &ListOptions) -> CargoResult<()> {
+    print_toml_unmerged(
+        gctx,
+        &ConfigKey::new(),
+        UnmergedOptions {
+            show_origin: true,
+            // Omit the scope label when `--scope` already fixes it.
+            show_scope: opts.scope.is_none(),
+            skip_empty: true,
+            scope: opts.scope.map(ConfigScope::into_scope),
+        },
+    )
 }
 
 /// Checks for environment variables that might be used.
@@ -110,9 +177,9 @@ fn maybe_env<'gctx>(
     if env.is_empty() { None } else { Some(env) }
 }
 
-fn print_toml(gctx: &GlobalContext, opts: &GetOptions<'_>, key: &ConfigKey, cv: &CV) {
+fn print_toml(gctx: &GlobalContext, show_origin: bool, key: &ConfigKey, cv: &CV) {
     let origin = |def: &Definition| -> String {
-        if !opts.show_origin {
+        if !show_origin {
             return "".to_string();
         }
         format!(" # {}", def)
@@ -143,7 +210,7 @@ fn print_toml(gctx: &GlobalContext, opts: &GetOptions<'_>, key: &ConfigKey, cv: 
             origin(def)
         ),
         CV::List(vals, _def) => {
-            if opts.show_origin {
+            if show_origin {
                 drop_println!(gctx, "{} = [", key);
                 for cv in vals {
                     let val = cv_to_toml(cv);
@@ -164,7 +231,7 @@ fn print_toml(gctx: &GlobalContext, opts: &GetOptions<'_>, key: &ConfigKey, cv: 
                 // push or push_sensitive shouldn't matter here, since this is
                 // not dealing with environment variables.
                 subkey.push(table_key);
-                print_toml(gctx, opts, &subkey, val);
+                print_toml(gctx, show_origin, &subkey, val);
             }
         }
     }
@@ -231,14 +298,40 @@ fn print_json(gctx: &GlobalContext, key: &ConfigKey, cv: &CV, include_key: bool)
     }
 }
 
+struct UnmergedOptions {
+    show_origin: bool,
+    show_scope: bool,
+    skip_empty: bool,
+    scope: Option<Scope>,
+}
+
 fn print_toml_unmerged(
     gctx: &GlobalContext,
-    opts: &GetOptions<'_>,
     key: &ConfigKey,
+    opts: UnmergedOptions,
 ) -> CargoResult<()> {
+    fn has_printable_value(cv: &CV) -> bool {
+        match cv {
+            CV::Table(table, _) => table.values().any(has_printable_value),
+            CV::Boolean(..) | CV::Integer(..) | CV::String(..) | CV::List(..) => true,
+        }
+    }
+
     let print_table = |def: &Definition, cv: &CV| {
-        drop_println!(gctx, "# {def}");
-        print_toml(gctx, opts, &ConfigKey::new(), cv);
+        if opts.skip_empty && !has_printable_value(cv) {
+            return;
+        }
+        let prefix = if opts.show_scope {
+            match def.scope() {
+                Scope::User => "user: ",
+                Scope::Local => "local: ",
+                Scope::Cli | Scope::Environment | Scope::BuiltIn => "",
+            }
+        } else {
+            ""
+        };
+        drop_println!(gctx, "# {prefix}{def}");
+        print_toml(gctx, opts.show_origin, &ConfigKey::new(), cv);
         drop_println!(gctx, "");
     };
     // This removes entries from the given CV so that all that remains is the
@@ -274,9 +367,13 @@ fn print_toml_unmerged(
         })
     }
 
-    let mut cli_args = gctx.cli_args_to_config()?.into_value();
-    if trim_cv(&mut cli_args, key)? {
-        print_table(&Definition::cli(None), &cli_args);
+    let matches_scope = |scope: Scope| opts.scope.is_none_or(|filter| filter == scope);
+
+    if matches_scope(Scope::Cli) {
+        let mut cli_args = gctx.cli_args_to_config()?.into_value();
+        if trim_cv(&mut cli_args, key)? {
+            print_table(&Definition::cli(None), &cli_args);
+        }
     }
 
     // This slurps up some extra env vars that aren't technically part of the
@@ -297,24 +394,29 @@ fn print_toml_unmerged(
     // TODO: It might be a good idea to teach the Config loader to support
     // environment variable aliases so that these special cases are less
     // special, and will just naturally get loaded as part of the config.
-    let mut env: Vec<_> = gctx
-        .env()
-        .filter(|(env_key, _val)| env_key.starts_with(key.as_env_key()))
-        .collect();
-    if !env.is_empty() {
-        env.sort_by_key(|x| x.0);
-        drop_println!(gctx, "# Environment variables");
-        for (key, value) in env {
-            // Displaying this in "shell" syntax instead of TOML, since that
-            // somehow makes more sense to me.
-            let val = shell_escape::escape(Cow::Borrowed(value));
-            drop_println!(gctx, "# {}={}", key, val);
+    if matches_scope(Scope::Environment) {
+        let mut env: Vec<_> = gctx
+            .env()
+            .filter(|(env_key, _val)| env_key.starts_with(key.as_env_key()))
+            .collect();
+        if !env.is_empty() {
+            env.sort_by_key(|x| x.0);
+            drop_println!(gctx, "# Environment variables");
+            for (key, value) in env {
+                // Displaying this in "shell" syntax instead of TOML, since that
+                // somehow makes more sense to me.
+                let val = shell_escape::escape(Cow::Borrowed(value));
+                drop_println!(gctx, "# {}={}", key, val);
+            }
+            drop_println!(gctx, "");
         }
-        drop_println!(gctx, "");
     }
 
     let unmerged = gctx.config_loader().load_layers(gctx.cwd())?;
     for config in unmerged.into_iter().rev() {
+        if !matches_scope(config.definition().scope()) {
+            continue;
+        }
         let mut cv = config.into_value();
         if trim_cv(&mut cv, key)? {
             print_table(cv.definition(), &cv);

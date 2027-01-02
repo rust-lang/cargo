@@ -30,6 +30,14 @@ pub fn cli() -> Command {
                         .default_value("yes"),
                 ),
         )
+        .subcommand(
+            subcommand("list")
+                .about("Display all configuration values")
+                .arg(
+                    opt("scope", "Filter config values by scope")
+                        .value_parser(cargo_config::ConfigScope::POSSIBLE_VALUES),
+                ),
+        )
 }
 
 pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
@@ -49,6 +57,16 @@ pub fn exec(gctx: &mut GlobalContext, args: &ArgMatches) -> CliResult {
                 merged: args.get_one::<String>("merged").map(String::as_str) == Some("yes"),
             };
             cargo_config::get(gctx, &opts)?;
+        }
+        Some(("list", args)) => {
+            let opts = cargo_config::ListOptions {
+                scope: args
+                    .get_one::<String>("scope")
+                    .map(String::as_str)
+                    .map(str::parse)
+                    .transpose()?,
+            };
+            cargo_config::list(gctx, &opts)?;
         }
         Some((cmd, _)) => {
             unreachable!("unexpected command {}", cmd)

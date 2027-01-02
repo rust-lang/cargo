@@ -959,3 +959,506 @@ key = 1
         .with_stderr_data(str![[r#""#]])
         .run();
 }
+
+#[cargo_test]
+fn unmerged_empty_table() {
+    write_config_at(
+        paths::home().join(".cargo/config.toml"),
+        "
+        [build]
+        jobs = 99
+        ",
+    );
+    let sub_folder = paths::root().join("foo/.cargo");
+    write_config_at(
+        sub_folder.join("config.toml"),
+        "
+        [empty]
+        ",
+    );
+
+    cargo_process("config get --merged=no -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# [ROOT]/foo/.cargo/config.toml
+
+# [ROOT]/home/.cargo/config.toml
+build.jobs = 99
+
+
+"##]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+}
+
+#[cargo_test]
+fn unmerged_partial_layer_match() {
+    let sub_folder = common_setup();
+    cargo_process("config get --merged=no build.jobs -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# [ROOT]/home/.cargo/config.toml
+build.jobs = 99
+
+
+"#]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+
+    cargo_process("config get --merged=no alias.sub-example -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# [ROOT]/foo/.cargo/config.toml
+alias.sub-example = ["sub", "example"]
+
+
+"#]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_gated() {
+    cargo_process("config list")
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(101)
+        .with_stderr_data(str![[r#"
+[ERROR] the `cargo config` command is unstable, pass `-Z unstable-options` to enable it
+See https://github.com/rust-lang/cargo/issues/9301 for more information about the `cargo config` command.
+
+"#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_toml() {
+    let sub_folder = common_setup();
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# local: [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+}
+
+#[cargo_test]
+fn list_cli() {
+    let sub_folder = common_setup();
+    write_config_at(
+        sub_folder.parent().unwrap().join("cli.toml"),
+        "
+        [build]
+        jobs = 42
+        ",
+    );
+    cargo_process("config list -Zunstable-options --config")
+        .arg("build.rustflags=[\"cli1\",\"cli2\"]")
+        .arg("--config")
+        .arg("cli.toml")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# --config cli option
+build.jobs = 42 # [ROOT]/foo/cli.toml
+build.rustflags = [
+    "cli1", # --config cli option
+    "cli2", # --config cli option
+]
+
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# local: [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+
+    cargo_process("config list --scope user -Zunstable-options --config")
+        .arg("build.rustflags=[\"cli1\",\"cli2\"]")
+        .arg("--config")
+        .arg("cli.toml")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+}
+
+#[cargo_test]
+fn list_includes() {
+    let sub_folder = common_setup();
+    fs::write(
+        sub_folder.join("config.toml"),
+        "
+        include = ['other.toml', 'other2.toml']
+        [build]
+        rustflags = [\"--flag-directory\"]
+        ",
+    )
+    .unwrap();
+    fs::write(
+        sub_folder.join("other.toml"),
+        "
+        include = ['nested.toml']
+        [build]
+        rustflags = [\"--flag-other\"]
+        ",
+    )
+    .unwrap();
+    fs::write(
+        sub_folder.join("nested.toml"),
+        "
+        [build]
+        rustflags = [\"--flag-nested\"]
+        ",
+    )
+    .unwrap();
+    fs::write(
+        sub_folder.join("other2.toml"),
+        "
+        [build]
+        rustflags = [\"--flag-other2\"]
+        ",
+    )
+    .unwrap();
+
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# local: [ROOT]/foo/.cargo/config.toml
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+include = [
+    "other.toml", # [ROOT]/foo/.cargo/config.toml
+    "other2.toml", # [ROOT]/foo/.cargo/config.toml
+]
+
+# local: [ROOT]/foo/.cargo/other2.toml
+build.rustflags = [
+    "--flag-other2", # [ROOT]/foo/.cargo/other2.toml
+]
+
+# local: [ROOT]/foo/.cargo/other.toml
+build.rustflags = [
+    "--flag-other", # [ROOT]/foo/.cargo/other.toml
+]
+include = [
+    "nested.toml", # [ROOT]/foo/.cargo/other.toml
+]
+
+# local: [ROOT]/foo/.cargo/nested.toml
+build.rustflags = [
+    "--flag-nested", # [ROOT]/foo/.cargo/nested.toml
+]
+
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+
+    cargo_process("config list --scope local -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# [ROOT]/foo/.cargo/config.toml
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+include = [
+    "other.toml", # [ROOT]/foo/.cargo/config.toml
+    "other2.toml", # [ROOT]/foo/.cargo/config.toml
+]
+
+# [ROOT]/foo/.cargo/other2.toml
+build.rustflags = [
+    "--flag-other2", # [ROOT]/foo/.cargo/other2.toml
+]
+
+# [ROOT]/foo/.cargo/other.toml
+build.rustflags = [
+    "--flag-other", # [ROOT]/foo/.cargo/other.toml
+]
+include = [
+    "nested.toml", # [ROOT]/foo/.cargo/other.toml
+]
+
+# [ROOT]/foo/.cargo/nested.toml
+build.rustflags = [
+    "--flag-nested", # [ROOT]/foo/.cargo/nested.toml
+]
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+
+    cargo_process("config list --scope user -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r##"
+# [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+}
+
+#[cargo_test]
+fn list_env() {
+    let sub_folder = common_setup();
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .env("CARGO_ALIAS_BAR", "cat dog")
+        .env("CARGO_BUILD_JOBS", "100")
+        .with_stdout_data(str![[r##"
+# Environment variables
+# CARGO=[..]
+# CARGO_ALIAS_BAR=[..]cat dog[..]
+# CARGO_BUILD_JOBS=100
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# local: [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+
+# user: [ROOT]/home/.cargo/config.toml
+alias.foo = "abc --xyz" # [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+build.rustflags = [
+    "--flag-global", # [ROOT]/home/.cargo/config.toml
+]
+extra-table.somekey = "somevalue" # [ROOT]/home/.cargo/config.toml
+profile.dev.opt-level = 3 # [ROOT]/home/.cargo/config.toml
+profile.dev.package.foo.opt-level = 1 # [ROOT]/home/.cargo/config.toml
+target.'cfg(target_os = "linux")'.runner = "runme" # [ROOT]/home/.cargo/config.toml
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+
+    cargo_process("config list --scope local -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .env("CARGO_ALIAS_BAR", "cat dog")
+        .env("CARGO_BUILD_JOBS", "100")
+        .with_stdout_data(str![[r##"
+# [ROOT]/foo/.cargo/config.toml
+alias.sub-example = [
+    "sub", # [ROOT]/foo/.cargo/config.toml
+    "example", # [ROOT]/foo/.cargo/config.toml
+]
+build.rustflags = [
+    "--flag-directory", # [ROOT]/foo/.cargo/config.toml
+]
+
+
+"##]])
+        .with_stderr_data(str![""])
+        .run();
+}
+
+#[cargo_test]
+fn list_empty_table() {
+    write_config_at(
+        paths::home().join(".cargo/config.toml"),
+        "
+        [build]
+        jobs = 99
+        ",
+    );
+    let sub_folder = paths::root().join("foo/.cargo");
+    write_config_at(
+        sub_folder.join("config.toml"),
+        "
+        [empty]
+        ",
+    );
+
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# user: [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+
+
+"#]])
+        .with_stderr_data(str![""])
+        .run();
+
+    cargo_process("config list --scope local -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#""#]])
+        .with_stderr_data(str![""])
+        .run();
+
+    cargo_process("config list --scope user -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+
+
+"#]])
+        .with_stderr_data(str![""])
+        .run();
+}
+
+#[cargo_test]
+fn list_empty_nested_table() {
+    write_config_at(
+        paths::home().join(".cargo/config.toml"),
+        "
+        [build]
+        jobs = 99
+        ",
+    );
+    let sub_folder = paths::root().join("foo/.cargo");
+    write_config_at(
+        sub_folder.join("config.toml"),
+        "
+        [a.b]
+        ",
+    );
+
+    cargo_process("config list -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_stdout_data(str![[r#"
+# Environment variables
+# CARGO=[..]
+# CARGO_HOME=[ROOT]/home/.cargo
+
+# user: [ROOT]/home/.cargo/config.toml
+build.jobs = 99 # [ROOT]/home/.cargo/config.toml
+
+
+"#]])
+        .with_stderr_data(str![[r#""#]])
+        .run();
+}
+
+#[cargo_test]
+fn list_scope_invalid() {
+    let sub_folder = common_setup();
+    cargo_process("config list --scope cli -Zunstable-options")
+        .cwd(&sub_folder.parent().unwrap())
+        .masquerade_as_nightly_cargo(&["cargo-config"])
+        .with_status(1)
+        .with_stdout_data(str![""])
+        .with_stderr_data(str![[r#"
+[ERROR] invalid value 'cli' for '--scope <scope>'
+  [possible values: user, local]
+
+For more information, try '--help'.
+
+"#]])
+        .run();
+}
