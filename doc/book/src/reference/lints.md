@@ -282,7 +282,7 @@ name = "foo-bar"
 
 ### What it does
 
-Detect feature names that are not snake-case.
+Detect feature names that are not snake_case.
 
 ### Why restrict this?
 
@@ -315,28 +315,24 @@ foo_bar = []
 
 ### What it does
 
-Detect package names that are not snake-case.
+Detect package names that are not snake_case.
 
 ### Why restrict this?
 
 Having multiple naming styles within a workspace can be confusing.
 
-### Drawbacks
-
-Users have to mentally translate package names to namespaces in Rust.
-
 ### Example
 
 ```toml
 [package]
-name = "foo_bar"
+name = "foo-bar"
 ```
 
 Should be written as:
 
 ```toml
 [package]
-name = "foo-bar"
+name = "foo_bar"
 ```
 
 
