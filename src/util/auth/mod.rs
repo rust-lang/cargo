@@ -39,9 +39,9 @@ fn credential_provider(
 
     let cfg = gctx.registry_config(sid)?;
     let token = gctx.registry_credentials(sid)?.and_then(|c| c.token);
-    let mut global_provider_defined = true;
+    let mut using_default_provider = false;
     let default_providers = || {
-        global_provider_defined = false;
+        using_default_provider = true;
         vec![vec!["cargo:token".to_string()]]
     };
     let global_providers = gctx
@@ -57,7 +57,7 @@ fn credential_provider(
         .unwrap_or_else(default_providers);
     tracing::debug!(?global_providers);
 
-    match (cfg, token) {
+    match (cfg, &token) {
         // If there's a specific provider configured for this registry, use it.
         (
             Some(RegistryConfig {
@@ -97,12 +97,20 @@ fn credential_provider(
         // If we couldn't find a registry-specific provider, use the fallback provider list.
         _ => {}
     };
-    if !global_provider_defined && require_cred_provider_config {
+    if using_default_provider && require_cred_provider_config {
         bail!(
             "authenticated registries require a credential-provider to be configured\n\
         see {} for details",
             cargo_docs_link("reference/registry-authentication.html")
         );
+    }
+    if using_default_provider && sid.is_crates_io() {
+        warn(format!(
+            "`cargo:token` is being used implicitly for {sid} because no credential provider is configured.\n\
+            It stores tokens in the `$CARGO_HOME/credentials.toml` file without encryption.\n\
+            See {}",
+            cargo_docs_link("reference/registry-authentication.html#recommended-configuration")
+        ))?;
     }
     Ok(global_providers)
 }

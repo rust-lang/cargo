@@ -128,6 +128,17 @@ fn generate_url(name: &str) -> Url {
 
 type RequestCallback = Box<dyn Send + Fn(&Request, &HttpServer) -> Response>;
 
+/// The credential provider configuration for a registry.
+enum CredentialProvider {
+    /// Use the default provider. This is `cargo:token` for crates-io
+    /// and no provider for alternative registries.
+    Default,
+    /// Do not configure a credential provider.
+    UnConfigured,
+    /// Configure an explicit credential provider.
+    Explicit(String),
+}
+
 /// Prepare a local [`TestRegistry`] fixture
 ///
 /// See also [`init`] and [`alt_init`]
@@ -154,8 +165,8 @@ pub struct RegistryBuilder {
     not_found_handler: RequestCallback,
     /// If nonzero, the git index update to be delayed by the given number of seconds.
     delayed_index_update: usize,
-    /// Credential provider in configuration
-    credential_provider: Option<String>,
+    /// Credential provider configuration.
+    credential_provider: CredentialProvider,
 }
 
 /// A local registry fixture
@@ -217,7 +228,7 @@ impl RegistryBuilder {
             custom_responders: HashMap::new(),
             not_found_handler: Box::new(not_found),
             delayed_index_update: 0,
-            credential_provider: None,
+            credential_provider: CredentialProvider::Default,
         }
     }
 
@@ -315,7 +326,15 @@ impl RegistryBuilder {
     /// The credential provider to configure for this registry.
     #[must_use]
     pub fn credential_provider(mut self, provider: &[&str]) -> Self {
-        self.credential_provider = Some(format!("['{}']", provider.join("','")));
+        self.credential_provider =
+            CredentialProvider::Explicit(format!("['{}']", provider.join("','")));
+        self
+    }
+
+    /// Do not configure a credential provider for this registry.
+    #[must_use]
+    pub fn no_credential_provider(mut self) -> Self {
+        self.credential_provider = CredentialProvider::UnConfigured;
         self
     }
 
@@ -375,90 +394,57 @@ impl RegistryBuilder {
         };
 
         if self.configure_registry {
-            if let Some(alternative) = &self.alternative {
-                append(
-                    &config_path,
-                    format!(
-                        "
-                        [registries.{alternative}]
-                        index = '{}'",
-                        registry.index_url
-                    )
-                    .as_bytes(),
-                )
-                .unwrap();
-                if let Some(p) = &self.credential_provider {
-                    append(
-                        &config_path,
-                        &format!(
-                            "
-                        credential-provider = {p}
-                        "
-                        )
-                        .as_bytes(),
-                    )
-                    .unwrap()
-                }
-            } else {
-                append(
-                    &config_path,
-                    format!(
-                        "
-                        [source.crates-io]
-                        replace-with = 'dummy-registry'
+            let mut config = match self.alternative.as_deref() {
+                Some(alt) => format!(
+                    "
+                    [registries.{alt}]
+                    index = '{}'",
+                    registry.index_url
+                ),
+                None => format!(
+                    "
+                    [source.crates-io]
+                    replace-with = 'dummy-registry'
 
-                        [registries.dummy-registry]
-                        index = '{}'",
-                        registry.index_url
-                    )
-                    .as_bytes(),
-                )
-                .unwrap();
+                    [registries.dummy-registry]
+                    index = '{}'",
+                    registry.index_url
+                ),
+            };
 
-                if let Some(p) = &self.credential_provider {
-                    append(
-                        &config_path,
-                        &format!(
-                            "
-                        [registry]
-                        credential-provider = {p}
-                        "
-                        )
-                        .as_bytes(),
-                    )
-                    .unwrap()
-                }
+            let is_crates_io = self.alternative.is_none();
+            let cred = match (&self.credential_provider, is_crates_io) {
+                (CredentialProvider::Explicit(p), _) => Some(p.as_str()),
+                (CredentialProvider::Default, true) => Some("['cargo:token']"),
+                _ => None,
+            };
+
+            if let Some(p) = cred {
+                let header = if is_crates_io { "\n[registry]" } else { "" };
+                config.push_str(&format!("{header}\ncredential-provider = {p}"));
             }
+
+            append(&config_path, config.as_bytes()).unwrap();
         }
 
         if self.configure_token {
             let credentials = paths::cargo_home().join("credentials.toml");
             let token = &registry.token;
-            if let Some(alternative) = &self.alternative {
-                append(
-                    &credentials,
-                    format!(
-                        r#"
-                            [registries.{alternative}]
-                            token = "{token}"
-                        "#
-                    )
-                    .as_bytes(),
+            let table = match &self.alternative {
+                Some(alt) => format!("registries.{alt}"),
+                None => "registry".to_string(),
+            };
+            append(
+                &credentials,
+                format!(
+                    r#"
+                    [{table}]
+                    token = "{token}"
+                    "#
                 )
-                .unwrap();
-            } else {
-                append(
-                    &credentials,
-                    format!(
-                        r#"
-                            [registry]
-                            token = "{token}"
-                        "#
-                    )
-                    .as_bytes(),
-                )
-                .unwrap();
-            }
+                .as_bytes(),
+            )
+            .unwrap();
         }
 
         let auth = if self.auth_required {
