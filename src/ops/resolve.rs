@@ -55,6 +55,7 @@
 //! [source implementations]: crate::sources
 //! [`Downloads`]: crate::workspace::package::Downloads
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use anyhow::Context as _;
@@ -163,8 +164,20 @@ pub fn resolve_ws_with_opts<'gctx>(
 ) -> CargoResult<WorkspaceResolve<'gctx>> {
     let feature_unification = ws.resolve_feature_unification();
     let specs_to_resolve = match feature_unification {
-        FeatureUnification::Workspace => &ops::Packages::All(Vec::new()).to_package_id_specs(ws)?,
+        FeatureUnification::Workspace | FeatureUnification::WorkspaceHack => {
+            &ops::Packages::All(Vec::new()).to_package_id_specs(ws)?
+        }
         FeatureUnification::Selected | FeatureUnification::Package => specs,
+    };
+    let (cli_features_to_resolve, has_dev_units_to_resolve) = match feature_unification {
+        FeatureUnification::WorkspaceHack => {
+            // Resolve non-workspace dependencies and dev-dependencies with all
+            // workspace member features enabled.
+            let mut cli_features = cli_features.clone();
+            cli_features.all_features = true;
+            (Cow::Owned(cli_features), HasDevUnits::Yes)
+        }
+        _ => (Cow::Borrowed(cli_features), has_dev_units),
     };
     let mut registry = ws.package_registry()?;
     let (resolve, resolved_with_overrides) = if ws.require_optional_deps() {
@@ -215,8 +228,8 @@ pub fn resolve_ws_with_opts<'gctx>(
         let resolved_with_overrides = resolve_with_previous(
             &mut registry,
             ws,
-            cli_features,
-            has_dev_units,
+            &cli_features_to_resolve,
+            has_dev_units_to_resolve,
             Some(&resolve),
             None,
             &specs_to_resolve,
@@ -229,8 +242,8 @@ pub fn resolve_ws_with_opts<'gctx>(
         let resolved_with_overrides = resolve_with_previous(
             &mut registry,
             ws,
-            cli_features,
-            has_dev_units,
+            &cli_features_to_resolve,
+            has_dev_units_to_resolve,
             resolve.as_ref(),
             None,
             &specs_to_resolve,
@@ -271,7 +284,7 @@ pub fn resolve_ws_with_opts<'gctx>(
     pkg_set.download_accessible(
         &resolved_with_overrides,
         &member_ids,
-        has_dev_units,
+        has_dev_units_to_resolve,
         requested_targets,
         target_data,
         force_all_targets,
@@ -327,6 +340,46 @@ pub fn resolve_ws_with_opts<'gctx>(
                     requested_targets,
                     FeatureOpts::new(ws, has_dev_units, force_all_targets)?,
                 )?,
+            }]
+        }
+        FeatureUnification::WorkspaceHack => {
+            let mut resolved_features = FeatureResolver::resolve(
+                ws,
+                target_data,
+                &resolved_with_overrides,
+                &pkg_set,
+                cli_features,
+                specs,
+                requested_targets,
+                FeatureOpts::new(ws, has_dev_units, force_all_targets)?,
+            )?;
+            let workspace_hack = FeatureResolver::resolve(
+                ws,
+                target_data,
+                &resolved_with_overrides,
+                &pkg_set,
+                &cli_features_to_resolve,
+                specs_to_resolve,
+                requested_targets,
+                FeatureOpts::new(ws, HasDevUnits::Yes, force_all_targets)?,
+            )?;
+            // For non-workspace members, use the activated features
+            // dependencies from `workspace_hack` resolution.
+            for (key, features) in workspace_hack.activated_features {
+                if !ws.is_member_id(key.0) {
+                    resolved_features.activated_features.insert(key, features);
+                }
+            }
+            for (key, features) in workspace_hack.activated_dependencies {
+                if !ws.is_member_id(key.0) {
+                    resolved_features
+                        .activated_dependencies
+                        .insert(key, features);
+                }
+            }
+            vec![SpecsAndResolvedFeatures {
+                specs: specs.to_vec(),
+                resolved_features,
             }]
         }
     };
