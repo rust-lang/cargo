@@ -110,7 +110,7 @@ debug = false               # HTTP debugging
 proxy = "host:port"         # HTTP proxy in libcurl format
 ssl-version = "tlsv1.3"     # TLS version to use
 ssl-version.max = "tlsv1.3" # maximum TLS version
-ssl-version.min = "tlsv1.1" # minimum TLS version
+ssl-version.min = "tlsv1.2" # minimum TLS version
 timeout = 30                # timeout for each HTTP request, in seconds
 low-speed-limit = 10        # network timeout threshold (bytes/sec)
 cainfo = "cert.pem"         # path to Certificate Authority (CA) bundle
@@ -899,7 +899,7 @@ This may alternatively take a table with two keys, `min` and `max`, which each
 take a string value of the same kind that specifies the minimum and maximum
 range of TLS versions to use.
 
-The default is a minimum version of `"tlsv1.0"` and a max of the newest version
+The default is a minimum version of `"tlsv1.2"` and a max of the newest version
 supported on your platform, typically `"tlsv1.3"`.
 
 #### `http.low-speed-limit`
