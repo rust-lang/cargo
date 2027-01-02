@@ -56,7 +56,14 @@ fn ctrl_c_kills_everyone() {
     let mut sock = listener.accept().unwrap().0;
     ctrl_c(&mut child);
 
-    assert!(!child.wait().unwrap().success());
+    let status = child.wait().unwrap();
+    assert!(!status.success());
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::process::ExitStatusExt::signal(&status),
+        Some(libc::SIGINT)
+    );
+
     match sock.read(&mut [0; 10]) {
         Ok(n) => assert_eq!(n, 0),
         Err(e) => assert_eq!(e.kind(), io::ErrorKind::ConnectionReset),

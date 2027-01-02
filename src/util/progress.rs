@@ -272,6 +272,10 @@ impl State {
             ProgressOutput::Report(report) => (String::new(), Some(report)),
         };
 
+        if self.format.term_integration.enabled && report.is_some() {
+            shell.set_term_progress_used();
+        }
+
         // make sure we have enough room for the header
         if self.format.max_width < 15 {
             // even if we don't have space we can still output progress report
