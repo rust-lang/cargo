@@ -146,6 +146,17 @@ pub fn init(path: &Path) -> git2::Repository {
     repo
 }
 
+/// Initialize a new SHA256 repository at the given path.
+pub fn init_sha256(path: &Path) -> git2::Repository {
+    default_search_path();
+    let mut opts = git2::RepositoryInitOptions::new();
+    opts.object_format(git2::ObjectFormat::Sha256)
+        .external_template(false);
+    let repo = t!(git2::Repository::init_opts(path, &opts));
+    default_repo_cfg(&repo);
+    repo
+}
+
 fn default_search_path() {
     use git2::{ConfigLevel, opts::set_search_path};
 
@@ -157,7 +168,6 @@ fn default_search_path() {
         t!(set_search_path(ConfigLevel::System, &path));
         t!(set_search_path(ConfigLevel::Global, &path));
         t!(set_search_path(ConfigLevel::XDG, &path));
-        t!(set_search_path(ConfigLevel::ProgramData, &path));
     })
 }
 
@@ -188,6 +198,21 @@ where
     add(&repo);
     commit(&repo);
     (git_project, repo)
+}
+
+/// Create a new [`Project`] in a SHA256 git repository
+pub fn new_sha256<F>(name: &str, callback: F) -> Project
+where
+    F: FnOnce(ProjectBuilder) -> ProjectBuilder,
+{
+    let mut git_project = project().at(name);
+    git_project = callback(git_project);
+    let git_project = git_project.build();
+
+    let repo = init_sha256(&git_project.root());
+    add(&repo);
+    commit(&repo);
+    git_project
 }
 
 /// *(`git2`)* Add all files in the working directory to the git index
