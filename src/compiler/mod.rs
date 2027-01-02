@@ -84,10 +84,10 @@ use self::output_sbom::build_sbom;
 use self::trim_paths::trim_paths_args;
 use self::trim_paths::trim_paths_args_rustdoc;
 use self::unit_graph::UnitDep;
-use crate::compiler::future_incompat::FutureIncompatReport;
+use crate::compiler::future_incompat::FutureBreakageItem;
 use crate::compiler::locking::LockKey;
 use crate::compiler::shared_storage::SharedStorage;
-use crate::compiler::timings::SectionTiming;
+use crate::compiler::timings::{SectionTiming, SectionTimingEvent};
 use crate::context::FingerprintMethod;
 use crate::diagnostics::get_key_value;
 use crate::util::OnceExt;
@@ -2187,6 +2187,214 @@ fn on_stderr_line(
     Ok(())
 }
 
+/// Single-pass deserialization of `rustc`/`rustdoc` JSON stderr lines.
+/// All five schemas use disjoint field names, avoiding up to 7 parses per line.
+#[derive(Default, serde::Deserialize)]
+struct ParsedCompilerMessage<'a> {
+    future_incompat_report: Option<Vec<FutureBreakageItem>>,
+    name: Option<String>,
+    event: Option<SectionTimingEvent>,
+    // `rendered` contains escape sequences, which can't be zero-copy
+    // deserialized by serde_json (https://github.com/serde-rs/json/issues/742).
+    rendered: Option<String>,
+    #[serde(borrow)]
+    message: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    level: Option<Cow<'a, str>>,
+    children: Option<AnyBool<PartialDiagnostic>>,
+    #[serde(borrow)]
+    code: Option<ParsedDiagnosticCode<'a>>,
+    #[serde(borrow)]
+    artifact: Option<Cow<'a, str>>,
+    unused_extern_names: Option<std::collections::BTreeSet<InternedString>>,
+}
+
+#[derive(serde::Deserialize)]
+struct ParsedDiagnosticCode<'a> {
+    #[serde(borrow)]
+    code: Cow<'a, str>,
+}
+
+// Partial rustfix::diagnostics::Diagnostic (non-recursive so deeply nested
+// macro diagnostics don't hit serde_json's recursion limit) that streams
+// `children`/`spans` into a bool without allocating intermediate `Vec`s.
+#[derive(serde::Deserialize)]
+struct PartialDiagnostic {
+    spans: AnyBool<PartialDiagnosticSpan>,
+}
+
+#[derive(serde::Deserialize)]
+struct PartialDiagnosticSpan {
+    suggestion_applicability: Option<Applicability>,
+}
+
+impl From<PartialDiagnostic> for bool {
+    fn from(d: PartialDiagnostic) -> bool {
+        d.spans.0
+    }
+}
+
+impl From<PartialDiagnosticSpan> for bool {
+    fn from(s: PartialDiagnosticSpan) -> bool {
+        s.suggestion_applicability == Some(Applicability::MachineApplicable)
+    }
+}
+
+struct AnyBool<T>(bool, std::marker::PhantomData<T>);
+
+impl<'de, T: serde::Deserialize<'de> + Into<bool>> serde::de::Visitor<'de> for AnyBool<T> {
+    type Value = Self;
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("a sequence")
+    }
+    fn visit_seq<A: serde::de::SeqAccess<'de>>(mut self, mut s: A) -> Result<Self, A::Error> {
+        while let Some(e) = s.next_element::<T>()? {
+            self.0 |= e.into();
+        }
+        Ok(self)
+    }
+}
+
+impl<'de, T: serde::Deserialize<'de> + Into<bool>> serde::Deserialize<'de> for AnyBool<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_seq(Self(false, std::marker::PhantomData))
+    }
+}
+
+/// Single-pass lenient fallback used only when [`ParsedCompilerMessage`] fails
+/// (e.g. invalid JSON, duplicate keys, unknown `Applicability`, or non-object `code`).
+/// Returns `None` if `line` is not valid JSON.
+#[cold]
+fn parse_stderr_line_fallback<'a>(line: &'a str) -> Option<ParsedCompilerMessage<'a>> {
+    fn field<'a, T: serde::Deserialize<'a>>(
+        seen: &mut u16,
+        bit: u16,
+        raw: &'a serde_json::value::RawValue,
+    ) -> Option<T> {
+        let dup = *seen & bit != 0;
+        *seen |= bit;
+        if dup {
+            None
+        } else {
+            serde_json::from_str(raw.get()).ok()
+        }
+    }
+
+    struct Fallback;
+    impl<'de> serde::de::Visitor<'de> for Fallback {
+        type Value = ParsedCompilerMessage<'de>;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a JSON object")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut m = ParsedCompilerMessage::default();
+            let (mut s, mut bad_diag) = (0u16, false);
+            while let Some((k, v)) =
+                map.next_entry::<Cow<'de, str>, &'de serde_json::value::RawValue>()?
+            {
+                match k.as_ref() {
+                    "future_incompat_report" => m.future_incompat_report = field(&mut s, 1, v),
+                    "name" => m.name = field(&mut s, 2, v),
+                    "event" => m.event = field(&mut s, 4, v),
+                    "rendered" => m.rendered = field(&mut s, 8, v),
+                    "message" => m.message = field(&mut s, 16, v),
+                    "level" => m.level = field(&mut s, 32, v),
+                    "children" => {
+                        m.children = field(&mut s, 64, v);
+                        bad_diag |= m.children.is_none();
+                    }
+                    "code" => {
+                        let code = field::<Option<ParsedDiagnosticCode<'de>>>(&mut s, 128, v);
+                        bad_diag |= code.is_none();
+                        m.code = code.flatten();
+                    }
+                    "artifact" => m.artifact = field(&mut s, 256, v),
+                    "unused_extern_names" => m.unused_extern_names = field(&mut s, 512, v),
+                    _ => {}
+                }
+            }
+            if bad_diag {
+                m.rendered = None;
+                m.children = None;
+            }
+            Ok(m)
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_str(line);
+    serde::Deserializer::deserialize_map(&mut de, Fallback)
+        .and_then(|v| de.end().map(|()| v))
+        .inspect_err(|e| debug!("failed to parse json: {:?}", e))
+        .ok()
+}
+
+/// Syncs fields inspected after `MessageFormat::Json` rewrites `line` through a
+/// `BTreeMap` (which deduplicates duplicate keys), keeping fallback parity with
+/// re-parsing the rewritten message.
+#[cold]
+fn sync_rewritten_fallback(rewritten: &str, parsed: &mut ParsedCompilerMessage<'_>) {
+    if let Some(reparsed) = parse_stderr_line_fallback(rewritten) {
+        parsed.artifact = reparsed.artifact.map(|s| Cow::Owned(s.into_owned()));
+        parsed.unused_extern_names = reparsed.unused_extern_names;
+        parsed.message = reparsed.message.map(|s| Cow::Owned(s.into_owned()));
+        parsed.level = reparsed.level.map(|s| Cow::Owned(s.into_owned()));
+    }
+}
+
+fn rewrite_json_compiler_message(
+    line: &str,
+    ansi: bool,
+    is_fallback: bool,
+    parsed: &mut ParsedCompilerMessage<'_>,
+    add_pub_in_priv_diagnostic: impl Fn(&mut String) -> bool,
+) -> CargoResult<Option<Box<serde_json::value::RawValue>>> {
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct CompilerMessage<'a> {
+        rendered: String,
+        #[serde(flatten, borrow)]
+        other: std::collections::BTreeMap<Cow<'a, str>, serde_json::Value>,
+        code: Option<DiagnosticCode<'a>>,
+    }
+
+    #[derive(serde::Deserialize, serde::Serialize)]
+    struct DiagnosticCode<'a> {
+        code: String,
+        #[serde(flatten, borrow)]
+        other: std::collections::BTreeMap<Cow<'a, str>, serde_json::Value>,
+    }
+
+    let Ok(mut error) = serde_json::from_str::<CompilerMessage<'_>>(line) else {
+        return Ok(None);
+    };
+    let modified_diag = if error
+        .code
+        .as_ref()
+        .is_some_and(|c| c.code == "exported_private_dependencies")
+    {
+        add_pub_in_priv_diagnostic(&mut error.rendered)
+    } else {
+        false
+    };
+
+    // Remove color information from the rendered string if color is not
+    // enabled. Cargo always asks for ANSI colors from rustc. This allows
+    // cached replay to enable/disable colors without re-invoking rustc.
+    if !ansi {
+        error.rendered = anstream::adapter::strip_str(&error.rendered).to_string();
+    }
+    if !ansi || modified_diag {
+        let new_line = serde_json::to_string(&error)?;
+        if is_fallback {
+            sync_rewritten_fallback(&new_line, parsed);
+        }
+        return Ok(Some(serde_json::value::RawValue::from_string(new_line)?));
+    }
+    Ok(None)
+}
+
 /// Returns true if the line should be cached.
 fn on_stderr_line_inner(
     state: &JobState<'_, '_>,
@@ -2206,20 +2414,21 @@ fn on_stderr_line_inner(
         return Ok(true);
     }
 
-    let mut compiler_message: Box<serde_json::value::RawValue> = match serde_json::from_str(line) {
-        Ok(msg) => msg,
-
-        // If the compiler produced a line that started with `{` but it wasn't
-        // valid JSON, maybe it wasn't JSON in the first place! Forward it along
-        // to stderr.
-        Err(e) => {
-            debug!("failed to parse json: {:?}", e);
-            state.stderr(line.to_string())?;
-            return Ok(true);
-        }
+    let (mut parsed, is_fallback) = match serde_json::from_str::<ParsedCompilerMessage<'_>>(line) {
+        Ok(parsed) => (parsed, false),
+        Err(_) => match parse_stderr_line_fallback(line) {
+            Some(parsed) => (parsed, true),
+            // If the compiler produced a line that started with `{` but it wasn't
+            // valid JSON, maybe it wasn't JSON in the first place! Forward it along
+            // to stderr.
+            None => {
+                state.stderr(line.to_string())?;
+                return Ok(true);
+            }
+        },
     };
 
-    let count_diagnostic = |level, options: &mut OutputOptions| {
+    let count_diagnostic = |level: &str, options: &mut OutputOptions| {
         if level == "warning" {
             options.warnings_seen += 1;
         } else if level == "error" {
@@ -2227,17 +2436,16 @@ fn on_stderr_line_inner(
         }
     };
 
-    if let Ok(report) = serde_json::from_str::<FutureIncompatReport>(compiler_message.get()) {
-        for item in &report.future_incompat_report {
+    if let Some(future_incompat_report) = parsed.future_incompat_report.take() {
+        for item in &future_incompat_report {
             count_diagnostic(&*item.diagnostic.level, options);
         }
-        state.future_incompat_report(report.future_incompat_report);
+        state.future_incompat_report(future_incompat_report);
         return Ok(true);
     }
 
-    let res = serde_json::from_str::<SectionTiming>(compiler_message.get());
-    if let Ok(timing_record) = res {
-        state.on_section_timing_emitted(timing_record);
+    if let (Some(name), Some(event)) = (parsed.name.take(), parsed.event.take()) {
+        state.on_section_timing_emitted(SectionTiming { name, event });
         return Ok(false);
     }
 
@@ -2281,6 +2489,8 @@ fn on_stderr_line_inner(
         false
     };
 
+    let mut rewritten_message: Option<Box<serde_json::value::RawValue>> = None;
+
     // Depending on what we're emitting from Cargo itself, we figure out what to
     // do with this JSON message.
     match options.format {
@@ -2294,72 +2504,26 @@ fn on_stderr_line_inner(
             render_diagnostics: true,
             ..
         } => {
-            #[derive(serde::Deserialize)]
-            struct CompilerMessage<'a> {
-                // `rendered` contains escape sequences, which can't be
-                // zero-copy deserialized by serde_json.
-                // See https://github.com/serde-rs/json/issues/742
-                rendered: String,
-                #[serde(borrow)]
-                message: Cow<'a, str>,
-                #[serde(borrow)]
-                level: Cow<'a, str>,
-                children: Vec<PartialDiagnostic>,
-                code: Option<DiagnosticCode>,
-            }
-
-            // A partial rustfix::diagnostics::Diagnostic. We deserialize only a
-            // subset of the fields because rustc's output can be extremely
-            // deeply nested JSON in pathological cases involving macro
-            // expansion. Rustfix's Diagnostic struct is recursive containing a
-            // field `children: Vec<Self>`, and it can cause deserialization to
-            // hit serde_json's default recursion limit, or overflow the stack
-            // if we turn that off. Cargo only cares about the 1 field listed
-            // here.
-            #[derive(serde::Deserialize)]
-            struct PartialDiagnostic {
-                spans: Vec<PartialDiagnosticSpan>,
-            }
-
-            // A partial rustfix::diagnostics::DiagnosticSpan.
-            #[derive(serde::Deserialize)]
-            struct PartialDiagnosticSpan {
-                suggestion_applicability: Option<Applicability>,
-            }
-
-            #[derive(serde::Deserialize)]
-            struct DiagnosticCode {
-                code: String,
-            }
-
-            if let Ok(mut msg) = serde_json::from_str::<CompilerMessage<'_>>(compiler_message.get())
-            {
-                if msg.message.starts_with("aborting due to")
-                    || msg.message.ends_with("warning emitted")
-                    || msg.message.ends_with("warnings emitted")
+            if let (Some(mut rendered), Some(message), Some(level), Some(children)) = (
+                parsed.rendered,
+                parsed.message.as_deref(),
+                parsed.level.as_deref(),
+                parsed.children,
+            ) {
+                if message.starts_with("aborting due to")
+                    || message.ends_with("warning emitted")
+                    || message.ends_with("warnings emitted")
                 {
                     // Skip this line; we'll print our own summary at the end.
                     return Ok(true);
                 }
                 // state.stderr will add a newline
-                if msg.rendered.ends_with('\n') {
-                    msg.rendered.pop();
+                if rendered.ends_with('\n') {
+                    rendered.pop();
                 }
-                let mut rendered = msg.rendered;
                 if options.show_diagnostics {
-                    let machine_applicable: bool = msg
-                        .children
-                        .iter()
-                        .map(|child| {
-                            child
-                                .spans
-                                .iter()
-                                .filter_map(|span| span.suggestion_applicability)
-                                .any(|app| app == Applicability::MachineApplicable)
-                        })
-                        .any(|b| b);
-                    count_diagnostic(&msg.level, options);
-                    if msg
+                    count_diagnostic(level, options);
+                    if parsed
                         .code
                         .as_ref()
                         .is_some_and(|c| c.code == "exported_private_dependencies")
@@ -2367,52 +2531,26 @@ fn on_stderr_line_inner(
                     {
                         add_pub_in_priv_diagnostic(&mut rendered);
                     }
-                    let lint = msg.code.is_some();
-                    state.emit_diag(&msg.level, rendered, lint, machine_applicable)?;
+                    let lint = parsed.code.is_some();
+                    state.emit_diag(level, rendered, lint, children.0)?;
                 }
                 return Ok(true);
             }
         }
 
         MessageFormat::Json { ansi, .. } => {
-            #[derive(serde::Deserialize, serde::Serialize)]
-            struct CompilerMessage<'a> {
-                rendered: String,
-                #[serde(flatten, borrow)]
-                other: std::collections::BTreeMap<Cow<'a, str>, serde_json::Value>,
-                code: Option<DiagnosticCode<'a>>,
-            }
-
-            #[derive(serde::Deserialize, serde::Serialize)]
-            struct DiagnosticCode<'a> {
-                code: String,
-                #[serde(flatten, borrow)]
-                other: std::collections::BTreeMap<Cow<'a, str>, serde_json::Value>,
-            }
-
-            if let Ok(mut error) =
-                serde_json::from_str::<CompilerMessage<'_>>(compiler_message.get())
-            {
-                let modified_diag = if error
-                    .code
-                    .as_ref()
-                    .is_some_and(|c| c.code == "exported_private_dependencies")
-                {
-                    add_pub_in_priv_diagnostic(&mut error.rendered)
-                } else {
-                    false
-                };
-
-                // Remove color information from the rendered string if color is not
-                // enabled. Cargo always asks for ANSI colors from rustc. This allows
-                // cached replay to enable/disable colors without re-invoking rustc.
-                if !ansi {
-                    error.rendered = anstream::adapter::strip_str(&error.rendered).to_string();
-                }
-                if !ansi || modified_diag {
-                    let new_line = serde_json::to_string(&error)?;
-                    compiler_message = serde_json::value::RawValue::from_string(new_line)?;
-                }
+            let is_exported_private_deps = parsed
+                .code
+                .as_ref()
+                .is_some_and(|c| c.code == "exported_private_dependencies");
+            if is_fallback || (parsed.rendered.is_some() && (!ansi || is_exported_private_deps)) {
+                rewritten_message = rewrite_json_compiler_message(
+                    line,
+                    ansi,
+                    is_fallback,
+                    &mut parsed,
+                    add_pub_in_priv_diagnostic,
+                )?;
             }
         }
     }
@@ -2423,31 +2561,21 @@ fn on_stderr_line_inner(
     //
     // Look for a matching directive and inform Cargo internally that a
     // metadata file has been produced.
-    #[derive(serde::Deserialize)]
-    struct ArtifactNotification<'a> {
-        #[serde(borrow)]
-        artifact: Cow<'a, str>,
-    }
-
-    if let Ok(artifact) = serde_json::from_str::<ArtifactNotification<'_>>(compiler_message.get()) {
-        trace!("found directive from rustc: `{}`", artifact.artifact);
-        if artifact.artifact.ends_with(".rmeta") {
+    if let Some(artifact) = parsed.artifact {
+        trace!("found directive from rustc: `{}`", artifact);
+        if artifact.ends_with(".rmeta") {
             debug!("looks like metadata finished early!");
             state.rmeta_produced();
         }
         return Ok(false);
     }
 
-    #[derive(serde::Deserialize)]
-    struct UnusedExterns {
-        unused_extern_names: std::collections::BTreeSet<InternedString>,
-    }
-    if let Ok(uext) = serde_json::from_str::<UnusedExterns>(compiler_message.get()) {
+    if let Some(unused_extern_names) = parsed.unused_extern_names {
         trace!(
             "obtained unused externs list from rustc: `{:?}`",
-            uext.unused_extern_names
+            unused_extern_names
         );
-        state.unused_externs(uext.unused_extern_names);
+        state.unused_externs(unused_extern_names);
         return Ok(true);
     }
 
@@ -2459,24 +2587,21 @@ fn on_stderr_line_inner(
         return Ok(true);
     }
 
-    #[derive(serde::Deserialize)]
-    struct CompilerMessage<'a> {
-        #[serde(borrow)]
-        message: Cow<'a, str>,
-        #[serde(borrow)]
-        level: Cow<'a, str>,
-    }
-
-    if let Ok(msg) = serde_json::from_str::<CompilerMessage<'_>>(compiler_message.get()) {
-        if msg.message.starts_with("aborting due to")
-            || msg.message.ends_with("warning emitted")
-            || msg.message.ends_with("warnings emitted")
+    if let (Some(message), Some(level)) = (parsed.message, parsed.level) {
+        if message.starts_with("aborting due to")
+            || message.ends_with("warning emitted")
+            || message.ends_with("warnings emitted")
         {
             // Skip this line; we'll print our own summary at the end.
             return Ok(true);
         }
-        count_diagnostic(&msg.level, options);
+        count_diagnostic(&level, options);
     }
+
+    let compiler_message = match rewritten_message {
+        Some(msg) => msg,
+        None => serde_json::value::RawValue::from_string(line.to_owned())?,
+    };
 
     let msg = machine_message::FromCompiler {
         package_id: package_id.to_spec(),
@@ -2720,4 +2845,139 @@ fn rustdoc_dep_info_loc(build_runner: &BuildRunner<'_, '_>, unit: &Unit) -> Path
     let mut loc = build_runner.files().fingerprint_file_path(unit, "");
     loc.set_extension("d");
     loc
+}
+
+#[cfg(test)]
+mod stderr_json_tests {
+    use super::*;
+
+    fn parse(s: &str) -> ParsedCompilerMessage<'_> {
+        serde_json::from_str(s).unwrap()
+    }
+
+    fn fallback(s: &str) -> Option<ParsedCompilerMessage<'_>> {
+        assert!(serde_json::from_str::<ParsedCompilerMessage<'_>>(s).is_err());
+        parse_stderr_line_fallback(s)
+    }
+
+    #[test]
+    fn parse_diagnostic_and_schemas() {
+        let d = parse(
+            r#"{"$message_type":"diagnostic","message":"unused `x`","code":{"code":"unused_variables","explanation":null},"level":"warning","spans":[],"children":[{"message":"note","spans":[],"children":[]},{"message":"help","spans":[{"suggestion_applicability":"MachineApplicable"}],"children":[]}],"rendered":"warn\n"}"#,
+        );
+        assert_eq!(d.message.as_deref(), Some("unused `x`"));
+        assert_eq!(d.level.as_deref(), Some("warning"));
+        assert_eq!(d.rendered.as_deref(), Some("warn\n"));
+        assert_eq!(d.code.unwrap().code, "unused_variables");
+        assert_eq!(d.children.map(|c| c.0), Some(true));
+
+        let not_ma = r#"{"message":"e","code":{"code":"E0308"},"level":"error","children":[{"spans":[{"suggestion_applicability":"MaybeIncorrect"}]}],"rendered":"e"}"#;
+        assert_eq!(parse(not_ma).children.map(|c| c.0), Some(false));
+
+        let art = parse(r#"{"artifact":"libfoo.rmeta","emit":"metadata"}"#);
+        assert_eq!(art.artifact.as_deref(), Some("libfoo.rmeta"));
+
+        let timing = parse(r#"{"name":"expand_crate","event":"start"}"#);
+        assert_eq!(timing.name.as_deref(), Some("expand_crate"));
+        assert!(matches!(timing.event, Some(SectionTimingEvent::Start)));
+
+        let unused = parse(r#"{"unused_extern_names":["serde","tokio"]}"#);
+        assert_eq!(unused.unused_extern_names.unwrap().len(), 2);
+
+        let compat = r#"{"future_incompat_report":[{"future_breakage_date":null,"diagnostic":{"rendered":"w","level":"warning"}}]}"#;
+        assert_eq!(parse(compat).future_incompat_report.unwrap().len(), 1);
+    }
+
+    #[test]
+    fn parse_nested_children_does_not_recurse() {
+        let nested = r#"{"message":"m","level":"warning","rendered":"w\n","children":[{"spans":[],"children":[{"spans":[{"suggestion_applicability":"MachineApplicable"}],"children":[]}]}]}"#;
+        assert_eq!(parse(nested).children.map(|c| c.0), Some(false));
+
+        let mut deep = String::from("[]");
+        for _ in 0..30 {
+            deep = format!(r#"[{{"spans":[],"children":{deep}}}]"#);
+        }
+        let line = format!(
+            r#"{{"message":"m","level":"warning","rendered":"w\n","children":[{{"spans":[{{"suggestion_applicability":"MachineApplicable"}}],"children":{deep}}}]}}"#
+        );
+        assert_eq!(parse(&line).children.map(|c| c.0), Some(true));
+    }
+
+    #[test]
+    fn parse_fallback_edge_cases() {
+        // Unknown Applicability falls back to message/level without rendered.
+        let unknown_app = r#"{"message":"m","level":"warning","rendered":"w\n","children":[{"spans":[{"suggestion_applicability":"FutureVariant"}]}]}"#;
+        let fb = fallback(unknown_app).unwrap();
+        assert_eq!(fb.message.as_deref(), Some("m"));
+        assert_eq!(fb.level.as_deref(), Some("warning"));
+        assert!(fb.rendered.is_none());
+
+        // Non-object `code` still extracts artifact or fallback message/level.
+        let fb = fallback(r#"{"code":"E0308","artifact":"libfoo.rmeta"}"#).unwrap();
+        assert_eq!(fb.artifact.as_deref(), Some("libfoo.rmeta"));
+
+        let bad_code =
+            r#"{"code":"E0308","message":"m","level":"error","rendered":"r","children":[]}"#;
+        let fb = fallback(bad_code).unwrap();
+        assert_eq!(fb.message.as_deref(), Some("m"));
+        assert!(fb.rendered.is_none() && fb.children.is_none());
+
+        // Invalid JSON starting with `{` returns None (forwarded to stderr).
+        assert!(fallback("{not valid json").is_none());
+
+        // Duplicate keys fail single-pass derive and invalidate duplicated field.
+        let fb = fallback(r#"{"artifact":"a.rmeta","artifact":"b.rmeta"}"#).unwrap();
+        assert!(fb.artifact.is_none());
+    }
+
+    #[test]
+    fn json_rewrite_syncs_deduplicated_keys() {
+        // Under MessageFormat::Json { render_diagnostics: false, ansi: false },
+        // rewriting `rendered` through `BTreeMap` deduplicates duplicate keys
+        // (last-write-wins). Fallback fields inspected afterward must match.
+        let dup_artifact =
+            r#"{"rendered":"\u001b[31merr\u001b[0m","artifact":"a.rmeta","artifact":"b.rmeta"}"#;
+        let mut parsed = fallback(dup_artifact).unwrap();
+        assert!(parsed.artifact.is_none());
+        let rewritten =
+            rewrite_json_compiler_message(dup_artifact, false, true, &mut parsed, |_| false)
+                .unwrap();
+        assert!(rewritten.is_some());
+        assert_eq!(parsed.artifact.as_deref(), Some("b.rmeta"));
+
+        let dup_diag =
+            r#"{"rendered":"w","message":"m1","message":"m2","level":"warning","level":"error"}"#;
+        let mut parsed = fallback(dup_diag).unwrap();
+        assert!(parsed.message.is_none() && parsed.level.is_none());
+        let rewritten =
+            rewrite_json_compiler_message(dup_diag, false, true, &mut parsed, |_| false).unwrap();
+        assert!(rewritten.is_some());
+        assert_eq!(parsed.message.as_deref(), Some("m2"));
+        assert_eq!(parsed.level.as_deref(), Some("error"));
+
+        let dup_unused =
+            r#"{"rendered":"w","unused_extern_names":["a"],"unused_extern_names":["b"]}"#;
+        let mut parsed = fallback(dup_unused).unwrap();
+        assert!(parsed.unused_extern_names.is_none());
+        let rewritten =
+            rewrite_json_compiler_message(dup_unused, false, true, &mut parsed, |_| false).unwrap();
+        assert!(rewritten.is_some());
+        assert_eq!(
+            parsed
+                .unused_extern_names
+                .unwrap()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            vec![InternedString::new("b")]
+        );
+
+        // When `ansi: true` and diagnostic is not modified, no rewrite happens
+        // so duplicate keys stay invalidated.
+        let mut parsed = fallback(dup_artifact).unwrap();
+        let rewritten =
+            rewrite_json_compiler_message(dup_artifact, true, true, &mut parsed, |_| false)
+                .unwrap();
+        assert!(rewritten.is_none());
+        assert!(parsed.artifact.is_none());
+    }
 }
