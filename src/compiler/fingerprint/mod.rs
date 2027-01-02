@@ -406,6 +406,7 @@ use tracing::{debug, info};
 
 use super::BuildContext;
 use super::BuildRunner;
+use super::CompileMode;
 use super::FileFlavor;
 use super::Job;
 use super::Unit;
@@ -542,7 +543,8 @@ pub fn prepare_target(
     // But the executable is corrupt and needs to be rebuilt. Clearing the
     // fingerprint at step 3 ensures that Cargo never mistakes a partially
     // written output as up-to-date.
-    if loc.exists() {
+    let previous = loc.metadata();
+    if previous.is_ok() {
         // Truncate instead of delete so that compare_old_fingerprint will
         // still log the reason for the fingerprint failure instead of just
         // reporting "failed to read fingerprint" during the next build if
@@ -587,7 +589,20 @@ pub fn prepare_target(
         Work::new(move |_| write_fingerprint(&loc, &fingerprint))
     };
 
-    Ok(Job::new_dirty(write_fingerprint, dirty_reason))
+    let can_cutoff = bcx.gctx.cli_unstable().early_cutoff
+        && !force
+        // An interrupted build may have left corrupt outputs.
+        && previous.is_ok_and(|m| m.len() > 0)
+        && !unit.target.proc_macro()
+        && (unit.mode.is_check()
+            || (unit.mode == CompileMode::Build && !unit.requires_upstream_objects()))
+        && matches!(
+            dirty_reason,
+            DirtyReason::FsStatusOutdated(FsStatus::StaleDepFingerprint { .. })
+        );
+    let mut job = Job::new_dirty(write_fingerprint, dirty_reason);
+    job.can_cutoff = can_cutoff;
+    Ok(job)
 }
 
 /// Dependency edge information for fingerprints. This is generated for each
@@ -675,6 +690,9 @@ pub struct Fingerprint {
     /// or should be considered stale.
     #[serde(skip)]
     fs_status: FsStatus,
+    /// Mtime of this unit's `.timestamp` file at the start of this build, if present.
+    #[serde(skip)]
+    mtime: Option<FileTime>,
     /// Files, relative to `target_root`, that are produced by the step that
     /// this `Fingerprint` represents. This is used to detect when the whole
     /// fingerprint is out of date if this is missing, or if previous
@@ -1031,6 +1049,11 @@ impl LocalFingerprint {
 }
 
 impl Fingerprint {
+    /// Only dependencies that contribute to this fingerprint can force a rebuild.
+    pub(super) fn dependency_indices(&self) -> impl Iterator<Item = UnitIndex> {
+        self.deps.iter().map(|dep| dep.fingerprint.index)
+    }
+
     fn new() -> Fingerprint {
         Fingerprint {
             rustc: 0,
@@ -1047,6 +1070,7 @@ impl Fingerprint {
             memoized_hash: Mutex::new(None),
             index: UnitIndex::default(),
             fs_status: FsStatus::Stale,
+            mtime: None,
             outputs: Vec::new(),
         }
     }
@@ -1261,6 +1285,16 @@ impl Fingerprint {
 
         let pkg_root = pkg.root();
 
+        if self.outputs.is_empty() {
+            // We had no output files. This means we're an overridden build
+            // script and we're just always up to date because we aren't
+            // watching the filesystem.
+            self.fs_status = FsStatus::UpToDate { mtime: None };
+            return Ok(());
+        }
+
+        self.mtime = paths::mtime(timestamp_file).ok();
+
         for output in self.outputs.iter() {
             if std::fs::metadata(output).is_err() {
                 // This output probably doesn't exist, so leave ourselves as
@@ -1272,15 +1306,8 @@ impl Fingerprint {
                 return Ok(());
             }
         }
-        if self.outputs.is_empty() {
-            // We had no output files. This means we're an overridden build
-            // script and we're just always up to date because we aren't
-            // watching the filesystem.
-            self.fs_status = FsStatus::UpToDate { mtime: None };
-            return Ok(());
-        }
 
-        let Ok(mtime) = paths::mtime(timestamp_file) else {
+        let Some(mtime) = self.mtime else {
             let item = StaleItem::FailedToReadMetadata {
                 path: timestamp_file.to_path_buf(),
             };
@@ -1295,7 +1322,9 @@ impl Fingerprint {
                 // If our dependency is up to date and has no filesystem
                 // interactions, then we can move on to the next dependency.
                 FsStatus::UpToDate { mtime: None } => continue,
-                // If our dependency is stale, so are we, so bail out.
+                // With early cutoff, finish checking for local changes and
+                // newer dependencies from previous builds (even if this dep is
+                // also stale now). Either rules out reuse.
                 FsStatus::Stale
                 | FsStatus::StaleItem(_)
                 | FsStatus::StaleDependency { .. }
@@ -1303,7 +1332,14 @@ impl Fingerprint {
                     self.fs_status = FsStatus::StaleDepFingerprint {
                         unit: dep.fingerprint.index,
                     };
-                    return Ok(());
+                    if !gctx.cli_unstable().early_cutoff {
+                        return Ok(());
+                    }
+                    let Some(dep_mtime) = dep.fingerprint.mtime else {
+                        self.fs_status = FsStatus::Stale;
+                        return Ok(());
+                    };
+                    dep_mtime
                 }
             };
 
@@ -1330,8 +1366,7 @@ impl Fingerprint {
             }
         }
 
-        // If we reached this far then all dependencies are up to date. Check
-        // all our `LocalFingerprint` information to see if we have any stale
+        // Check our `LocalFingerprint` information to see if we have any stale
         // files for this package itself. If we do find something log a helpful
         // message and bail out so we stay stale.
         for local in self.local.get_mut().unwrap().iter() {
@@ -1348,6 +1383,10 @@ impl Fingerprint {
                 self.fs_status = FsStatus::StaleItem(item);
                 return Ok(());
             }
+        }
+
+        if matches!(self.fs_status, FsStatus::StaleDepFingerprint { .. }) {
+            return Ok(());
         }
 
         // Everything was up to date! Record such.
@@ -1375,6 +1414,7 @@ impl hash::Hash for Fingerprint {
             memoized_hash: _,
             index: _,
             fs_status: _,
+            mtime: _,
             outputs: _,
         } = *self;
         let local = local.lock().unwrap();
@@ -1719,6 +1759,7 @@ fn calculate_normal(
         memoized_hash: Mutex::new(None),
         index: build_runner.bcx.unit_to_index[unit],
         fs_status: FsStatus::Stale,
+        mtime: None,
         outputs,
     })
 }

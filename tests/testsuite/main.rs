@@ -93,6 +93,7 @@ mod direct_minimal_versions;
 mod directory;
 mod doc;
 mod docscrape;
+mod early_cutoff;
 mod edition;
 mod error;
 mod feature_unification;

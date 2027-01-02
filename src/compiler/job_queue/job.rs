@@ -11,7 +11,9 @@ use crate::util::CargoResult;
 /// to determine whether to re-execute or not.
 pub struct Job {
     work: Work,
-    fresh: Freshness,
+    pub(super) fresh: Freshness,
+    /// The queue may mark this job fresh if all dependencies retain their metadata.
+    pub(in crate::compiler) can_cutoff: bool,
 }
 
 /// The basic unit of work.
@@ -55,6 +57,7 @@ impl Job {
     pub fn new_fresh() -> Job {
         Job {
             work: Work::noop(),
+            can_cutoff: false,
             fresh: Freshness::Fresh,
         }
     }
@@ -63,6 +66,7 @@ impl Job {
     pub fn new_dirty(work: Work, dirty_reason: DirtyReason) -> Job {
         Job {
             work,
+            can_cutoff: false,
             fresh: Freshness::Dirty(dirty_reason),
         }
     }

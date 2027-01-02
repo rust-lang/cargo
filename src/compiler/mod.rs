@@ -243,14 +243,7 @@ fn compile<'gctx>(
         } else {
             let force = exec.force_rebuild(unit) || force_rebuild;
             let mut job = fingerprint::prepare_target(build_runner, unit, force)?;
-            job.before(if job.freshness().is_dirty() {
-                let work = if unit.mode.is_doc() || unit.mode.is_doc_scrape() {
-                    rustdoc(build_runner, unit)?
-                } else {
-                    rustc(build_runner, unit, exec)?
-                };
-                work.then(link_targets(build_runner, unit, false)?)
-            } else {
+            let fresh_work = |build_runner: &mut BuildRunner<'_, '_>| -> CargoResult<Work> {
                 let output_options = OutputOptions::for_fresh(build_runner, unit);
                 let manifest = ManifestErrorContext::new(build_runner, unit);
                 let work = replay_output_cache(
@@ -261,7 +254,34 @@ fn compile<'gctx>(
                     output_options,
                 );
                 // Need to link targets on both the dirty and fresh.
-                work.then(link_targets(build_runner, unit, true)?)
+                Ok(work.then(link_targets(build_runner, unit, true)?))
+            };
+            // Only the compiler and linking step differ. Both paths need the
+            // same fingerprint write, object storage and lock handling.
+            job.before(if job.freshness().is_dirty() {
+                let work = if unit.mode.is_doc() || unit.mode.is_doc_scrape() {
+                    rustdoc(build_runner, unit)?
+                } else {
+                    rustc(build_runner, unit, exec)?
+                };
+                let compile = work.then(link_targets(build_runner, unit, false)?);
+                if job.can_cutoff {
+                    let fresh = fresh_work(build_runner)?;
+                    let timestamp = build_runner.files().timestamp_file(unit);
+                    Work::new(move |state| {
+                        if state.is_fresh {
+                            fresh.call(state)?;
+                            paths::set_invocation_time(&timestamp)?;
+                            Ok(())
+                        } else {
+                            compile.call(state)
+                        }
+                    })
+                } else {
+                    compile
+                }
+            } else {
+                fresh_work(build_runner)?
             });
 
             if should_dedup_out_dir(build_runner, unit)
