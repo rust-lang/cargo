@@ -187,3 +187,81 @@ fn rustc_info_cache_with_wrappers() {
             .run();
     }
 }
+
+#[cargo_test]
+fn rustc_info_cache_target_spec_json() {
+    let spec_output = std::process::Command::new("rustc")
+        .arg("--print=target-spec-json")
+        .arg("-Zunstable-options")
+        .env("RUSTC_BOOTSTRAP", "1")
+        .output()
+        .expect("failed to query host target-spec-json");
+    assert!(
+        spec_output.status.success(),
+        "rustc --print=target-spec-json failed: {}",
+        String::from_utf8_lossy(&spec_output.stderr)
+    );
+    let target_spec_json = String::from_utf8(spec_output.stdout).unwrap();
+
+    let p = project()
+        .file("src/lib.rs", "")
+        .file("custom-target.json", &target_spec_json)
+        // `cargo tree` does not create `target/` on its own, so create it so
+        // `.rustc_info.json` can be persisted.
+        .file("target/.keep", "")
+        .build();
+
+    // 1. First run: cache miss for --print=target-spec-json.
+    p.cargo("tree -Zbuild-std=core -Zjson-target-spec --target custom-target.json")
+        .masquerade_as_nightly_cargo(&["build-std", "json-target-spec"])
+        .env("CARGO_LOG", "cargo::util::rustc=debug")
+        .env("RUSTC_BOOTSTRAP", "1")
+        .with_stderr_contains("[..]running [..]--print=target-spec-json[..]")
+        .with_stderr_contains(MISS)
+        .with_stderr_contains(UPDATE)
+        .run();
+
+    // 2. Second identical run: cache hit, no --print=target-spec-json invocation.
+    p.cargo("tree -Zbuild-std=core -Zjson-target-spec --target custom-target.json")
+        .masquerade_as_nightly_cargo(&["build-std", "json-target-spec"])
+        .env("CARGO_LOG", "cargo::util::rustc=debug")
+        .env("RUSTC_BOOTSTRAP", "1")
+        .with_stderr_contains("[..]reusing existing rustc info cache[..]")
+        .with_stderr_contains(HIT)
+        .with_stderr_does_not_contain("--print=target-spec-json")
+        .with_stderr_does_not_contain(MISS)
+        .with_stderr_does_not_contain(UPDATE)
+        .run();
+
+    // 3. Toggling RUSTC_BOOTSTRAP invalidates the target-spec-json cache entry.
+    p.cargo("tree -Zbuild-std=core -Zjson-target-spec --target custom-target.json")
+        .masquerade_as_nightly_cargo(&["build-std", "json-target-spec"])
+        .env("CARGO_LOG", "cargo::util::rustc=debug")
+        .env("RUSTC_BOOTSTRAP", "0")
+        .with_stderr_contains("[..]running [..]--print=target-spec-json[..]")
+        .with_stderr_contains(MISS)
+        .with_stderr_contains(UPDATE)
+        .run();
+
+    // 4. Repeating with RUSTC_BOOTSTRAP=0 hits the cache.
+    p.cargo("tree -Zbuild-std=core -Zjson-target-spec --target custom-target.json")
+        .masquerade_as_nightly_cargo(&["build-std", "json-target-spec"])
+        .env("CARGO_LOG", "cargo::util::rustc=debug")
+        .env("RUSTC_BOOTSTRAP", "0")
+        .with_stderr_contains(HIT)
+        .with_stderr_does_not_contain("--print=target-spec-json")
+        .with_stderr_does_not_contain(MISS)
+        .with_stderr_does_not_contain(UPDATE)
+        .run();
+
+    // 5. Editing the custom target spec JSON file invalidates the cache entry.
+    p.change_file("custom-target.json", &format!("{target_spec_json}\n"));
+    p.cargo("tree -Zbuild-std=core -Zjson-target-spec --target custom-target.json")
+        .masquerade_as_nightly_cargo(&["build-std", "json-target-spec"])
+        .env("CARGO_LOG", "cargo::util::rustc=debug")
+        .env("RUSTC_BOOTSTRAP", "1")
+        .with_stderr_contains("[..]running [..]--print=target-spec-json[..]")
+        .with_stderr_contains(MISS)
+        .with_stderr_contains(UPDATE)
+        .run();
+}
