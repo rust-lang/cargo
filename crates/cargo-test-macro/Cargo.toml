@@ -2,7 +2,7 @@
 name = "cargo-test-macro"
 version = "0.4.17"
 edition.workspace = true
-rust-version = "1.100"  # MSRV:1
+rust-version = "1.101"  # MSRV:1
 license.workspace = true
 repository.workspace = true
 description = "Helper proc-macro for Cargo's testsuite."
