@@ -32,10 +32,19 @@ pub struct VcsInfo {
 /// Represents the Git VCS information when packaging.
 #[derive(Serialize)]
 pub struct GitVcsInfo {
-    sha1: String,
+    #[serde(flatten)]
+    commit: CommitId,
     /// Indicate whether the Git worktree is dirty.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     dirty: bool,
+}
+
+/// The `HEAD` commit ID.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+enum CommitId {
+    Sha1(String),
+    Sha256(String),
 }
 
 /// Checks if the package source is in a *git* DVCS repository.
@@ -43,7 +52,7 @@ pub struct GitVcsInfo {
 /// If *git*, and the source is *dirty* (e.g., has uncommitted changes),
 /// and `--allow-dirty` has not been passed,
 /// then `bail!` with an informative message.
-/// Otherwise, return the sha1 hash of the current *HEAD* commit,
+/// Otherwise, return the ID of the current *HEAD* commit,
 /// or `None` if no repo is found.
 #[tracing::instrument(skip_all)]
 pub fn check_repo_state(
@@ -122,7 +131,7 @@ pub fn check_repo_state(
         workdir.display(),
     );
     let Some(git) = git(ws, p, src_files, &mut repo, &opts)? else {
-        // If the git repo lacks essential field like `sha1`, and since this field exists from the beginning,
+        // If the git repo lacks essential field like the commit ID, and since this field exists from the beginning,
         // then don't generate the corresponding file in order to maintain consistency with past behavior.
         return Ok(None);
     };
@@ -256,9 +265,13 @@ fn git(
     let dirty = !dirty_src_files.is_empty();
     if !dirty || opts.allow_dirty {
         let maybe_head_id = repo.head()?.try_peel_to_id()?;
-        Ok(maybe_head_id.map(|id| GitVcsInfo {
-            sha1: id.to_string(),
-            dirty,
+        Ok(maybe_head_id.and_then(|id| {
+            let commit = match id.kind() {
+                gix::hash::Kind::Sha1 => CommitId::Sha1(id.to_string()),
+                gix::hash::Kind::Sha256 => CommitId::Sha256(id.to_string()),
+                _ => return None,
+            };
+            Some(GitVcsInfo { commit, dirty })
         }))
     } else {
         dirty_src_files.sort_unstable();
