@@ -1,7 +1,7 @@
 <svg width="740px" height="110px" xmlns="http://www.w3.org/2000/svg">
   <style>
     .fg { fill: #AAAAAA }
-    .bg { background: #000000 }
+    .bg { fill: #000000 }
     .fg-bright-green { fill: #55FF55 }
     .fg-bright-red { fill: #FF5555 }
     .container {
@@ -25,7 +25,7 @@
 </tspan>
     <tspan x="10px" y="64px"><tspan class="fg-bright-green bold">     Locking</tspan><tspan> 1 package to highest compatible version</tspan>
 </tspan>
-    <tspan x="10px" y="82px"><tspan class="fg-bright-green bold">      Adding</tspan><tspan> rust-version-user v0.2.1 </tspan><tspan class="fg-bright-red bold">(requires Rust 1.2345)</tspan>
+    <tspan x="10px" y="82px"><tspan class="fg-bright-green bold">      Adding</tspan><tspan> </tspan><tspan><a href="https://crates.io/crates/rust-version-user/0.2.1">rust-version-user</a></tspan><tspan> v0.2.1 </tspan><tspan class="fg-bright-red bold">(requires Rust 1.2345)</tspan>
 </tspan>
     <tspan x="10px" y="100px">
 </tspan>

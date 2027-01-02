@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use cargo_util::collections::{HashSet, IndexMap};
 use cargo_util_schemas::core::PartialVersion;
-use cargo_util_terminal::Verbosity;
+use cargo_util_terminal::{Hyperlink, Shell, Verbosity};
 use tracing::debug;
 
 use crate::context::CargoResolverConfig;
@@ -13,6 +13,7 @@ use crate::ops;
 use crate::resolver::PublishAgePolicy;
 use crate::resolver::Resolve;
 use crate::resolver::features::{CliFeatures, HasDevUnits};
+use crate::sources::CRATES_IO_DOMAIN;
 use crate::sources::IndexSummary;
 use crate::sources::source::QueryKind;
 use crate::util::cache_lock::CacheLockMode;
@@ -253,11 +254,7 @@ fn print_lockfile_generation(
                 let note = required_rust_version.or(too_new).or(latest);
 
                 if let Some(note) = note {
-                    ws.gctx().shell().status_with_color(
-                        change.kind.status(),
-                        format!("{change}{note}"),
-                        &change.kind.style(),
-                    )?;
+                    status_change(ws, change, &note)?;
                 }
             }
             PackageChangeKind::Upgraded
@@ -313,11 +310,7 @@ fn print_lockfile_sync(
                     .or(latest)
                     .unwrap_or_default();
 
-                ws.gctx().shell().status_with_color(
-                    change.kind.status(),
-                    format!("{change}{note}"),
-                    &change.kind.style(),
-                )?;
+                status_change(ws, change, &note)?;
             }
             PackageChangeKind::Removed | PackageChangeKind::Unchanged => {}
         }
@@ -366,18 +359,10 @@ fn print_lockfile_updates(
                     .or(latest)
                     .unwrap_or_default();
 
-                ws.gctx().shell().status_with_color(
-                    change.kind.status(),
-                    format!("{change}{note}"),
-                    &change.kind.style(),
-                )?;
+                status_change(ws, change, &note)?;
             }
             PackageChangeKind::Removed => {
-                ws.gctx().shell().status_with_color(
-                    change.kind.status(),
-                    format!("{change}"),
-                    &change.kind.style(),
-                )?;
+                status_change(ws, change, "")?;
             }
             PackageChangeKind::Unchanged => {
                 let required_rust_version = report_required_rust_version(resolve, change);
@@ -401,11 +386,7 @@ fn print_lockfile_updates(
                         unchanged_yanked += 1;
                     }
                     if ws.gctx().shell().verbosity() == Verbosity::Verbose {
-                        ws.gctx().shell().status_with_color(
-                            change.kind.status(),
-                            format!("{change}{note}"),
-                            &change.kind.style(),
-                        )?;
+                        status_change(ws, change, note)?;
                     }
                 }
             }
@@ -502,6 +483,12 @@ fn status_locking(
         .shell()
         .status("Locking", format!("{num_pkgs} package{plural}{cfg}"))?;
     Ok(())
+}
+
+fn status_change(ws: &Workspace<'_>, change: &PackageChange, note: &str) -> CargoResult<()> {
+    let mut shell = ws.gctx().shell();
+    let message = format!("{}{note}", change.display(&shell));
+    shell.status_with_color(change.kind.status(), message, &change.kind.style())
 }
 
 fn required_rust_version(ws: &Workspace<'_>) -> Option<PartialVersion> {
@@ -843,24 +830,53 @@ impl PackageChange {
         .expect("already a valid dependency");
         Some(query)
     }
+
+    fn display(&self, shell: &Shell) -> PackageChangeDisplay<'_> {
+        let link = self
+            .package_id
+            .source_id()
+            .is_crates_io()
+            .then(|| {
+                shell.err_hyperlink(format!(
+                    "https://{CRATES_IO_DOMAIN}/crates/{}/{}",
+                    self.package_id.name(),
+                    self.package_id.version()
+                ))
+            })
+            .unwrap_or_default();
+        PackageChangeDisplay { change: self, link }
+    }
 }
 
-impl std::fmt::Display for PackageChange {
+struct PackageChangeDisplay<'a> {
+    change: &'a PackageChange,
+    link: Hyperlink<String>,
+}
+
+impl std::fmt::Display for PackageChangeDisplay<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let package_id = self.package_id;
-        if let Some(previous_id) = self.previous_id {
+        let Self { change, link } = self;
+        let package_id = change.package_id;
+        let from_id = change.previous_id.unwrap_or(package_id);
+
+        write!(f, "{link}{}{link:#} v{}", from_id.name(), from_id.version())?;
+        if !from_id.source_id().is_crates_io() {
+            write!(f, " ({})", from_id.source_id())?;
+        }
+
+        if change.previous_id.is_some() {
             if package_id.source_id().is_git() {
                 write!(
                     f,
-                    "{previous_id} -> #{}",
+                    " -> #{}",
                     &package_id.source_id().precise_git_fragment().unwrap()[..8],
-                )
+                )?;
             } else {
-                write!(f, "{previous_id} -> v{}", package_id.version())
+                write!(f, " -> v{}", package_id.version())?;
             }
-        } else {
-            write!(f, "{package_id}")
         }
+
+        Ok(())
     }
 }
 
